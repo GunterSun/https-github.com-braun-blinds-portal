@@ -206,30 +206,93 @@ export default function TradeWholesalePortalPage() {
     setSubmitting(true);
     try {
       const orderNum = `TRD-${new Date().toISOString().slice(2, 10).replaceAll("-", "")}-${Date.now().toString().slice(-4)}`;
-      const zOnly = rows.every((r) => r.categoryKey === "z-series");
       let syncedToCloud = false;
-      if (zOnly && signedInEmail) {
-        const res = await fetch("/api/orders", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            projectName: sidemark || dealerCompany,
-            items: rows.map((r) => ({
-              room: r.room,
-              itemId: `${r.swatchCode}-${r.styleId}`,
-              width: r.width,
-              height: r.height,
-              quantity: r.quantity,
-              mount: r.mount,
-              motorized: r.controlId.includes("motor"),
-            })),
-          }),
-        });
-        syncedToCloud = res.ok;
+      let cloudOrderNumber = "";
+      if (signedInEmail) {
+        try {
+          // 1. Find or create customer in V4 D1
+          const cleanCompany = dealerCompany.trim() || "Trade Dealer";
+          const dealerEmail = `${cleanCompany.toLowerCase().replace(/[^a-z0-9]/g, "") || "dealer"}@trade.braunblinds.local`;
+          let customerId: number | null = null;
+          const existingCustRes = await fetch(`/api/v4/customers?q=${encodeURIComponent(cleanCompany)}&pageSize=5`, { cache: "no-store" });
+          if (existingCustRes.ok) {
+            const cList = await existingCustRes.json();
+            const match = Array.isArray(cList?.customers)
+              ? cList.customers.find((c: { companyName?: string; displayName?: string }) =>
+                  (c.companyName || c.displayName || "").toLowerCase() === cleanCompany.toLowerCase(),
+                )
+              : null;
+            if (match?.id) customerId = match.id;
+          }
+          if (!customerId) {
+            const createCustRes = await fetch("/api/v4/customers", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                displayName: cleanCompany,
+                companyName: cleanCompany,
+                contactName: dealerContact || cleanCompany,
+                email: dealerEmail,
+                customerType: "wholesale",
+                confirmCreate: true,
+              }),
+            });
+            if (createCustRes.ok) {
+              const createdCust = await createCustRes.json();
+              customerId = createdCust.customer?.id ?? null;
+            }
+          }
+          // 2. Create real V4 D1 Order + push every window line item
+          if (customerId) {
+            const createOrderRes = await fetch("/api/v4/orders", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                customerId,
+                projectName: sidemark || cleanCompany,
+                projectAddress: projectAddress || "",
+                externalPrefix: "WH",
+              }),
+            });
+            if (createOrderRes.ok) {
+              const createdOrder = await createOrderRes.json();
+              cloudOrderNumber = createdOrder.order?.orderNumber || "";
+              if (cloudOrderNumber) {
+                for (let idx = 0; idx < calculatedRows.length; idx += 1) {
+                  const cr = calculatedRows[idx];
+                  const r = cr.row;
+                  const unitWholesale = Math.round((cr.wholesaleLine / Math.max(1, r.quantity)) * 100) / 100;
+                  await fetch(`/api/v4/orders/${encodeURIComponent(cloudOrderNumber)}/items`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      sourceCalculator: "Braun",
+                      productType: cr.cat.titleEn,
+                      style: cr.cat.styles.find((s) => s.id === r.styleId)?.labelEn || r.styleId,
+                      fabricCode: r.swatchCode,
+                      width: r.width,
+                      height: r.height,
+                      quantity: r.quantity,
+                      mountType: r.mount,
+                      controlType: cr.cat.controls.find((c) => c.id === r.controlId)?.labelEn || r.controlId,
+                      lining: cr.cat.linings.find((l) => l.id === r.liningId)?.labelEn || r.liningId,
+                      unitPrice: unitWholesale,
+                      notes: [r.room, r.panels, r.returns !== "—" ? `Returns ${r.returns}` : "", r.notes].filter(Boolean).join(" · "),
+                      sortOrder: idx + 1,
+                    }),
+                  });
+                }
+                syncedToCloud = true;
+              }
+            }
+          }
+        } catch {
+          syncedToCloud = false;
+        }
       }
 
       const poRecord = {
-        id: orderNum,
+        id: cloudOrderNumber ? `WH-${cloudOrderNumber}` : orderNum,
         dealerCompany,
         dealerContact,
         sidemark: sidemark || "Untitled Project",
@@ -254,8 +317,8 @@ export default function TradeWholesalePortalPage() {
       }
       notify(
         syncedToCloud
-          ? t(`Order ${orderNum} submitted to Braun D1 Cloud!`, `订单 ${orderNum} 已实时提交至博朗云端数据库！`)
-          : t(`Order ${orderNum} saved! Copy PO or email to Braun to confirm.`, `批发单 ${orderNum} 已保存！可一键复制发送确认。`),
+          ? t(`Order #${cloudOrderNumber} (${rows.length} windows) created in Braun D1 ERP!`, `正式批发单 #${cloudOrderNumber}（共 ${rows.length} 个窗位）已实时写入 ERP 云端数据库！`)
+          : t(`Order ${orderNum} saved locally! Sign in to sync directly to D1 ERP.`, `批发单 ${orderNum} 已保存！登录员工账号后可自动写入 ERP 正式订单。`),
       );
     } finally {
       setSubmitting(false);

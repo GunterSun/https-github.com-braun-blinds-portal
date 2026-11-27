@@ -66,6 +66,77 @@ type D1Invoice = {
   signatureRequest?: { status: string; signedAt?: string } | null;
 };
 
+type D1OrderItem = {
+  id: number;
+  productType: string;
+  style?: string;
+  fabricCode?: string;
+  width?: number | null;
+  height?: number | null;
+  quantity: number;
+  mountType?: string;
+  controlType?: string;
+  lining?: string;
+  unitPrice: number;
+  lineTotal: number;
+  notes?: string;
+};
+
+type D1BillingInvoice = {
+  id: number;
+  invoiceNumber: string;
+  currency: string;
+  total: number;
+  depositRequired: number;
+  paid: number;
+  balance: number;
+  status: string;
+  dueDate: string;
+  customerSnapshot?: { quoteNumber?: string; customer?: string; project?: string };
+  transactions?: Array<{ id: number; type: string; status: string; amount: number; provider: string; receiptNumber?: string; occurredAt: string }>;
+};
+
+type D1FactoryWorkOrder = {
+  id: number;
+  factoryName: string;
+  factoryCode: string;
+  factoryOrderNumber: string;
+  status: string;
+  expectedCompletionAt?: string | null;
+  notes?: string;
+  freight?: Array<{ id: number; carrier: string; trackingNumber: string; amountCents: number; status: string; notes?: string }>;
+};
+
+type D1InstallationJob = {
+  id: number;
+  status: string;
+  scheduledStart: string;
+  scheduledEnd: string;
+  address: string;
+  orderNumber: string;
+  projectName?: string;
+  installerId: number;
+  installerName: string;
+  balanceDue: number;
+  instructions?: string;
+};
+
+type D1Installer = { id: number; name: string; email: string };
+
+const ORDER_STAGE_OPTIONS: Array<{ value: string; zh: string; en: string }> = [
+  { value: "draft", zh: "草稿 (Draft)", en: "Draft" },
+  { value: "quoted", zh: "已报价 (Quoted)", en: "Quoted" },
+  { value: "confirmed", zh: "已签单收定金 (Confirmed)", en: "Confirmed" },
+  { value: "in_production", zh: "广州工厂生产中 (In Production)", en: "In Production" },
+  { value: "ready_to_ship", zh: "工厂完工待发 (Ready to Ship)", en: "Ready to Ship" },
+  { value: "shipped", zh: "DHL/海运在途 (Shipped)", en: "Shipped" },
+  { value: "installation_scheduled", zh: "已排期安装 (Install Scheduled)", en: "Install Scheduled" },
+  { value: "installed", zh: "已安装完工 (Installed)", en: "Installed" },
+  { value: "completed", zh: "尾款结清归档 (Completed)", en: "Completed" },
+];
+
+const FACTORY_STATUS_OPTIONS = ["queued", "in_production", "qc", "completed", "shipped", "received"] as const;
+
 type MarginEntry = {
   id: string;
   date: string;
@@ -132,17 +203,63 @@ export default function UnifiedStaffErpPage() {
   const [orders, setOrders] = useState<D1Order[]>([]);
   const [customers, setCustomers] = useState<D1Customer[]>([]);
   const [invoices, setInvoices] = useState<D1Invoice[]>([]);
+  const [billingInvoices, setBillingInvoices] = useState<D1BillingInvoice[]>([]);
+  const [workOrders, setWorkOrders] = useState<D1FactoryWorkOrder[]>([]);
+  const [installJobs, setInstallJobs] = useState<D1InstallationJob[]>([]);
+  const [installers, setInstallers] = useState<D1Installer[]>([]);
   const [fabricCount, setFabricCount] = useState<number | null>(null);
 
   const [orderSearch, setOrderSearch] = useState("");
   const [orderPayFilter, setOrderPayFilter] = useState<"all" | "unpaid" | "paid">("all");
   const [selectedOrder, setSelectedOrder] = useState<D1Order | null>(null);
+  const [selectedOrderItems, setSelectedOrderItems] = useState<D1OrderItem[]>([]);
+  const [loadingOrderItems, setLoadingOrderItems] = useState(false);
+  const [updatingStage, setUpdatingStage] = useState(false);
   const [drawerTab, setDrawerTab] = useState<OrderDrawerTab>("overview");
+  const [newItemForm, setNewItemForm] = useState({
+    productType: "Custom Drapery",
+    style: "Ripplefold",
+    fabricCode: "BZM22",
+    width: "96",
+    height: "96",
+    quantity: "1",
+    mountType: "Outside",
+    controlType: "Manual",
+    unitPrice: "850",
+    notes: "",
+  });
+  const [addingItem, setAddingItem] = useState(false);
 
-  // New Order Modal (writes straight to D1 /api/v4/orders)
+  // New Order & New Customer Modals (write straight to D1)
   const [newOrderOpen, setNewOrderOpen] = useState(false);
   const [newOrderForm, setNewOrderForm] = useState({ customerId: "", projectName: "", projectAddress: "", externalPrefix: "SO" });
   const [creatingOrder, setCreatingOrder] = useState(false);
+  const [newCustomerOpen, setNewCustomerOpen] = useState(false);
+  const [newCustomerForm, setNewCustomerForm] = useState({
+    displayName: "",
+    companyName: "",
+    contactName: "",
+    email: "",
+    phone: "",
+    customerType: "retail",
+  });
+  const [creatingCustomer, setCreatingCustomer] = useState(false);
+
+  // Quick Record Payment Modal (D1 /api/v4/customer-billing/transactions)
+  const [payInvoice, setPayInvoice] = useState<D1BillingInvoice | null>(null);
+  const [payForm, setPayForm] = useState({ amount: "", reference: "ZELLE-", transactionType: "credit" });
+  const [recordingPay, setRecordingPay] = useState(false);
+
+  // Quick Schedule Installation Form (D1 /api/v4/installations)
+  const [installForm, setInstallForm] = useState(() => ({
+    orderNumber: "",
+    installerUserId: "",
+    date: new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10),
+    startTime: "10:00",
+    endTime: "13:00",
+    instructions: "",
+  }));
+  const [schedulingInstall, setSchedulingInstall] = useState(false);
 
   // Price Explorer state (800-SKU Z-Series vs 110 Visual Fabrics)
   const [catalogView, setCatalogView] = useState<"z-series" | "visual-110">("z-series");
@@ -220,6 +337,47 @@ export default function UnifiedStaffErpPage() {
     setTimeout(() => setToast(""), 2800);
   };
 
+  const refreshAllD1 = async () => {
+    await Promise.all([
+      fetch("/api/v4/orders?pageSize=100", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (Array.isArray(d?.orders)) setOrders(d.orders);
+        }),
+      fetch("/api/v4/customers?pageSize=100", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (Array.isArray(d?.customers)) setCustomers(d.customers);
+        }),
+      fetch("/api/v4/invoices", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (Array.isArray(d?.invoices)) setInvoices(d.invoices);
+        }),
+      fetch("/api/v4/customer-billing", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (Array.isArray(d?.invoices)) setBillingInvoices(d.invoices);
+        }),
+      fetch("/api/v4/factory-work-orders", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (Array.isArray(d?.workOrders)) setWorkOrders(d.workOrders);
+        }),
+      fetch("/api/v4/installations", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (Array.isArray(d?.jobs)) setInstallJobs(d.jobs);
+          if (Array.isArray(d?.installers)) setInstallers(d.installers);
+        }),
+      fetch("/api/v4/fabrics", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (Array.isArray(d?.fabrics)) setFabricCount(d.fabrics.length);
+        }),
+    ]).catch(() => {});
+  };
+
   useEffect(() => {
     fetch("/api/v4/auth/me", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
@@ -233,33 +391,278 @@ export default function UnifiedStaffErpPage() {
             preferredLocale: data.user.preferredLocale === "en" ? "en" : "zh-CN",
           });
           setLang(data.user.preferredLocale === "en" ? "en" : "zh-CN");
-          // Load live D1 datasets in parallel
-          void Promise.all([
-            fetch("/api/v4/orders?pageSize=100", { cache: "no-store" })
-              .then((r) => (r.ok ? r.json() : null))
-              .then((d) => {
-                if (Array.isArray(d?.orders)) setOrders(d.orders);
-              }),
-            fetch("/api/v4/customers?pageSize=100", { cache: "no-store" })
-              .then((r) => (r.ok ? r.json() : null))
-              .then((d) => {
-                if (Array.isArray(d?.customers)) setCustomers(d.customers);
-              }),
-            fetch("/api/v4/invoices", { cache: "no-store" })
-              .then((r) => (r.ok ? r.json() : null))
-              .then((d) => {
-                if (Array.isArray(d?.invoices)) setInvoices(d.invoices);
-              }),
-            fetch("/api/v4/fabrics", { cache: "no-store" })
-              .then((r) => (r.ok ? r.json() : null))
-              .then((d) => {
-                if (Array.isArray(d?.fabrics)) setFabricCount(d.fabrics.length);
-              }),
-          ]).catch(() => {});
+          void refreshAllD1();
         }
       })
       .finally(() => setAuthChecked(true));
   }, []);
+
+  const loadOrderDetails = async (order: D1Order) => {
+    setSelectedOrder(order);
+    setDrawerTab("overview");
+    setLoadingOrderItems(true);
+    try {
+      const res = await fetch(`/api/v4/orders/${encodeURIComponent(order.orderNumber)}`, { cache: "no-store" });
+      if (res.ok) {
+        const d = await res.json();
+        if (Array.isArray(d?.items)) setSelectedOrderItems(d.items);
+        if (d?.order) {
+          setSelectedOrder((prev) => (prev ? { ...prev, ...d.order } : prev));
+        }
+      } else {
+        setSelectedOrderItems([]);
+      }
+    } catch {
+      setSelectedOrderItems([]);
+    } finally {
+      setLoadingOrderItems(false);
+    }
+  };
+
+  const updateOrderStage = async (orderNumber: string, nextStatus: string) => {
+    setUpdatingStage(true);
+    try {
+      const res = await fetch(`/api/v4/orders/${encodeURIComponent(orderNumber)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || t("更新失败", "Failed to update stage"));
+      setSelectedOrder((prev) => (prev && prev.orderNumber === orderNumber ? { ...prev, status: nextStatus } : prev));
+      setOrders((prev) => prev.map((o) => (o.orderNumber === orderNumber ? { ...o, status: nextStatus } : o)));
+      notify(t(`订单 #${orderNumber} 状态已更新为 ${nextStatus}`, `Order #${orderNumber} moved to ${nextStatus}`));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("更新失败", "Update failed"));
+    } finally {
+      setUpdatingStage(false);
+    }
+  };
+
+  const addOrderLineItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedOrder) return;
+    setAddingItem(true);
+    try {
+      const res = await fetch(`/api/v4/orders/${encodeURIComponent(selectedOrder.orderNumber)}/items`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceCalculator: "Braun",
+          productType: newItemForm.productType,
+          style: newItemForm.style,
+          fabricCode: newItemForm.fabricCode,
+          width: newItemForm.width,
+          height: newItemForm.height,
+          quantity: Number(newItemForm.quantity) || 1,
+          mountType: newItemForm.mountType,
+          controlType: newItemForm.controlType,
+          unitPrice: Number(newItemForm.unitPrice) || 0,
+          notes: newItemForm.notes,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || t("添加窗位失败", "Failed to add item"));
+      notify(t("窗位明细已写入云端订单并自动重算总额", "Window line item added & totals updated"));
+      setNewItemForm((prev) => ({ ...prev, notes: "" }));
+      await Promise.all([loadOrderDetails(selectedOrder), refreshAllD1()]);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("添加失败", "Failed"));
+    } finally {
+      setAddingItem(false);
+    }
+  };
+
+  const createD1Customer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreatingCustomer(true);
+    try {
+      const res = await fetch("/api/v4/customers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...newCustomerForm, confirmCreate: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || t("创建客户失败", "Failed to create customer"));
+      setNewCustomerOpen(false);
+      setNewCustomerForm({ displayName: "", companyName: "", contactName: "", email: "", phone: "", customerType: "retail" });
+      await refreshAllD1();
+      if (data.customer?.id) {
+        setNewOrderForm((prev) => ({ ...prev, customerId: String(data.customer.id) }));
+      }
+      notify(t(`新客户 ${data.customer?.displayName} (${data.customer?.customerNumber}) 已建立`, `Customer ${data.customer?.displayName} created`));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("创建失败", "Error"));
+    } finally {
+      setCreatingCustomer(false);
+    }
+  };
+
+  const updateWorkOrderStatus = async (workOrderId: number, status: string) => {
+    try {
+      const res = await fetch("/api/v4/factory-work-orders", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workOrderId, action: "status", status }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || t("更新失败", "Update failed"));
+      setWorkOrders((prev) => prev.map((w) => (w.id === workOrderId ? { ...w, status } : w)));
+      notify(t(`工厂单状态已更新为 ${status}`, `Work order updated to ${status}`));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("更新失败", "Error"));
+    }
+  };
+
+  const scheduleInstallJob = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!installForm.orderNumber || !installForm.installerUserId) {
+      notify(t("请选择订单与安装师傅", "Select an order and installer"));
+      return;
+    }
+    setSchedulingInstall(true);
+    try {
+      const startIso = new Date(`${installForm.date}T${installForm.startTime}:00`).toISOString();
+      const endIso = new Date(`${installForm.date}T${installForm.endTime}:00`).toISOString();
+      const res = await fetch("/api/v4/installations", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "idempotency-key": `erp-install-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+        },
+        body: JSON.stringify({
+          orderNumber: installForm.orderNumber,
+          installerUserId: Number(installForm.installerUserId),
+          scheduledStart: startIso,
+          scheduledEnd: endIso,
+          instructions: installForm.instructions,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || t("排期失败", "Failed to schedule"));
+      notify(t(`订单 #${installForm.orderNumber} 安装排期已写入 D1`, `Installation scheduled for #${installForm.orderNumber}`));
+      setInstallForm((prev) => ({ ...prev, instructions: "" }));
+      await refreshAllD1();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("排期失败", "Error"));
+    } finally {
+      setSchedulingInstall(false);
+    }
+  };
+
+  const recordBillingPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!payInvoice) return;
+    setRecordingPay(true);
+    try {
+      const res = await fetch("/api/v4/customer-billing/transactions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "idempotency-key": `erp-pay-${payInvoice.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        },
+        body: JSON.stringify({
+          invoiceId: payInvoice.id,
+          transactionType: payForm.transactionType,
+          status: "posted",
+          amount: Number(payForm.amount),
+          authoritativeReference: payForm.reference.trim() || `MANUAL-${Date.now()}`,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || t("入账失败", "Failed to record payment"));
+      notify(t(`已登记收款 $${Number(payForm.amount).toFixed(2)} 到账单 ${payInvoice.invoiceNumber}`, `Recorded $${Number(payForm.amount).toFixed(2)} on ${payInvoice.invoiceNumber}`));
+      setPayInvoice(null);
+      setPayForm({ amount: "", reference: "ZELLE-", transactionType: "credit" });
+      await refreshAllD1();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("入账失败", "Error"));
+    } finally {
+      setRecordingPay(false);
+    }
+  };
+
+  const convertLeadToD1Order = async (lead: { name: string; phone?: string; email?: string; address?: string; sidemark?: string; customerType?: string }) => {
+    if (!user) {
+      notify(t("请先登录 V4 账号后再转入云端订单", "Please sign in first to create a D1 order"));
+      return;
+    }
+    try {
+      const suffix = (lead.phone || "").replace(/\D/g, "").slice(-4) || crypto.randomUUID().slice(0, 4);
+      const email = (lead.email || `${lead.name.toLowerCase().replace(/[^a-z0-9]/g, "") || "client"}.${suffix}@lead.braunblinds.local`).trim();
+      const cRes = await fetch("/api/v4/customers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          displayName: lead.name,
+          companyName: lead.name,
+          contactName: lead.name,
+          email,
+          phone: lead.phone || "",
+          customerType: lead.customerType || "retail",
+          confirmCreate: true,
+        }),
+      });
+      const cData = await cRes.json();
+      if (!cRes.ok) throw new Error(cData.error || t("创建客户失败", "Customer creation failed"));
+
+      const oRes = await fetch("/api/v4/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customerId: cData.customer.id,
+          projectName: lead.sidemark || `${lead.name} Project`,
+          projectAddress: lead.address || "",
+          externalPrefix: lead.customerType === "wholesale" ? "WH" : "SO",
+        }),
+      });
+      const oData = await oRes.json();
+      if (!oRes.ok) throw new Error(oData.error || t("创建订单失败", "Order creation failed"));
+      await refreshAllD1();
+      setTab("orders");
+      notify(t(`已一键建档并生成正式订单 #${oData.order?.orderNumber}`, `Created customer & D1 order #${oData.order?.orderNumber}`));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("转换失败", "Conversion failed"));
+    }
+  };
+
+  const syncOrdersToMarginLedger = () => {
+    const existingRefs = new Set(margins.map((m) => m.invoiceNumber));
+    const additions: MarginEntry[] = orders
+      .filter((o) => !existingRefs.has(o.orderNumber))
+      .map((o) => ({
+        id: `MRG-${o.orderNumber}`,
+        date: (o.createdAt || new Date().toISOString()).slice(0, 10),
+        invoiceNumber: o.orderNumber,
+        customer: o.customerCompany || o.customerName || "Customer",
+        sidemark: o.projectName || "",
+        revenue: Number(o.grandTotal || 0),
+        paid: Number(o.amountPaid || 0),
+        factoryCost: Math.round(Number(o.grandTotal || 0) * 0.34 * 100) / 100,
+        freightDuty: Math.round(Number(o.grandTotal || 0) * 0.05 * 100) / 100,
+        installCost: Math.round(Number(o.grandTotal || 0) * 0.07 * 100) / 100,
+        commission: Math.round(Number(o.grandTotal || 0) * 0.05 * 100) / 100,
+        commissionRecipient: "Sales Team",
+      }));
+    if (additions.length === 0) {
+      notify(t("所有云端订单均已在毛利台账中", "All cloud orders are already synced"));
+      return;
+    }
+    const next = [...additions, ...margins];
+    setMargins(next);
+    try {
+      localStorage.setItem("braun-erp-margins-v1", JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+    notify(t(`已从云端导入 ${additions.length} 笔订单至毛利台账`, `Imported ${additions.length} D1 orders into Margin Ledger`));
+  };
+
+  const handleLogout = async () => {
+    await fetch("/api/v4/auth/logout", { method: "POST" }).catch(() => {});
+    setUser(null);
+    location.href = "/login";
+  };
 
   const kpis = useMemo(() => {
     const totalRevenue = orders.reduce((s, o) => s + Number(o.grandTotal || 0), 0);
@@ -458,9 +861,18 @@ export default function UnifiedStaffErpPage() {
               {isZh ? "EN" : "中文"}
             </button>
             {user ? (
-              <span className="hidden rounded-lg bg-white/10 px-3 py-1.5 text-[11px] sm:inline-block">
-                {user.displayName} ({user.role})
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="hidden rounded-lg bg-white/10 px-3 py-1.5 text-[11px] sm:inline-block">
+                  {user.displayName} ({user.role})
+                </span>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="rounded-lg border border-white/25 px-2.5 py-1.5 text-[11px] text-[#e6f0ec] hover:bg-white/10"
+                >
+                  {t("退出", "Sign Out")}
+                </button>
+              </div>
             ) : (
               <a href="/login" className="rounded-lg bg-[#d6aa58] px-3 py-1.5 font-bold text-[#102f28]">
                 {t("登录同步云端", "Sign In D1")}
@@ -590,29 +1002,44 @@ export default function UnifiedStaffErpPage() {
                       <div className="mt-0.5 text-[11px] text-[#6d7b75]">
                         {to.windowCount} {t("套", "units")} · {to.shippingMode.toUpperCase()}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMarginForm({
-                            invoiceNumber: to.id,
-                            customer: to.dealerCompany,
-                            sidemark: to.sidemark,
-                            revenue: String(to.wholesaleTotal || ""),
-                            paid: "0",
-                            factoryCost: "",
-                            freightDuty: "",
-                            installCost: "",
-                            commission: "",
-                            commissionRecipient: "",
-                          });
-                          setTab("finance");
-                          setFinanceView("margin");
-                          notify(t(`已将 ${to.id} 带入财务毛利核算表`, `Loaded ${to.id} into Finance Margin Ledger`));
-                        }}
-                        className="mt-2.5 w-full rounded-lg bg-[#eef5f1] py-1.5 font-semibold text-[#143e34] hover:bg-[#dcebe3]"
-                      >
-                        {t("转入财务毛利核算 →", "Send to Margin Ledger →")}
-                      </button>
+                      <div className="mt-2.5 grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void convertLeadToD1Order({
+                              name: to.dealerCompany,
+                              sidemark: to.sidemark,
+                              customerType: "wholesale",
+                            })
+                          }
+                          className="rounded-lg bg-[#143e34] py-1.5 font-semibold text-white hover:bg-[#1e5749]"
+                        >
+                          {t("转为正式订单", "Create D1 Order")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMarginForm({
+                              invoiceNumber: to.id,
+                              customer: to.dealerCompany,
+                              sidemark: to.sidemark,
+                              revenue: String(to.wholesaleTotal || ""),
+                              paid: "0",
+                              factoryCost: "",
+                              freightDuty: "",
+                              installCost: "",
+                              commission: "",
+                              commissionRecipient: "",
+                            });
+                            setTab("finance");
+                            setFinanceView("margin");
+                            notify(t(`已将 ${to.id} 带入财务毛利核算表`, `Loaded ${to.id} into Finance Margin Ledger`));
+                          }}
+                          className="rounded-lg bg-[#eef5f1] py-1.5 font-semibold text-[#143e34] hover:bg-[#dcebe3]"
+                        >
+                          {t("毛利核算 →", "Margin →")}
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -630,15 +1057,33 @@ export default function UnifiedStaffErpPage() {
                 ) : (
                   <div className="mt-3 space-y-2.5 text-xs">
                     {leads.measures.map((m) => (
-                      <div key={m.id} className="rounded-xl border border-[#dce8e1] bg-[#f4f9f6] p-3">
-                        <div className="font-bold text-[#143e34]">📐 {t("测量预约", "Measure")}: {m.name} · {m.phone}</div>
-                        <div className="mt-0.5 text-[#5b6a63]">{m.address} {m.preferredDate ? `· ${m.preferredDate}` : ""}</div>
+                      <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dce8e1] bg-[#f4f9f6] p-3">
+                        <div>
+                          <div className="font-bold text-[#143e34]">📐 {t("测量预约", "Measure")}: {m.name} · {m.phone}</div>
+                          <div className="mt-0.5 text-[#5b6a63]">{m.address} {m.preferredDate ? `· ${m.preferredDate}` : ""}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void convertLeadToD1Order({ name: m.name, phone: m.phone, email: m.email, address: m.address, sidemark: `${m.name} Measure` })}
+                          className="rounded-lg bg-[#143e34] px-3 py-1.5 text-[11px] font-bold text-white"
+                        >
+                          {t("一键建档转订单", "Convert to Order")}
+                        </button>
                       </div>
                     ))}
                     {leads.swatches.map((s) => (
-                      <div key={s.id} className="rounded-xl border border-[#eadcc0] bg-[#fdf9ef] p-3">
-                        <div className="font-bold text-[#8a6116]">🎨 {t("色卡寄样", "Swatch Kit")}: {s.name} · {s.phone}</div>
-                        <div className="mt-0.5 text-[#6b5a34]">{s.address}</div>
+                      <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#eadcc0] bg-[#fdf9ef] p-3">
+                        <div>
+                          <div className="font-bold text-[#8a6116]">🎨 {t("色卡寄样", "Swatch Kit")}: {s.name} · {s.phone}</div>
+                          <div className="mt-0.5 text-[#6b5a34]">{s.address}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void convertLeadToD1Order({ name: s.name, phone: s.phone, email: s.email, address: s.address, sidemark: `${s.name} Swatches` })}
+                          className="rounded-lg border border-[#c99d46] bg-white px-3 py-1.5 text-[11px] font-bold text-[#8a6116]"
+                        >
+                          {t("建档转订单", "To Order")}
+                        </button>
                       </div>
                     ))}
                   </div>
@@ -666,8 +1111,7 @@ export default function UnifiedStaffErpPage() {
                           key={o.id}
                           type="button"
                           onClick={() => {
-                            setSelectedOrder(o);
-                            setDrawerTab("overview");
+                            void loadOrderDetails(o);
                             setTab("orders");
                           }}
                           className="flex w-full items-center justify-between py-2.5 text-left hover:bg-[#f8faf8]"
@@ -701,10 +1145,17 @@ export default function UnifiedStaffErpPage() {
                   {t("点击任意订单打开右侧 6 合 1 抽屉：客户、测量、报价签字、广州工厂、物流、安装全在同一处操作。", "Click any order for the 6-in-1 lifecycle drawer: Client, Measure, Quote, Factory PO, Logistics & Install.")}
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Link href="/customers" className="rounded-lg border border-[#d6ddd9] bg-white px-3.5 py-2 text-xs font-semibold text-[#143e34]">
-                  {t("客户档案库", "Customers")}
+                  {t(`客户档案库 (${customers.length})`, `Customers (${customers.length})`)}
                 </Link>
+                <button
+                  type="button"
+                  onClick={() => setNewCustomerOpen(true)}
+                  className="rounded-lg border border-[#143e34] bg-white px-3.5 py-2 text-xs font-bold text-[#143e34] hover:bg-[#eef5f1]"
+                >
+                  + {t("新建客户", "New Customer")}
+                </button>
                 <button
                   type="button"
                   onClick={() => setNewOrderOpen(true)}
@@ -761,8 +1212,7 @@ export default function UnifiedStaffErpPage() {
                       <tr
                         key={o.id}
                         onClick={() => {
-                          setSelectedOrder(o);
-                          setDrawerTab("overview");
+                          void loadOrderDetails(o);
                         }}
                         className="cursor-pointer hover:bg-[#f5f9f6]"
                       >
@@ -1033,6 +1483,159 @@ export default function UnifiedStaffErpPage() {
               </div>
             </div>
 
+            {/* Live D1 Guangzhou Factory Work Orders & SoCal Installations */}
+            <div className="grid gap-6 lg:grid-cols-2">
+              <div className="rounded-2xl border border-[#dfe6e1] bg-white p-6 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-serif text-xl text-[#143e34]">
+                      🏭 {t(`广州工厂生产单 (${workOrders.length})`, `Live Factory Work Orders (${workOrders.length})`)}
+                    </h2>
+                    <p className="text-xs text-[#64736c]">
+                      {t("直接切换生产进度并写入云端 D1，关联 DHL 运费与工厂单号。", "Update live D1 factory production stages directly here.")}
+                    </p>
+                  </div>
+                  <a href="/factory-work-orders" className="text-xs font-bold text-[#1f5b49] underline">
+                    {t("完整工单 →", "Full View →")}
+                  </a>
+                </div>
+                {workOrders.length === 0 ? (
+                  <p className="mt-4 text-xs text-[#798781]">{t("暂无云端工厂生产单。", "No D1 factory work orders yet.")}</p>
+                ) : (
+                  <div className="mt-4 space-y-3 text-xs">
+                    {workOrders.map((wo) => (
+                      <div key={wo.id} className="rounded-xl border border-[#e3eae6] bg-[#fafbfa] p-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <span className="font-mono font-bold text-[#143e34]">{wo.factoryOrderNumber || `WO-${wo.id}`}</span>
+                            <span className="ml-2 text-[#64736c]">{wo.factoryName}</span>
+                          </div>
+                          <select
+                            value={wo.status}
+                            onChange={(e) => void updateWorkOrderStatus(wo.id, e.target.value)}
+                            className="rounded-lg border border-[#cfd9d3] bg-white px-2.5 py-1 text-[11px] font-bold text-[#143e34]"
+                          >
+                            {FACTORY_STATUS_OPTIONS.map((st) => (
+                              <option key={st} value={st}>
+                                {st}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        {wo.notes && <div className="mt-1 text-[11px] text-[#55665f]">{wo.notes}</div>}
+                        {wo.freight && wo.freight.length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
+                            {wo.freight.map((fr) => (
+                              <span key={fr.id} className="rounded-md bg-[#eef5f1] px-2 py-0.5 font-mono text-[#1c5748]">
+                                {fr.carrier} #{fr.trackingNumber} · ${(fr.amountCents / 100).toFixed(2)} ({fr.status})
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-[#dfe6e1] bg-white p-6 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-serif text-xl text-[#143e34]">
+                      🔧 {t(`南加州安装排期 (${installJobs.length})`, `SoCal Installation Schedule (${installJobs.length})`)}
+                    </h2>
+                    <p className="text-xs text-[#64736c]">
+                      {t("实时读取云端安装工单，支持在此直接给师傅派单。", "Live D1 installation jobs — assign an installer right below.")}
+                    </p>
+                  </div>
+                  <a href="/installations" className="text-xs font-bold text-[#1f5b49] underline">
+                    {t("排期中心 →", "Schedule →")}
+                  </a>
+                </div>
+                <form onSubmit={scheduleInstallJob} className="mt-3 grid gap-2 rounded-xl border border-[#e6ece8] bg-[#f8faf8] p-3 text-xs sm:grid-cols-2">
+                  <select
+                    required
+                    value={installForm.orderNumber}
+                    onChange={(e) => setInstallForm({ ...installForm, orderNumber: e.target.value })}
+                    className="rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-1.5"
+                  >
+                    <option value="">{t("选择云端订单...", "Select order...")}</option>
+                    {orders.map((o) => (
+                      <option key={o.id} value={o.orderNumber}>
+                        #{o.orderNumber} · {o.projectName || o.customerCompany}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    required
+                    value={installForm.installerUserId}
+                    onChange={(e) => setInstallForm({ ...installForm, installerUserId: e.target.value })}
+                    className="rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-1.5"
+                  >
+                    <option value="">{t("选择安装师傅...", "Select installer...")}</option>
+                    {installers.map((ins) => (
+                      <option key={ins.id} value={ins.id}>
+                        {ins.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="date"
+                    required
+                    value={installForm.date}
+                    onChange={(e) => setInstallForm({ ...installForm, date: e.target.value })}
+                    className="rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-1.5"
+                  />
+                  <div className="flex gap-1.5">
+                    <input
+                      type="time"
+                      value={installForm.startTime}
+                      onChange={(e) => setInstallForm({ ...installForm, startTime: e.target.value })}
+                      className="w-1/2 rounded-lg border border-[#d6ddd9] bg-white px-2 py-1.5"
+                    />
+                    <input
+                      type="time"
+                      value={installForm.endTime}
+                      onChange={(e) => setInstallForm({ ...installForm, endTime: e.target.value })}
+                      className="w-1/2 rounded-lg border border-[#d6ddd9] bg-white px-2 py-1.5"
+                    />
+                  </div>
+                  <input
+                    value={installForm.instructions}
+                    onChange={(e) => setInstallForm({ ...installForm, instructions: e.target.value })}
+                    placeholder={t("施工说明（梯子/尾款/门禁密码）", "Notes (ladder, balance due, gate code)")}
+                    className="rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-1.5 sm:col-span-2"
+                  />
+                  <button
+                    type="submit"
+                    disabled={schedulingInstall}
+                    className="rounded-lg bg-[#143e34] px-3 py-1.5 font-bold text-white hover:bg-[#1e5749] sm:col-span-2"
+                  >
+                    {schedulingInstall ? t("派单中...", "Scheduling...") : `+ ${t("立即派单给安装师傅 (写入 D1)", "Schedule & Assign Installer (D1)")}`}
+                  </button>
+                </form>
+                <div className="mt-3 space-y-2.5 text-xs">
+                  {installJobs.map((job) => (
+                    <div key={job.id} className="rounded-xl border border-[#e3eae6] bg-white p-3">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono font-bold text-[#143e34]">#{job.orderNumber} · {job.projectName || "Install"}</span>
+                        <span className="rounded-full bg-[#e8f2ee] px-2 py-0.5 text-[10px] font-bold text-[#1b5a47]">{job.status}</span>
+                      </div>
+                      <div className="mt-1 text-[11px] text-[#55665f]">
+                        👷 {job.installerName} · 📅 {job.scheduledStart.slice(0, 16).replace("T", " ")}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-[#75837d]">{job.address}</div>
+                      {Number(job.balanceDue) > 0 && (
+                        <div className="mt-1 text-[11px] font-bold text-[#b45439]">
+                          💰 {t(`现场待收尾款: $${Number(job.balanceDue).toFixed(2)}`, `Collect Balance: $${Number(job.balanceDue).toFixed(2)}`)}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
             {/* Live DHL Express & Ocean Shipment Tracker */}
             <div className="rounded-2xl border border-[#dfe6e1] bg-white p-6 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1295,8 +1898,19 @@ export default function UnifiedStaffErpPage() {
 
                 {/* Add Order Margin Form */}
                 <form onSubmit={saveMarginEntry} className="rounded-2xl border border-[#dfe6e1] bg-white p-5 shadow-xs">
-                  <div className="text-xs font-bold text-[#143e34]">
-                    {t("＋ 录入订单业财核算（自动计算单笔毛利 & 佣金释放状态）", "+ Log Order Financials (Auto-Computes Margin & Commission Release)")}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-[#143e34]">
+                      {t("＋ 录入订单业财核算（自动计算单笔毛利 & 佣金释放状态）", "+ Log Order Financials (Auto-Computes Margin & Commission Release)")}
+                    </div>
+                    {orders.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={syncOrdersToMarginLedger}
+                        className="rounded-lg border border-[#c99d46] bg-[#fdf8ec] px-3 py-1.5 text-[11px] font-bold text-[#8c6419] hover:bg-[#f6ead0]"
+                      >
+                        ⚡ {t(`从云端订单一键导入 (${orders.length} 笔)`, `Auto-Import ${orders.length} D1 Orders`)}
+                      </button>
+                    )}
                   </div>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                     <input required placeholder={t("订单/发票号 *", "Order/Invoice # *")} value={marginForm.invoiceNumber} onChange={(e) => setMarginForm({ ...marginForm, invoiceNumber: e.target.value })} className="rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs" />
@@ -1405,41 +2019,120 @@ export default function UnifiedStaffErpPage() {
             )}
 
             {financeView === "invoices" && (
-              <div className="overflow-hidden rounded-2xl border border-[#dfe6e1] bg-white shadow-xs">
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[780px] border-collapse text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-[#e4eae6] bg-[#f8faf8] text-[10px] uppercase text-[#77857f]">
-                        <th className="px-4 py-3">Invoice #</th>
-                        <th className="px-4 py-3">{t("订单号 / 项目", "Order / Project")}</th>
-                        <th className="px-4 py-3">{t("客户邮箱", "Customer Email")}</th>
-                        <th className="px-4 py-3 text-right">{t("金额 / 已付", "Total / Paid")}</th>
-                        <th className="px-4 py-3">{t("签字状态", "Signature")}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#edf1ee]">
-                      {invoices.map((inv) => (
-                        <tr key={inv.id}>
-                          <td className="px-4 py-3 font-mono font-bold text-[#143e34]">{inv.invoiceNumber}</td>
-                          <td className="px-4 py-3">
-                            <div className="font-semibold">{inv.orderNumber}</div>
-                            <div className="text-[11px] text-[#7c8a84]">{inv.projectName || "—"}</div>
-                          </td>
-                          <td className="px-4 py-3">{inv.customerEmail}</td>
-                          <td className="px-4 py-3 text-right">
-                            <strong>${Number(inv.wholesaleTotal || 0).toFixed(2)}</strong>
-                            <div className="text-[11px] text-[#5e6d66]">Paid ${Number(inv.amountPaid || 0).toFixed(2)}</div>
-                          </td>
-                          <td className="px-4 py-3">{inv.signatureRequest?.status || "—"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  {invoices.length === 0 && (
-                    <div className="p-8 text-center text-xs text-[#798781]">
-                      {t("暂无云端 Invoice 记录（仅 Owner 登录后可见）。", "No cloud invoices found (requires Owner login).")}
+              <div className="space-y-5">
+                {/* Live D1 Customer Billing Invoices with Direct Payment Recording */}
+                <div className="overflow-hidden rounded-2xl border border-[#dfe6e1] bg-white shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e4eae6] bg-[#f8faf8] px-5 py-3.5">
+                    <div>
+                      <h3 className="font-serif text-lg text-[#143e34]">
+                        💳 {t(`正式账单与收款流水 (${billingInvoices.length})`, `Live Billing Invoices & Payments (${billingInvoices.length})`)}
+                      </h3>
+                      <p className="text-[11px] text-[#64736c]">
+                        {t("支持直接登记 Zelle / Chase Wire / 支票收款并自动重算未付余额。", "Record Zelle, Wire, or Check payments directly into D1.")}
+                      </p>
                     </div>
-                  )}
+                    <a href="/billing-admin" className="text-xs font-bold text-[#1f5b49] underline">
+                      {t("打开完整账单后台 →", "Full Billing Admin →")}
+                    </a>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[#e4eae6] bg-[#fbfcfb] text-[10px] uppercase text-[#77857f]">
+                          <th className="px-4 py-3">Invoice #</th>
+                          <th className="px-4 py-3">{t("客户 / 项目", "Client / Project")}</th>
+                          <th className="px-4 py-3">{t("状态 / 到期日", "Status / Due")}</th>
+                          <th className="px-4 py-3 text-right">{t("总额 / 已付 / 余额", "Total / Paid / Balance")}</th>
+                          <th className="px-4 py-3 text-right">{t("收款操作", "Action")}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#edf1ee]">
+                        {billingInvoices.map((bi) => (
+                          <tr key={bi.id}>
+                            <td className="px-4 py-3 font-mono font-bold text-[#143e34]">{bi.invoiceNumber}</td>
+                            <td className="px-4 py-3">
+                              <div className="font-semibold">{bi.customerSnapshot?.customer || bi.customerSnapshot?.quoteNumber || "Client"}</div>
+                              <div className="text-[11px] text-[#7c8a84]">{bi.customerSnapshot?.project || "—"}</div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="rounded-full bg-[#e8f2ee] px-2 py-0.5 text-[10px] font-bold text-[#1b5a47]">{bi.status}</span>
+                              <div className="mt-0.5 text-[11px] text-[#7c8a84]">Due {bi.dueDate}</div>
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <strong>${Number(bi.total || 0).toFixed(2)}</strong>
+                              <div className="text-[11px] text-[#1c6b4e]">{t("已收", "Paid")} ${Number(bi.paid || 0).toFixed(2)}</div>
+                              {Number(bi.balance || 0) > 0 && (
+                                <div className="text-[11px] font-bold text-[#b45439]">{t("余额", "Bal")} ${Number(bi.balance || 0).toFixed(2)}</div>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPayInvoice(bi);
+                                  setPayForm({
+                                    amount: String(Math.max(0, Number(bi.balance || 0)).toFixed(2)),
+                                    reference: `ZELLE-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}`,
+                                    transactionType: "credit",
+                                  });
+                                }}
+                                className="rounded-lg bg-[#143e34] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1e5749]"
+                              >
+                                + {t("登记收款", "Record Payment")}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {billingInvoices.length === 0 && (
+                      <div className="p-6 text-center text-xs text-[#798781]">
+                        {t("暂无正式账单，可前往报价签发后自动生成。", "No billing invoices yet.")}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Legacy Order Invoices & E-Signatures */}
+                <div className="overflow-hidden rounded-2xl border border-[#dfe6e1] bg-white shadow-xs">
+                  <div className="border-b border-[#e4eae6] bg-[#f8faf8] px-5 py-3 text-xs font-bold text-[#143e34]">
+                    ✍️ {t(`批发/订单 Invoice 电子签字记录 (${invoices.length})`, `Order Invoices & E-Signatures (${invoices.length})`)}
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[#e4eae6] bg-[#fbfcfb] text-[10px] uppercase text-[#77857f]">
+                          <th className="px-4 py-3">Invoice #</th>
+                          <th className="px-4 py-3">{t("订单号 / 项目", "Order / Project")}</th>
+                          <th className="px-4 py-3">{t("客户邮箱", "Customer Email")}</th>
+                          <th className="px-4 py-3 text-right">{t("金额 / 已付", "Total / Paid")}</th>
+                          <th className="px-4 py-3">{t("签字状态", "Signature")}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#edf1ee]">
+                        {invoices.map((inv) => (
+                          <tr key={inv.id}>
+                            <td className="px-4 py-3 font-mono font-bold text-[#143e34]">{inv.invoiceNumber}</td>
+                            <td className="px-4 py-3">
+                              <div className="font-semibold">{inv.orderNumber}</div>
+                              <div className="text-[11px] text-[#7c8a84]">{inv.projectName || "—"}</div>
+                            </td>
+                            <td className="px-4 py-3">{inv.customerEmail}</td>
+                            <td className="px-4 py-3 text-right">
+                              <strong>${Number(inv.wholesaleTotal || 0).toFixed(2)}</strong>
+                              <div className="text-[11px] text-[#5e6d66]">Paid ${Number(inv.amountPaid || 0).toFixed(2)}</div>
+                            </td>
+                            <td className="px-4 py-3">{inv.signatureRequest?.status || "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {invoices.length === 0 && (
+                      <div className="p-8 text-center text-xs text-[#798781]">
+                        {t("暂无云端 Invoice 记录（仅 Owner 登录后可见）。", "No cloud invoices found (requires Owner login).")}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -1508,6 +2201,25 @@ export default function UnifiedStaffErpPage() {
             <div className="mt-5 space-y-4 text-xs">
               {drawerTab === "overview" && (
                 <>
+                  {/* Live Order Stage Switcher */}
+                  <div className="rounded-xl border border-[#dfe6e1] bg-[#f8faf8] p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-[#143e34]">{t("当前订单进度（实时写入 D1）", "Order Stage (Live D1 Sync)")}</span>
+                      <select
+                        disabled={updatingStage}
+                        value={selectedOrder.status}
+                        onChange={(e) => void updateOrderStage(selectedOrder.orderNumber, e.target.value)}
+                        className="rounded-lg border border-[#143e34] bg-white px-3 py-1.5 text-xs font-bold text-[#143e34]"
+                      >
+                        {ORDER_STAGE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {isZh ? opt.zh : opt.en}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-3 gap-3">
                     <div className="rounded-xl bg-[#f5f8f6] p-3">
                       <span className="text-[10px] text-[#7c8a84]">{t("订单总额", "Grand Total")}</span>
@@ -1522,6 +2234,104 @@ export default function UnifiedStaffErpPage() {
                       <div className="mt-1 font-serif text-lg text-[#b45439]">${Number(selectedOrder.balanceDue || 0).toFixed(2)}</div>
                     </div>
                   </div>
+
+                  {/* Real Window Line Items from D1 */}
+                  <div className="rounded-xl border border-[#dfe6e1] bg-white p-3.5">
+                    <div className="font-bold text-[#143e34]">
+                      {t(`窗位产品明细 (${selectedOrderItems.length} 项)`, `Window Line Items (${selectedOrderItems.length})`)}
+                    </div>
+                    {loadingOrderItems ? (
+                      <div className="py-4 text-center text-[#7c8a84]">{t("正在读取云端明细...", "Loading items...")}</div>
+                    ) : selectedOrderItems.length === 0 ? (
+                      <div className="py-3 text-[#7c8a84]">{t("暂无窗位明细，可在下方直接添加。", "No line items yet — add one below.")}</div>
+                    ) : (
+                      <div className="mt-2 divide-y divide-[#edf1ee]">
+                        {selectedOrderItems.map((it) => (
+                          <div key={it.id} className="flex items-start justify-between gap-2 py-2">
+                            <div>
+                              <div className="font-semibold text-[#143e34]">
+                                {it.productType} · {it.fabricCode || "TBD"} {it.style ? `(${it.style})` : ""}
+                              </div>
+                              <div className="text-[11px] text-[#64736c]">
+                                {it.width || "—"}&quot;W × {it.height || "—"}&quot;H · {it.mountType || "Inside"} · {it.controlType || "Manual"} · Qty {it.quantity}
+                              </div>
+                              {it.notes && <div className="text-[10px] text-[#8a9791]">{it.notes}</div>}
+                            </div>
+                            <div className="shrink-0 text-right font-bold text-[#143e34]">${Number(it.lineTotal || 0).toFixed(2)}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Inline Add Window Line Item (allowed when draft/quoted) */}
+                    {(selectedOrder.status === "draft" || selectedOrder.status === "quoted") && (
+                      <form onSubmit={addOrderLineItem} className="mt-3 grid grid-cols-2 gap-2 border-t border-[#edf1ee] pt-3">
+                        <div className="col-span-2 text-[11px] font-bold text-[#9b7630]">
+                          + {t("直接新增窗位到该订单", "Add Window Line Item")}
+                        </div>
+                        <select
+                          value={newItemForm.productType}
+                          onChange={(e) => setNewItemForm({ ...newItemForm, productType: e.target.value })}
+                          className="rounded-lg border border-[#d6ddd9] bg-white px-2 py-1.5 text-xs"
+                        >
+                          <option value="Custom Drapery">Custom Drapery / 布艺帘</option>
+                          <option value="Z-Series Roman Shade">Z-Series Roman / 罗马帘</option>
+                          <option value="Roller Shade">Roller Shade / 卷帘</option>
+                          <option value="Zebra Dual-Sheer Shade">Zebra Shade / 斑马帘</option>
+                          <option value="Honeycomb Cellular Shade">Honeycomb / 蜂巢帘</option>
+                          <option value="Cornice Box">Cornice / 窗帘盒</option>
+                        </select>
+                        <input
+                          value={newItemForm.fabricCode}
+                          onChange={(e) => setNewItemForm({ ...newItemForm, fabricCode: e.target.value })}
+                          placeholder="Fabric SKU e.g. BZM22"
+                          className="rounded-lg border border-[#d6ddd9] px-2 py-1.5 text-xs"
+                        />
+                        <input
+                          value={newItemForm.width}
+                          onChange={(e) => setNewItemForm({ ...newItemForm, width: e.target.value })}
+                          placeholder="Width (in)"
+                          className="rounded-lg border border-[#d6ddd9] px-2 py-1.5 text-xs"
+                        />
+                        <input
+                          value={newItemForm.height}
+                          onChange={(e) => setNewItemForm({ ...newItemForm, height: e.target.value })}
+                          placeholder="Height (in)"
+                          className="rounded-lg border border-[#d6ddd9] px-2 py-1.5 text-xs"
+                        />
+                        <input
+                          type="number"
+                          min={1}
+                          value={newItemForm.quantity}
+                          onChange={(e) => setNewItemForm({ ...newItemForm, quantity: e.target.value })}
+                          placeholder="Qty"
+                          className="rounded-lg border border-[#d6ddd9] px-2 py-1.5 text-xs"
+                        />
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={newItemForm.unitPrice}
+                          onChange={(e) => setNewItemForm({ ...newItemForm, unitPrice: e.target.value })}
+                          placeholder="Unit Price ($)"
+                          className="rounded-lg border border-[#d6ddd9] px-2 py-1.5 text-xs"
+                        />
+                        <input
+                          value={newItemForm.notes}
+                          onChange={(e) => setNewItemForm({ ...newItemForm, notes: e.target.value })}
+                          placeholder={t("房间 / 备注", "Room / Notes")}
+                          className="col-span-2 rounded-lg border border-[#d6ddd9] px-2 py-1.5 text-xs"
+                        />
+                        <button
+                          type="submit"
+                          disabled={addingItem}
+                          className="col-span-2 rounded-lg bg-[#143e34] py-1.5 font-bold text-white hover:bg-[#1e5749]"
+                        >
+                          {addingItem ? t("写入中...", "Saving...") : t("添加到订单并重算总价", "Add Line Item & Recalculate")}
+                        </button>
+                      </form>
+                    )}
+                  </div>
+
                   <div className="flex flex-wrap gap-2">
                     <a href={`/orders/${selectedOrder.orderNumber}`} className="rounded-lg bg-[#143e34] px-4 py-2 font-bold text-white">
                       {t("打开完整云端订单页 →", "Open Full Order Page →")}
@@ -1564,20 +2374,34 @@ export default function UnifiedStaffErpPage() {
                         sidemark: selectedOrder.projectName || "TBD",
                         customerName: selectedOrder.customerCompany || selectedOrder.customerName || "Client",
                         shippingMode: "air",
-                        lines: [
-                          {
-                            room: "See attached drawing / 见加工图",
-                            category: "Custom Window Treatment",
-                            fabricCode: "Confirm SKU",
-                            style: "Standard",
-                            width: 0,
-                            height: 0,
-                            mount: "Inside",
-                            control: "Confirm Control",
-                            qty: 1,
-                            notes: `Order #${selectedOrder.orderNumber}`,
-                          },
-                        ],
+                        lines:
+                          selectedOrderItems.length > 0
+                            ? selectedOrderItems.map((it, idx) => ({
+                                room: it.notes || `Window ${idx + 1}`,
+                                category: it.productType,
+                                fabricCode: it.fabricCode || "Confirm SKU",
+                                style: it.style || "Standard",
+                                width: Number(it.width || 0),
+                                height: Number(it.height || 0),
+                                mount: it.mountType || "Inside",
+                                control: it.controlType || "Manual",
+                                qty: it.quantity || 1,
+                                notes: it.notes || `Order #${selectedOrder.orderNumber}`,
+                              }))
+                            : [
+                                {
+                                  room: "See attached drawing / 见加工图",
+                                  category: "Custom Window Treatment",
+                                  fabricCode: "Confirm SKU",
+                                  style: "Standard",
+                                  width: 0,
+                                  height: 0,
+                                  mount: "Inside",
+                                  control: "Confirm Control",
+                                  qty: 1,
+                                  notes: `Order #${selectedOrder.orderNumber}`,
+                                },
+                              ],
                       });
                       await navigator.clipboard.writeText(txt);
                       notify(t("中英文广州工厂生产单模板已复制", "Bilingual Factory PO template copied"));
@@ -1669,6 +2493,134 @@ export default function UnifiedStaffErpPage() {
                 className="rounded-lg bg-[#143e34] px-5 py-2 text-xs font-bold text-white"
               >
                 {creatingOrder ? t("创建中...", "Creating...") : t("创建订单", "Create Order")}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== NEW D1 CUSTOMER MODAL ==================== */}
+      {newCustomerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setNewCustomerOpen(false)}
+        >
+          <form
+            onSubmit={createD1Customer}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-3 rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <h3 className="font-serif text-xl text-[#143e34]">{t("新建云端客户档案 (D1)", "Create New Cloud Customer")}</h3>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="col-span-2 block text-xs font-semibold text-[#3a4d45]">
+                {t("客户显示名称 *", "Display Name *")}
+                <input
+                  required
+                  value={newCustomerForm.displayName}
+                  onChange={(e) => setNewCustomerForm({ ...newCustomerForm, displayName: e.target.value })}
+                  placeholder="e.g. Irvine Design Studio / 王女士"
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs font-normal"
+                />
+              </label>
+              <label className="block text-xs font-semibold text-[#3a4d45]">
+                {t("公司名", "Company")}
+                <input
+                  value={newCustomerForm.companyName}
+                  onChange={(e) => setNewCustomerForm({ ...newCustomerForm, companyName: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs font-normal"
+                />
+              </label>
+              <label className="block text-xs font-semibold text-[#3a4d45]">
+                {t("客户类型", "Type")}
+                <select
+                  value={newCustomerForm.customerType}
+                  onChange={(e) => setNewCustomerForm({ ...newCustomerForm, customerType: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] bg-white px-3 py-2 text-xs font-normal"
+                >
+                  <option value="retail">Retail / 零售业主</option>
+                  <option value="wholesale">Wholesale / 批发商</option>
+                  <option value="designer">Designer / 设计师</option>
+                  <option value="contractor">Contractor / 建筑商</option>
+                  <option value="commercial">Commercial / 商业工程</option>
+                </select>
+              </label>
+              <label className="block text-xs font-semibold text-[#3a4d45]">
+                {t("邮箱 *", "Email *")}
+                <input
+                  required
+                  type="email"
+                  value={newCustomerForm.email}
+                  onChange={(e) => setNewCustomerForm({ ...newCustomerForm, email: e.target.value })}
+                  placeholder="client@example.com"
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs font-normal"
+                />
+              </label>
+              <label className="block text-xs font-semibold text-[#3a4d45]">
+                {t("电话", "Phone")}
+                <input
+                  value={newCustomerForm.phone}
+                  onChange={(e) => setNewCustomerForm({ ...newCustomerForm, phone: e.target.value })}
+                  placeholder="626-555-0100"
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs font-normal"
+                />
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setNewCustomerOpen(false)} className="rounded-lg border border-[#d6ddd9] px-4 py-2 text-xs">
+                {t("取消", "Cancel")}
+              </button>
+              <button type="submit" disabled={creatingCustomer} className="rounded-lg bg-[#143e34] px-5 py-2 text-xs font-bold text-white">
+                {creatingCustomer ? t("保存中...", "Saving...") : t("保存客户", "Save Customer")}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== RECORD BILLING PAYMENT MODAL ==================== */}
+      {payInvoice && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setPayInvoice(null)}
+        >
+          <form
+            onSubmit={recordBillingPayment}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-3 rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <h3 className="font-serif text-xl text-[#143e34]">
+              {t(`登记收款 · ${payInvoice.invoiceNumber}`, `Record Payment · ${payInvoice.invoiceNumber}`)}
+            </h3>
+            <p className="text-xs text-[#64736c]">
+              {t(`当前余额：$${Number(payInvoice.balance || 0).toFixed(2)}`, `Current Balance: $${Number(payInvoice.balance || 0).toFixed(2)}`)}
+            </p>
+            <label className="block text-xs font-semibold text-[#3a4d45]">
+              {t("入账金额 (USD) *", "Amount (USD) *")}
+              <input
+                required
+                type="number"
+                step="0.01"
+                min="0.01"
+                value={payForm.amount}
+                onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs font-normal"
+              />
+            </label>
+            <label className="block text-xs font-semibold text-[#3a4d45]">
+              {t("凭证编号（Zelle / 支票 / 转账流水号）*", "Payment Reference (Zelle / Wire / Check #) *")}
+              <input
+                required
+                value={payForm.reference}
+                onChange={(e) => setPayForm({ ...payForm, reference: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs font-normal"
+              />
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setPayInvoice(null)} className="rounded-lg border border-[#d6ddd9] px-4 py-2 text-xs">
+                {t("取消", "Cancel")}
+              </button>
+              <button type="submit" disabled={recordingPay} className="rounded-lg bg-[#143e34] px-5 py-2 text-xs font-bold text-white">
+                {recordingPay ? t("入账中...", "Posting...") : t("确认入账 (写入 D1)", "Post Payment (D1)")}
               </button>
             </div>
           </form>
