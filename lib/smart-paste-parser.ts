@@ -7,6 +7,9 @@ export type ParsedWindowDraft = {
   styleId: string;
   controlId: string;
   liningId: string;
+  remoteId: string;
+  remoteChannel: string;
+  hubId: string;
   width: number;
   height: number;
   depth: number;
@@ -121,9 +124,39 @@ export function parseSmartWindowText(rawText: string, defaultCategory: ProductCa
 
     // Lining detection
     let liningId = cat.linings[0].id;
-    if (/blackout|b\/o|bo\b|遮光/i.test(context) && !/no liner|unlined|无衬/i.test(context)) {
+    if (/interlin|夹棉|隔热衬/i.test(context)) {
+      const il = cat.linings.find((l) => l.id === "interlining");
+      if (il) liningId = il.id;
+    } else if (/blackout|b\/o|bo\b|全遮光|遮光衬|遮光/i.test(context) && !/no liner|unlined|无衬/i.test(context)) {
       const bo = cat.linings.find((l) => l.id === "blackout" || l.id === "bo-liner");
       if (bo) liningId = bo.id;
+    } else if (/privacy|隐私衬|半遮光衬/i.test(context)) {
+      const pr = cat.linings.find((l) => l.id === "privacy");
+      if (pr) liningId = pr.id;
+    }
+
+    // Remote, Channel & Hub detection for motorized windows
+    let remoteId = "none";
+    let remoteChannel = "unassigned";
+    let hubId = "none";
+    if (wantsMotor) {
+      if (/15\s*(?:ch|通道|频道)|whole\s*home/i.test(context)) remoteId = "15ch";
+      else if (/6\s*(?:ch|通道|频道)|multi/i.test(context)) remoteId = "6ch";
+      else if (/wall|壁挂/i.test(context)) remoteId = "wall-1ch";
+      else if (/remote|遥控/i.test(context)) remoteId = "1ch";
+      else if (idx === 0) remoteId = "6ch";
+      else remoteId = "shared";
+
+      const chMatch = context.match(/(?:ch(?:annel)?|频道|通道)\s*[-#:]?\s*(\d{1,2})/i);
+      if (chMatch) {
+        const chNum = Math.min(15, Math.max(1, Number(chMatch[1])));
+        remoteChannel = `CH-${chNum}`;
+      } else {
+        remoteChannel = `CH-${Math.min(15, idx + 1)}`;
+      }
+
+      if (/matter|homekit|苹果/i.test(context)) hubId = "matter-bridge";
+      else if (/hub|alexa|google|网关|小黑盒/i.test(context)) hubId = "aok-ac520";
     }
 
     // Quantity detection (e.g. "3 windows", "2个", "qty 2", "x2")
@@ -163,6 +196,9 @@ export function parseSmartWindowText(rawText: string, defaultCategory: ProductCa
       styleId,
       controlId,
       liningId,
+      remoteId,
+      remoteChannel,
+      hubId,
       width,
       height,
       depth: mount === "Inside" ? 2.5 : 3,

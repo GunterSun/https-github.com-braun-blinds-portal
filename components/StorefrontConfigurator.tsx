@@ -3,7 +3,14 @@
 import { forwardRef, useImperativeHandle, useMemo, useState } from "react";
 import {
   calculateConfiguredWindow,
+  CORNICE_STYLE_PARAM_MAP,
   findCategory,
+  findRemoteChannelOption,
+  findRemoteOption,
+  findSmartHubOption,
+  REMOTE_CHANNEL_OPTIONS,
+  REMOTE_OPTIONS,
+  SMART_HUB_OPTIONS,
   STOREFRONT_CATEGORIES,
   TECHNICAL_RESOURCES,
   type PortalLocale,
@@ -24,6 +31,9 @@ export type ProjectCartItem = {
   styleLabel: string;
   controlLabel: string;
   liningLabel: string;
+  remoteLabel?: string;
+  remoteChannel?: string;
+  hubLabel?: string;
   width: number;
   height: number;
   mount: "Inside" | "Outside";
@@ -73,11 +83,12 @@ export const StorefrontConfigurator = forwardRef<
   const [widthFrac, setWidthFrac] = useState(0);
   const [heightWhole, setHeightWhole] = useState(96);
   const [heightFrac, setHeightFrac] = useState(0);
-  const [depth, setDepth] = useState(3);
+  const [depth, setDepth] = useState(3.5);
   const [quantity, setQuantity] = useState(1);
-  const [includeAlexaHub, setIncludeAlexaHub] = useState(false);
+  const [remoteId, setRemoteId] = useState("none");
+  const [remoteChannel, setRemoteChannel] = useState("CH-1");
+  const [hubId, setHubId] = useState("none");
   const [includeSolarPanel, setIncludeSolarPanel] = useState(false);
-  const [includeRemote, setIncludeRemote] = useState(false);
   const [shippingMode, setShippingMode] = useState<"air" | "ocean">("air");
 
   const [cart, setCart] = useState<ProjectCartItem[]>(() => {
@@ -144,9 +155,50 @@ export const StorefrontConfigurator = forwardRef<
   const activeStyle = cat.styles.find((s) => s.id === styleId) || cat.styles[0];
   const activeControl = cat.controls.find((c) => c.id === controlId) || cat.controls[0];
   const activeLining = cat.linings.find((l) => l.id === liningId) || cat.linings[0];
+  const activeRemote = findRemoteOption(remoteId);
+  const activeChannel = findRemoteChannelOption(remoteChannel);
+  const activeHub = findSmartHubOption(hubId);
 
   const totalWidth = widthWhole + widthFrac;
   const totalHeight = heightWhole + heightFrac;
+
+  const corniceStudioUrl = useMemo(() => {
+    const mappedStyle = CORNICE_STYLE_PARAM_MAP[activeStyle.id] || "Linear";
+    const params = new URLSearchParams({
+      style: mappedStyle,
+      w: String(totalWidth),
+      h: String(totalHeight),
+      d: String(depth || 3.5),
+      qty: String(quantity),
+      fabric: activeSwatch.code,
+      room: room || "Living Room",
+    });
+    return `${TECHNICAL_RESOURCES.corniceApp}?${params.toString()}`;
+  }, [activeStyle.id, totalWidth, totalHeight, depth, quantity, activeSwatch.code, room]);
+
+  const corniceFrontPath = useMemo(() => {
+    const x = 36;
+    const y = 26;
+    const sw = 248;
+    const sh = 76;
+    const bottom = y + sh;
+    switch (activeStyle.id) {
+      case "arch":
+        return `M${x} ${y} H${x + sw} V${bottom} H${x + sw - 26} Q${x + sw / 2} ${bottom - 42} ${x + 26} ${bottom} H${x} Z`;
+      case "casual":
+        return `M${x} ${y} H${x + sw} V${bottom} H${x + sw - 34} V${bottom - 20} H${x + 34} V${bottom} H${x} Z`;
+      case "deco":
+        return `M${x} ${y} H${x + sw} V${bottom} H${x + sw - 24} V${bottom - 12} H${x + sw - 48} V${bottom - 24} H${x + 48} V${bottom - 12} H${x + 24} V${bottom} H${x} Z`;
+      case "wide-scallop":
+        return `M${x} ${y} H${x + sw} V${bottom} Q${x + sw * 0.85} ${bottom + 8} ${x + sw * 0.7} ${bottom - 18} Q${x + sw * 0.5} ${bottom + 14} ${x + sw * 0.3} ${bottom - 18} Q${x + sw * 0.15} ${bottom + 8} ${x} ${bottom} Z`;
+      case "scallop":
+        return `M${x} ${y} H${x + sw} V${bottom} Q${x + sw * 0.84} ${bottom + 5} ${x + sw * 0.67} ${bottom - 20} Q${x + sw * 0.5} ${bottom + 16} ${x + sw * 0.33} ${bottom - 20} Q${x + sw * 0.16} ${bottom + 5} ${x} ${bottom} Z`;
+      case "partial-arch":
+        return `M${x} ${y} H${x + sw} V${bottom} H${x + sw - 44} Q${x + sw / 2} ${bottom - 32} ${x + 44} ${bottom} H${x} Z`;
+      default:
+        return `M${x} ${y} H${x + sw} V${bottom} H${x} Z`;
+    }
+  }, [activeStyle.id]);
 
   const pricing = useMemo(
     () =>
@@ -161,9 +213,10 @@ export const StorefrontConfigurator = forwardRef<
         depth,
         mount,
         quantity,
-        includeAlexaHub,
-        includeSolarPanel,
-        includeRemote,
+        remoteId: activeControl.isMotorized ? remoteId : "none",
+        remoteChannel: activeControl.isMotorized ? remoteChannel : "unassigned",
+        hubId: activeControl.isMotorized ? hubId : "none",
+        includeSolarPanel: activeControl.isMotorized ? includeSolarPanel : false,
         shippingMode,
       }),
     [
@@ -171,15 +224,17 @@ export const StorefrontConfigurator = forwardRef<
       activeSwatch.code,
       activeStyle.id,
       activeControl.id,
+      activeControl.isMotorized,
       activeLining.id,
       totalWidth,
       totalHeight,
       depth,
       mount,
       quantity,
-      includeAlexaHub,
+      remoteId,
+      remoteChannel,
+      hubId,
       includeSolarPanel,
-      includeRemote,
       shippingMode,
     ],
   );
@@ -226,6 +281,9 @@ export const StorefrontConfigurator = forwardRef<
       styleLabel: isZh ? activeStyle.labelZh : activeStyle.labelEn,
       controlLabel: isZh ? activeControl.labelZh : activeControl.labelEn,
       liningLabel: isZh ? activeLining.labelZh : activeLining.labelEn,
+      remoteLabel: activeControl.isMotorized && activeRemote.id !== "none" ? (isZh ? activeRemote.labelZh : activeRemote.labelEn) : undefined,
+      remoteChannel: activeControl.isMotorized && activeChannel.id !== "unassigned" ? activeChannel.id : undefined,
+      hubLabel: activeControl.isMotorized && activeHub.id !== "none" ? (isZh ? activeHub.labelZh : activeHub.labelEn) : undefined,
       width: totalWidth,
       height: totalHeight,
       mount,
@@ -252,6 +310,9 @@ export const StorefrontConfigurator = forwardRef<
             styleLabel: isZh ? activeStyle.labelZh : activeStyle.labelEn,
             controlLabel: isZh ? activeControl.labelZh : activeControl.labelEn,
             liningLabel: isZh ? activeLining.labelZh : activeLining.labelEn,
+            remoteLabel: activeControl.isMotorized && activeRemote.id !== "none" ? (isZh ? activeRemote.labelZh : activeRemote.labelEn) : undefined,
+            remoteChannel: activeControl.isMotorized && activeChannel.id !== "unassigned" ? activeChannel.id : undefined,
+            hubLabel: activeControl.isMotorized && activeHub.id !== "none" ? (isZh ? activeHub.labelZh : activeHub.labelEn) : undefined,
             width: totalWidth,
             height: totalHeight,
             mount,
@@ -263,8 +324,12 @@ export const StorefrontConfigurator = forwardRef<
     return [
       `Braun International LLC — Custom Window Estimate`,
       ...list.map(
-        (x, i) =>
-          `${i + 1}. ${x.room} | ${x.categoryLabel} | ${x.swatchCode} (${x.swatchName}) | ${x.width}"W x ${x.height}"H (${x.mount}) | ${x.styleLabel} | ${x.controlLabel} | Qty ${x.quantity} = $${x.lineRetail.toFixed(2)}`,
+        (x, i) => {
+          const smart = [x.remoteLabel, x.remoteChannel ? `Channel: ${x.remoteChannel}` : "", x.hubLabel]
+            .filter(Boolean)
+            .join(" · ");
+          return `${i + 1}. ${x.room} | ${x.categoryLabel} | ${x.swatchCode} (${x.swatchName}) | ${x.width}"W x ${x.height}"H (${x.mount}) | ${x.styleLabel} | ${x.liningLabel} | ${x.controlLabel}${smart ? ` [${smart}]` : ""} | Qty ${x.quantity} = $${x.lineRetail.toFixed(2)}`;
+        },
       ),
       `Estimated Product Total: $${total.toFixed(2)} USD`,
     ].join("\n");
@@ -284,6 +349,9 @@ export const StorefrontConfigurator = forwardRef<
             styleLabel: isZh ? activeStyle.labelZh : activeStyle.labelEn,
             controlLabel: isZh ? activeControl.labelZh : activeControl.labelEn,
             liningLabel: isZh ? activeLining.labelZh : activeLining.labelEn,
+            remoteLabel: activeControl.isMotorized && activeRemote.id !== "none" ? (isZh ? activeRemote.labelZh : activeRemote.labelEn) : undefined,
+            remoteChannel: activeControl.isMotorized && activeChannel.id !== "unassigned" ? activeChannel.id : undefined,
+            hubLabel: activeControl.isMotorized && activeHub.id !== "none" ? (isZh ? activeHub.labelZh : activeHub.labelEn) : undefined,
             width: totalWidth,
             height: totalHeight,
             mount,
@@ -313,7 +381,10 @@ export const StorefrontConfigurator = forwardRef<
   <div class="meta"><strong>CUSTOM ESTIMATE</strong><br/>Date: ${new Date().toISOString().slice(0, 10)}<br/>Valid: 30 Days<br/>Currency: USD</div>
 </div>
 <table><thead><tr><th>#</th><th>Room</th><th>Product &amp; Fabric</th><th>Dimensions &amp; Mount</th><th>Style &amp; Control</th><th class="num">Qty</th><th class="num">Estimate</th></tr></thead><tbody>
-${list.map((x, i) => `<tr><td>${i + 1}</td><td><strong>${x.room}</strong></td><td>${x.categoryLabel}<br/><span style="color:#62726b">${x.swatchCode} · ${x.swatchName}</span></td><td>${x.width}&quot; W × ${x.height}&quot; H<br/><span style="color:#62726b">${x.mount} Mount</span></td><td>${x.styleLabel}<br/><span style="color:#62726b">${x.controlLabel} · ${x.liningLabel}</span></td><td class="num">${x.quantity}</td><td class="num"><strong>$${x.lineRetail.toFixed(2)}</strong></td></tr>`).join("")}
+${list.map((x, i) => {
+  const smartLine = [x.remoteLabel, x.remoteChannel ? `Ch: ${x.remoteChannel}` : "", x.hubLabel].filter(Boolean).join(" · ");
+  return `<tr><td>${i + 1}</td><td><strong>${x.room}</strong></td><td>${x.categoryLabel}<br/><span style="color:#62726b">${x.swatchCode} · ${x.swatchName}</span></td><td>${x.width}&quot; W × ${x.height}&quot; H<br/><span style="color:#62726b">${x.mount} Mount</span></td><td>${x.styleLabel}<br/><span style="color:#62726b">${x.liningLabel} · ${x.controlLabel}</span>${smartLine ? `<br/><span style="color:#9b7630;font-weight:600">${smartLine}</span>` : ""}</td><td class="num">${x.quantity}</td><td class="num"><strong>$${x.lineRetail.toFixed(2)}</strong></td></tr>`;
+}).join("")}
 </tbody></table>
 <div class="tot">
   <div><span>Estimated Product Subtotal</span><strong>$${total.toFixed(2)}</strong></div>
@@ -709,7 +780,11 @@ ${list.map((x, i) => `<tr><td>${i + 1}</td><td><strong>${x.room}</strong></td><t
 
               <div>
                 <label className="block text-xs font-semibold text-[#31453e]">
-                  {t("Liner / Hardware Finish", "衬里 / 轨道配置")}
+                  {categoryKey === "z-series" || categoryKey === "drapery"
+                    ? t("Lining Selection (Unlined / Privacy / Blackout / Thermal)", "衬里选项（无衬 / 隐私衬 / 全遮光衬 / 夹棉衬）")
+                    : categoryKey === "cornice"
+                      ? t("Cornice Depth / Return Size", "窗帘盒深度 / 回转规格")
+                      : t("Liner / Hardware Finish", "衬里 / 下梁与结构配置")}
                 </label>
                 <select
                   value={activeLining.id}
@@ -727,7 +802,7 @@ ${list.map((x, i) => `<tr><td>${i + 1}</td><td><strong>${x.room}</strong></td><t
 
             <div className="mt-4">
               <label className="block text-xs font-semibold text-[#31453e]">
-                {t("Lift / Control System", "升降与操控方式")}
+                {t("Lift / Motor / Control System", "升降操控与电机选择")}
               </label>
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 {cat.controls.map((ctrl) => {
@@ -743,7 +818,14 @@ ${list.map((x, i) => `<tr><td>${i + 1}</td><td><strong>${x.room}</strong></td><t
                           : "border-[#e0ddd5] bg-white text-[#46564f]"
                       }`}
                     >
-                      <div>{isZh ? ctrl.labelZh : ctrl.labelEn}</div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span>{isZh ? ctrl.labelZh : ctrl.labelEn}</span>
+                        {ctrl.isMotorized && (
+                          <span className="shrink-0 rounded bg-[#d6aa58]/25 px-1.5 py-0.5 text-[10px] font-bold text-[#8c6419]">
+                            ⚡ {t("Motor", "电动")}
+                          </span>
+                        )}
+                      </div>
                       <div className="mt-0.5 text-[11px] font-normal text-[#798881]">
                         {ctrl.addPerUnit > 0 ? `+$${ctrl.addPerUnit} / unit` : t("Included", "已包含")}
                       </div>
@@ -753,36 +835,81 @@ ${list.map((x, i) => `<tr><td>${i + 1}</td><td><strong>${x.room}</strong></td><t
               </div>
             </div>
 
-            {/* Smart Accessories & Ocean Savings */}
-            <div className="mt-4 flex flex-wrap gap-3 border-t border-[#edf0ec] pt-4 text-xs text-[#31453e]">
-              {activeControl.isMotorized && (
-                <>
-                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#dfe6e1] px-3 py-2">
-                    <input
-                      type="checkbox"
-                      checked={includeRemote}
-                      onChange={(e) => setIncludeRemote(e.target.checked)}
-                    />
-                    <span>{t("Multi-Channel Remote (+$15)", "多通道遥控器 (+$15)")}</span>
+            {/* Dedicated Motorization Panel: Remote, Channel Assignment & Smart Hub */}
+            {activeControl.isMotorized && (
+              <div className="mt-4 rounded-xl border border-[#d9c79b] bg-[#fdfaf2] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-[#143e34]">
+                    ⚡ {t("Motorized Controls: Remote, Channel Assignment & Smart Hub", "电动智能配套：遥控器、对应频道与智能网关 Hub")}
+                  </div>
+                  <span className="text-[10px] font-semibold text-[#8c6419]">
+                    {t("Pre-paired at Guangzhou Factory before shipping", "工厂出货前按频道预对码")}
+                  </span>
+                </div>
+                <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                  <label className="block text-[11px] font-semibold text-[#31453e]">
+                    {t("Remote Control", "遥控器选项")}
+                    <select
+                      value={remoteId}
+                      onChange={(e) => setRemoteId(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-2 text-xs font-normal outline-none focus:border-[#143e34]"
+                    >
+                      {REMOTE_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {isZh ? opt.labelZh : opt.labelEn}
+                        </option>
+                      ))}
+                    </select>
                   </label>
-                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#dfe6e1] px-3 py-2">
+
+                  <label className="block text-[11px] font-semibold text-[#31453e]">
+                    {t("Assigned Remote Channel", "遥控器对应频道")}
+                    <select
+                      value={remoteChannel}
+                      onChange={(e) => setRemoteChannel(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-2 text-xs font-normal outline-none focus:border-[#143e34]"
+                    >
+                      {REMOTE_CHANNEL_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {isZh ? opt.labelZh : opt.labelEn}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block text-[11px] font-semibold text-[#31453e]">
+                    {t("Smart Hub / Bridge", "智能网关 Hub 选项")}
+                    <select
+                      value={hubId}
+                      onChange={(e) => setHubId(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-2 text-xs font-normal outline-none focus:border-[#143e34]"
+                    >
+                      {SMART_HUB_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {isZh ? opt.labelZh : opt.labelEn}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-[#31453e]">
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#dfe6e1] bg-white px-3 py-1.5">
                     <input
                       type="checkbox"
                       checked={includeSolarPanel}
                       onChange={(e) => setIncludeSolarPanel(e.target.checked)}
                     />
-                    <span>{t("Solar Charging Panel (+$25)", "太阳能充电板 (+$25)")}</span>
+                    <span>{t("Add Solar Charging Panel (+$25/unit)", "加配太阳能充电板 (+$25/套)")}</span>
                   </label>
-                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#dfe6e1] px-3 py-2">
-                    <input
-                      type="checkbox"
-                      checked={includeAlexaHub}
-                      onChange={(e) => setIncludeAlexaHub(e.target.checked)}
-                    />
-                    <span>{t("Alexa / Wi-Fi Bridge Hub (+$35)", "Alexa Wi-Fi 网关 (+$35)")}</span>
-                  </label>
-                </>
-              )}
+                  <span className="text-[11px] text-[#6d7a73]">
+                    {t("Tip: Multiple windows sharing one remote? Select 'Shared Remote ($0)' on additional windows and assign CH-1, CH-2...", "提示：多扇窗共用一个遥控器时，其他窗选「共用同单遥控器 ($0)」并分别指定 CH-1、CH-2 即可。")}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Ocean Freight Savings */}
+            <div className="mt-4 flex flex-wrap gap-3 border-t border-[#edf0ec] pt-4 text-xs text-[#31453e]">
               <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#dfe6e1] px-3 py-2">
                 <input
                   type="checkbox"
@@ -819,7 +946,7 @@ ${list.map((x, i) => `<tr><td>${i + 1}</td><td><strong>${x.room}</strong></td><t
                       className="h-16 w-16 rounded-lg border border-[#d6ddd9] bg-white object-contain p-1"
                     />
                     <div className="text-[11px]">
-                      <div className="font-bold text-[#143e34]">{t("AOK Motor & Alexa Hub Ready", "AOK 电机与 Alexa 智能网关")}</div>
+                      <div className="font-bold text-[#143e34]">{t("AOK Motor & Smart Hub Ready", "AOK / NOVO 电机与智能网关配对")}</div>
                       <a
                         href={TECHNICAL_RESOURCES.smartHubManualPdf}
                         target="_blank"
@@ -832,18 +959,53 @@ ${list.map((x, i) => `<tr><td>${i + 1}</td><td><strong>${x.room}</strong></td><t
                   </div>
                 )}
                 {categoryKey === "cornice" && (
-                  <div className="flex items-center justify-between gap-3 sm:col-span-2">
-                    <div className="text-xs text-[#31453e]">
-                      <strong>{t("Need an exact cornice drawing?", "需要精准窗帘盒尺寸图纸与报价？")}</strong>
+                  <div className="space-y-3 sm:col-span-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-bold text-[#143e34]">
+                          📐 {t("Live Upholstered Cornice Schematic (7 Official Profiles)", "软包窗帘盒实时图纸预览（同步 7 大官方造型与计价公式）")}
+                        </div>
+                        <div className="text-[11px] text-[#5e6e67]">
+                          {t(
+                            `Formula: Base $${(90 + Math.max(0, totalWidth - 30) * 3).toFixed(0)} × H-Factor (${totalHeight <= 9 ? "1.0×" : totalHeight <= 15 ? "1.1×" : "1.2×"}) × Style (${activeStyle.id === "linear" ? "1.0×" : "1.2×"})`,
+                            `计价公式：基础价 $${(90 + Math.max(0, totalWidth - 30) * 3).toFixed(0)} × 高度系数 (${totalHeight <= 9 ? "1.0×" : totalHeight <= 15 ? "1.1×" : "1.2×"}) × 造型系数 (${activeStyle.id === "linear" ? "1.0×" : "1.2×"})`,
+                          )}
+                        </div>
+                      </div>
+                      <a
+                        href={corniceStudioUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-lg bg-[#143e34] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1e5749]"
+                      >
+                        📐 {t("Open Full Cornice Drawing & PDF Studio ↗", "打开完整窗帘盒出图 / 异形尺寸 / PDF 工具 ↗")}
+                      </a>
                     </div>
-                    <a
-                      href={TECHNICAL_RESOURCES.corniceApp}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="rounded-lg bg-[#143e34] px-3 py-1.5 text-xs font-bold text-white"
-                    >
-                      {t("Open Cornice Drawing Studio ↗", "打开窗帘盒出图报价器 ↗")}
-                    </a>
+                    <div className="grid gap-3 sm:grid-cols-12">
+                      <div className="rounded-lg border border-[#d5ded9] bg-white p-2 sm:col-span-8">
+                        <svg viewBox="0 0 320 130" className="h-28 w-full">
+                          <text x="160" y="14" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#143e34">
+                            {CORNICE_STYLE_PARAM_MAP[activeStyle.id] || "Linear"} · FRONT (W = {totalWidth}&quot;, H = {totalHeight}&quot;)
+                          </text>
+                          <path d={corniceFrontPath} fill="#e5d9c5" stroke="#7c6548" strokeWidth="2.2" />
+                          <text x="160" y="124" textAnchor="middle" fontSize="8" fill="#64736c">
+                            {t("Click button above for arch/scallop exact curve inputs & production PNG/PDF", "异形拱高、波峰位置与生产图纸下载请点击右上角打开完整出图工具")}
+                          </text>
+                        </svg>
+                      </div>
+                      <div className="rounded-lg border border-[#d5ded9] bg-white p-2 sm:col-span-4">
+                        <svg viewBox="0 0 150 130" className="h-28 w-full">
+                          <text x="75" y="14" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#143e34">
+                            SIDE (D = {depth}&quot;)
+                          </text>
+                          <rect x="42" y="26" width="66" height="76" fill="#e5d9c5" stroke="#7c6548" strokeWidth="2.2" />
+                          <path d="M42 40 H108 M42 40 V102" stroke="#b28a58" strokeWidth="3.5" />
+                          <text x="75" y="121" textAnchor="middle" fontSize="8" fill="#64736c">
+                            {t("Solid Top + Timber Frame", "实木顶板 + 木方框架")}
+                          </text>
+                        </svg>
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
@@ -875,8 +1037,28 @@ ${list.map((x, i) => `<tr><td>${i + 1}</td><td><strong>${x.room}</strong></td><t
                 </div>
                 <div className="mt-2 text-xs text-[#cde0d8]">
                   {isZh ? cat.titleZh : cat.titleEn} · {activeSwatch.code} · {totalWidth}&quot; W × {totalHeight}&quot; H ·{" "}
-                  {mount}
+                  {mount} · {isZh ? activeLining.labelZh : activeLining.labelEn}
                 </div>
+                {activeControl.isMotorized && (
+                  <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px] text-[#f3dfb0]">
+                    <span className="rounded bg-white/10 px-2 py-0.5">⚡ {isZh ? activeControl.labelZh : activeControl.labelEn}</span>
+                    {activeRemote.id !== "none" && (
+                      <span className="rounded bg-white/10 px-2 py-0.5">
+                        📡 {isZh ? activeRemote.labelZh : activeRemote.labelEn}
+                      </span>
+                    )}
+                    {activeChannel.id !== "unassigned" && (
+                      <span className="rounded bg-[#d6aa58]/25 px-2 py-0.5 font-bold text-[#fde6a6]">
+                        {activeChannel.id}
+                      </span>
+                    )}
+                    {activeHub.id !== "none" && (
+                      <span className="rounded bg-white/10 px-2 py-0.5">
+                        🌐 {isZh ? activeHub.labelZh : activeHub.labelEn}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="space-y-2.5 p-6">
@@ -941,8 +1123,15 @@ ${list.map((x, i) => `<tr><td>${i + 1}</td><td><strong>${x.room}</strong></td><t
                         </div>
                         <div className="text-[#66756f]">
                           {item.swatchCode} · {item.width}&quot;×{item.height}&quot; ({item.mount}) · {item.styleLabel} ·{" "}
-                          {item.controlLabel} ×{item.quantity}
+                          {item.liningLabel} · {item.controlLabel} ×{item.quantity}
                         </div>
+                        {(item.remoteLabel || item.remoteChannel || item.hubLabel) && (
+                          <div className="mt-0.5 text-[10px] font-semibold text-[#9b7630]">
+                            {[item.remoteLabel, item.remoteChannel ? `Ch: ${item.remoteChannel}` : "", item.hubLabel]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </div>
+                        )}
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-[#143e34]">${item.lineRetail.toFixed(2)}</span>

@@ -54,6 +54,76 @@ export function getZSeriesSwatchImage(fabricCode: string): string {
   return `/z-roman/fabric_images/swatches/${fabricCode.trim().toUpperCase()}.jpg`;
 }
 
+export type RemoteOption = {
+  id: string;
+  labelEn: string;
+  labelZh: string;
+  addPerOrderLine: number;
+  channels: number;
+};
+
+export type SmartHubOption = {
+  id: string;
+  labelEn: string;
+  labelZh: string;
+  addOneTime: number;
+};
+
+export type RemoteChannelOption = {
+  id: string;
+  labelEn: string;
+  labelZh: string;
+};
+
+export const REMOTE_OPTIONS: RemoteOption[] = [
+  { id: "none", labelEn: "No Remote (App / Existing Control)", labelZh: "不需要遥控器（手机 App 控制）", addPerOrderLine: 0, channels: 0 },
+  { id: "shared", labelEn: "Shared Remote (With Another Window)", labelZh: "共用同单其他窗位遥控器 ($0)", addPerOrderLine: 0, channels: 15 },
+  { id: "1ch", labelEn: "1-Channel Handheld Remote (+$15)", labelZh: "单频道手持遥控器 (+$15)", addPerOrderLine: 15, channels: 1 },
+  { id: "6ch", labelEn: "6-Channel Multi-Window Remote (+$25)", labelZh: "6 频道多窗遥控器 (+$25)", addPerOrderLine: 25, channels: 6 },
+  { id: "15ch", labelEn: "15-Channel Whole-Home Remote (+$35)", labelZh: "15 频道整屋遥控器 (+$35)", addPerOrderLine: 35, channels: 15 },
+  { id: "wall-1ch", labelEn: "Wall-Mount Wireless Switch Remote (+$28)", labelZh: "壁挂式无线开关遥控器 (+$28)", addPerOrderLine: 28, channels: 1 },
+];
+
+export const REMOTE_CHANNEL_OPTIONS: RemoteChannelOption[] = [
+  { id: "unassigned", labelEn: "Factory Default / Unassigned", labelZh: "未指定 / 出厂默认" },
+  ...Array.from({ length: 15 }, (_, idx) => ({
+    id: `CH-${idx + 1}`,
+    labelEn: `Channel ${idx + 1} (CH-${idx + 1})`,
+    labelZh: `第 ${idx + 1} 频道 (CH-${idx + 1})`,
+  })),
+  { id: "GROUP-ALL", labelEn: "Group All (Master Open/Close)", labelZh: "群控频道（全开/全关）" },
+  { id: "INDIVIDUAL", labelEn: "Independent Channel per Window", labelZh: "每扇窗独立对码频道" },
+];
+
+export const SMART_HUB_OPTIONS: SmartHubOption[] = [
+  { id: "none", labelEn: "No Smart Hub", labelZh: "不需要智能网关 Hub", addOneTime: 0 },
+  { id: "shared", labelEn: "Shared Project Hub ($0)", labelZh: "共用同项目智能网关 Hub ($0)", addOneTime: 0 },
+  { id: "aok-ac520", labelEn: "AOK AC520-02 Wi-Fi Hub (Alexa / Google / Tuya) +$35", labelZh: "奥科 AC520-02 小黑盒 Wi-Fi 网关 (Alexa/Google/涂鸦) +$35", addOneTime: 35 },
+  { id: "matter-bridge", labelEn: "Matter / Thread Smart Hub (Apple Home / Alexa / Google) +$55", labelZh: "Matter 智能桥接网关 Hub (苹果 HomeKit/Alexa/Google) +$55", addOneTime: 55 },
+];
+
+export const CORNICE_STYLE_PARAM_MAP: Record<string, string> = {
+  linear: "Linear",
+  arch: "Arch",
+  casual: "Casual",
+  deco: "Deco",
+  "wide-scallop": "Wide Scallop",
+  scallop: "Scallop",
+  "partial-arch": "Partial Arch",
+};
+
+export function findRemoteOption(id?: string): RemoteOption {
+  return REMOTE_OPTIONS.find((r) => r.id === id) || REMOTE_OPTIONS[0];
+}
+
+export function findSmartHubOption(id?: string): SmartHubOption {
+  return SMART_HUB_OPTIONS.find((h) => h.id === id) || SMART_HUB_OPTIONS[0];
+}
+
+export function findRemoteChannelOption(id?: string): RemoteChannelOption {
+  return REMOTE_CHANNEL_OPTIONS.find((c) => c.id === id) || REMOTE_CHANNEL_OPTIONS[0];
+}
+
 export const TECHNICAL_RESOURCES = {
   corniceApp: "/cornice.html",
   orderConverterApp: "/order-converter.html",
@@ -103,20 +173,23 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
       { id: "manual-track", labelEn: "Manual Heavy-Duty Track", labelZh: "静音手动轨道", addPerUnit: 70 },
       { id: "black-rod", labelEn: "Matte Black Decorative Rod", labelZh: "哑光黑艺术杆", addPerUnit: 95 },
       { id: "gold-rod", labelEn: "Brushed Brass Rod", labelZh: "拉丝金艺术杆", addPerUnit: 135 },
-      { id: "motor-aok", labelEn: "AOK Motorized Track (Alexa Ready)", labelZh: "AOK 电动轨道（支持 Alexa）", addPerUnit: 210, isMotorized: true },
+      { id: "motor-aok", labelEn: "AOK Rechargeable Motorized Track (RF / Alexa Ready)", labelZh: "奥科 AOK 锂电静音电动轨道（支持遥控/Alexa）", addPerUnit: 210, isMotorized: true },
+      { id: "motor-aok-ac", labelEn: "AOK Plug-In / Hardwired AC Motorized Track", labelZh: "奥科 AOK 插电强电静音电动轨道", addPerUnit: 240, isMotorized: true },
+      { id: "motor-novo-matter", labelEn: "NOVO Matter / Apple Home Motorized Track", labelZh: "诺沃 NOVO Matter 苹果智能电动轨道", addPerUnit: 285, isMotorized: true },
     ],
     linings: [
-      { id: "unlined", labelEn: "Unlined", labelZh: "无衬里", multiplier: 1.0 },
-      { id: "privacy", labelEn: "Privacy Liner", labelZh: "透光隐私衬", multiplier: 1.15 },
-      { id: "blackout", labelEn: "100% Blackout Liner", labelZh: "100% 全遮光衬", multiplier: 1.25 },
+      { id: "unlined", labelEn: "Unlined (No Liner)", labelZh: "无衬里 (Unlined)", multiplier: 1.0 },
+      { id: "privacy", labelEn: "Privacy / Light-Filtering Liner (+15%)", labelZh: "透光隐私衬 (+15%)", multiplier: 1.15 },
+      { id: "blackout", labelEn: "100% Blackout Liner (+25%)", labelZh: "100% 全遮光衬 (+25%)", multiplier: 1.25 },
+      { id: "interlining", labelEn: "Thermal Flannel Interlining (+32%)", labelZh: "隔热加厚夹棉衬 (+32%)", multiplier: 1.32 },
     ],
   },
   {
     key: "z-series",
     titleEn: "Z-Series Roman Shades",
     titleZh: "Z 系列罗马帘（800 规格）",
-    taglineEn: "Direct from Braun's approved 800-SKU USD Z-Series catalog with exact 1/16\" validation & cordless/TDBU systems.",
-    taglineZh: "直连博朗官方 800 个 Z 系列 USD 价格库，支持 1/16 英寸精度校验、无绳与上下合系统。",
+    taglineEn: "Direct from Braun's approved 800-SKU USD Z-Series catalog with lining, exact 1/16\" validation & cordless/motorized systems.",
+    taglineZh: "直连博朗官方 800 个 Z 系列 USD 价格库，支持无衬/隐私衬/全遮光衬、1/16 英寸校验及无绳/电动智能操控。",
     leadTimeEn: "2–3 weeks (Air Express)",
     leadTimeZh: "空运直发 2–3 周",
     heroImage: "/media/categories/cat-roman.jpg",
@@ -145,10 +218,15 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     ],
     controls: [
       { id: "standard-manual", labelEn: "Manual / Cordless Included", labelZh: "含所选手动/无绳系统", addPerUnit: 0, requiresHandleCheck: true },
-      { id: "motor-aok", labelEn: "AOK Motor Upgrade (+$50)", labelZh: "升级 AOK 电机 (+$50)", addPerUnit: 50, isMotorized: true },
+      { id: "motor-aok", labelEn: "AOK AM25 Rechargeable Quiet Motor (+$50)", labelZh: "奥科 AOK AM25 锂电静音电机 (+$50)", addPerUnit: 50, isMotorized: true },
+      { id: "motor-aok-ac", labelEn: "AOK Plug-In / Hardwired AC Motor (+$75)", labelZh: "奥科 AOK 插电/强电静音电机 (+$75)", addPerUnit: 75, isMotorized: true },
+      { id: "motor-novo-matter", labelEn: "NOVO N28 Matter / Apple Home Motor (+$115)", labelZh: "诺沃 NOVO N28 Matter 苹果智能电机 (+$115)", addPerUnit: 115, isMotorized: true },
     ],
     linings: [
-      { id: "factory", labelEn: "Factory Integrated Backing", labelZh: "原厂一体面料", multiplier: 1.0 },
+      { id: "unlined", labelEn: "Unlined / Factory Integrated Backing", labelZh: "无衬 / 原厂一体单层", multiplier: 1.0 },
+      { id: "privacy", labelEn: "Privacy / Light-Filtering Liner (+12%)", labelZh: "半遮光隐私衬布 (+12%)", multiplier: 1.12 },
+      { id: "blackout", labelEn: "100% Blackout Liner (+20%)", labelZh: "100% 全遮光衬布 (+20%)", multiplier: 1.2 },
+      { id: "interlining", labelEn: "Thermal Flannel Interlining (+28%)", labelZh: "隔热加厚夹棉衬布 (+28%)", multiplier: 1.28 },
     ],
   },
   {
@@ -182,7 +260,9 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     controls: [
       { id: "cordless", labelEn: "Cordless (Includes Pull-Down Handle)", labelZh: "无绳系统（标配下拉透明手柄）", addPerUnit: 15, requiresHandleCheck: true },
       { id: "chain", labelEn: "Continuous Beaded Chain", labelZh: "循环拉珠（左/右控）", addPerUnit: 0 },
-      { id: "motor-aok", labelEn: "AOK Rechargeable Motor (Alexa Ready)", labelZh: "AOK 锂电电机（支持 Alexa）", addPerUnit: 85, isMotorized: true },
+      { id: "motor-aok", labelEn: "AOK AM25 Rechargeable Motor (RF / Alexa Ready)", labelZh: "奥科 AOK AM25 锂电电机（支持遥控/Alexa）", addPerUnit: 85, isMotorized: true },
+      { id: "motor-aok-ac", labelEn: "AOK Plug-In / Hardwired AC Motor", labelZh: "奥科 AOK 插电/强电静音电机", addPerUnit: 105, isMotorized: true },
+      { id: "motor-novo-matter", labelEn: "NOVO N28 Matter / Apple Home Motor", labelZh: "诺沃 NOVO N28 Matter 苹果智能电机", addPerUnit: 135, isMotorized: true },
     ],
     linings: [
       { id: "standard", labelEn: "Standard Bottom Bar", labelZh: "标准下梁", multiplier: 1.0 },
@@ -220,7 +300,9 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     controls: [
       { id: "cordless", labelEn: "Cordless Lift (Includes Handle)", labelZh: "无绳升降（配透明手柄）", addPerUnit: 15, requiresHandleCheck: true },
       { id: "chain", labelEn: "Continuous Beaded Chain", labelZh: "循环拉珠（左/右控）", addPerUnit: 0 },
-      { id: "motor-aok", labelEn: "AOK Rechargeable Motor (Alexa Ready)", labelZh: "AOK 锂电电机（支持 Alexa）", addPerUnit: 85, isMotorized: true },
+      { id: "motor-aok", labelEn: "AOK AM25 Rechargeable Motor (RF / Alexa Ready)", labelZh: "奥科 AOK AM25 锂电电机（支持遥控/Alexa）", addPerUnit: 85, isMotorized: true },
+      { id: "motor-aok-ac", labelEn: "AOK Plug-In / Hardwired AC Motor", labelZh: "奥科 AOK 插电/强电静音电机", addPerUnit: 105, isMotorized: true },
+      { id: "motor-novo-matter", labelEn: "NOVO N28 Matter / Apple Home Motor", labelZh: "诺沃 NOVO N28 Matter 苹果智能电机", addPerUnit: 135, isMotorized: true },
     ],
     linings: [
       { id: "standard", labelEn: "Color-Matched Bottom Rail Included", labelZh: "含同色加重下梁", multiplier: 1.0 },
@@ -254,7 +336,8 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     ],
     controls: [
       { id: "cordless", labelEn: "Cordless Lift Included", labelZh: "标配无绳推拉", addPerUnit: 0, requiresHandleCheck: true },
-      { id: "motor-aok", labelEn: "AOK Smart Motor (Alexa Ready)", labelZh: "AOK 智能电机（支持 Alexa）", addPerUnit: 85, isMotorized: true },
+      { id: "motor-aok", labelEn: "AOK Rechargeable Smart Motor (RF / Alexa Ready)", labelZh: "奥科 AOK 锂电智能电机（支持遥控/Alexa）", addPerUnit: 85, isMotorized: true },
+      { id: "motor-novo-matter", labelEn: "NOVO N28 Matter / Apple Home Motor", labelZh: "诺沃 NOVO N28 Matter 苹果智能电机", addPerUnit: 135, isMotorized: true },
     ],
     linings: [
       { id: "single-cell", labelEn: "38mm Single Cell Honeycomb", labelZh: "38mm 单层蜂巢", multiplier: 1.0 },
@@ -263,35 +346,42 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
   },
   {
     key: "cornice",
-    titleEn: "Rods, Hardware & Cornice",
-    titleZh: "高定艺术杆与窗帘盒",
-    taglineEn: "Brushed brass & matte black drapery rods, finials, rings & custom upholstered cornice boxes.",
-    taglineZh: "拉丝金/哑光黑高定艺术窗帘杆、装饰头与包布窗帘盒（支持在线出图报价）。",
+    titleEn: "Upholstered Cornice & Hardware",
+    titleZh: "软包窗帘盒与高定艺术杆",
+    taglineEn: "7 custom upholstered cornice silhouettes (Linear, Arch, Casual, Deco, Wide Scallop, Scallop, Partial Arch) with live production drawings.",
+    taglineZh: "含 7 大官方软包窗帘盒造型（直线、拱形、休闲凹口、阶梯、宽波浪、波浪、局部拱形），实时出图核算报价。",
     leadTimeEn: "2–3 weeks",
     leadTimeZh: "2–3 周",
     heroImage: "/media/showcase/rod-hardware-showcase.jpg",
-    startingPrice: 195,
-    minWidth: 24,
-    maxWidth: 220,
-    minHeight: 6,
-    maxHeight: 24,
-    minInsideDepth: 4.0,
+    startingPrice: 90,
+    minWidth: 18,
+    maxWidth: 240,
+    minHeight: 4,
+    maxHeight: 20,
+    minInsideDepth: 3.5,
     swatches: [
-      { code: "BSM01", nameEn: "Ivory Linen Upholstery (BSM01)", nameZh: "象牙白亚麻包布 (BSM01)", colorHex: "#F5F4F0", imageUrl: "/z-roman/fabric_images/swatches/BSM01.jpg", opacity: "Blackout", opacityZh: "全包覆", ratePerPanelInch: 3.2 },
-      { code: "BZM22", nameEn: "Dove Gray Linen Upholstery (BZM22)", nameZh: "灰白亚麻包布 (BZM22)", colorHex: "#E7E4DD", imageUrl: "/z-roman/fabric_images/swatches/BZM22.jpg", opacity: "Blackout", opacityZh: "全包覆", ratePerPanelInch: 3.2 },
-      { code: "BZM11", nameEn: "Charcoal Linen Upholstery (BZM11)", nameZh: "深灰耐磨包布 (BZM11)", colorHex: "#5C6160", imageUrl: "/z-roman/fabric_images/swatches/BZM11.jpg", opacity: "Blackout", opacityZh: "全包覆", ratePerPanelInch: 3.5 },
+      { code: "BSM01", nameEn: "Ivory Linen Upholstery (BSM01)", nameZh: "象牙白亚麻包布 (BSM01)", colorHex: "#F5F4F0", imageUrl: "/z-roman/fabric_images/swatches/BSM01.jpg", opacity: "Blackout", opacityZh: "全包覆", ratePerPanelInch: 3.0 },
+      { code: "BZM22", nameEn: "Dove Gray Linen Upholstery (BZM22)", nameZh: "灰白亚麻包布 (BZM22)", colorHex: "#E7E4DD", imageUrl: "/z-roman/fabric_images/swatches/BZM22.jpg", opacity: "Blackout", opacityZh: "全包覆", ratePerPanelInch: 3.0 },
+      { code: "BTM06", nameEn: "Warm Beige Linen Upholstery (BTM06)", nameZh: "暖米亚麻包布 (BTM06)", colorHex: "#D9CBB8", imageUrl: "/z-roman/fabric_images/swatches/BTM06.jpg", opacity: "Blackout", opacityZh: "全包覆", ratePerPanelInch: 3.0 },
+      { code: "BZM11", nameEn: "Charcoal Linen Upholstery (BZM11)", nameZh: "深灰耐磨包布 (BZM11)", colorHex: "#5C6160", imageUrl: "/z-roman/fabric_images/swatches/BZM11.jpg", opacity: "Blackout", opacityZh: "全包覆", ratePerPanelInch: 3.0 },
     ],
     styles: [
-      { id: "straight", labelEn: "Straight Architectural Profile", labelZh: "极简平直款", addPerUnit: 0 },
-      { id: "arch", labelEn: "Soft Arch / Shaped Bottom", labelZh: "优雅弧形下沿", addPerUnit: 65 },
-      { id: "led-channel", labelEn: "Integrated LED Cove Channel", labelZh: "预留隐藏灯带槽", addPerUnit: 85 },
+      { id: "linear", labelEn: "Linear (Straight Rectangular · 1.0×)", labelZh: "Linear · 直线长方形 (1.0×)", addPerUnit: 0 },
+      { id: "arch", labelEn: "Arch (Curved Arch · 1.2×)", labelZh: "Arch · 拱形 (1.2×)", addPerUnit: 0 },
+      { id: "casual", labelEn: "Casual (Recessed Legs · 1.2×)", labelZh: "Casual · 休闲凹口 (1.2×)", addPerUnit: 0 },
+      { id: "deco", labelEn: "Deco (Stepped Architectural · 1.2×)", labelZh: "Deco · 阶梯装饰 (1.2×)", addPerUnit: 0 },
+      { id: "wide-scallop", labelEn: "Wide Scallop (Broad Wave · 1.2×)", labelZh: "Wide Scallop · 宽波浪 (1.2×)", addPerUnit: 0 },
+      { id: "scallop", labelEn: "Scallop (Classic Wave · 1.2×)", labelZh: "Scallop · 波浪 (1.2×)", addPerUnit: 0 },
+      { id: "partial-arch", labelEn: "Partial Arch (Center Arch · 1.2×)", labelZh: "Partial Arch · 局部拱形 (1.2×)", addPerUnit: 0 },
     ],
     controls: [
-      { id: "wall-bracket", labelEn: "Heavy-Duty L-Brackets Included", labelZh: "含加厚安装角码", addPerUnit: 0 },
+      { id: "wall-bracket", labelEn: "Solid Top + Timber Frame + Heavy-Duty L-Brackets", labelZh: "实木顶板 + 木方框架 + 加厚 L 型安装角码", addPerUnit: 0 },
+      { id: "led-cove", labelEn: "Add Hidden LED Cove Channel (+$65)", labelZh: "预留隐藏式氛围灯带槽 (+$65)", addPerUnit: 65 },
     ],
     linings: [
-      { id: "standard", labelEn: "6\" Standard Return Depth", labelZh: "标准 6 英寸回转深度", multiplier: 1.0 },
-      { id: "deep", labelEn: "8\" Deep Return (For Motorized Drapes)", labelZh: "加厚 8 英寸（适配电动轨道）", multiplier: 1.15 },
+      { id: "depth-3.5", labelEn: "3.5\" Standard Depth (Single Shade)", labelZh: "3.5\" 标准深度（适配单层卷帘/罗马帘）", multiplier: 1.0 },
+      { id: "depth-6", labelEn: "6\" Return Depth (Single Drapery Track)", labelZh: "6\" 标准回转深度（适配单层布艺轨道）", multiplier: 1.0 },
+      { id: "depth-8", labelEn: "8\" Deep Return (Double / Motorized Tracks)", labelZh: "8\" 加厚深度（适配双层/电动轨道）", multiplier: 1.1 },
     ],
   },
 ];
@@ -307,6 +397,9 @@ export type ConfigCalculationInput = {
   depth?: number;
   mount: "Inside" | "Outside";
   quantity: number;
+  remoteId?: string;
+  remoteChannel?: string;
+  hubId?: string;
   includeAlexaHub?: boolean;
   includeSolarPanel?: boolean;
   includeRemote?: boolean;
@@ -324,6 +417,8 @@ export type ConfigCalculationResult = {
   unitRetail: number;
   lineRetail: number;
   lineWholesale: number;
+  remoteOneTime: number;
+  hubOneTime: number;
   areaSqFt: number;
   areaSqM: number;
   zSeriesItem: ZSeriesCatalogItem | null;
@@ -341,6 +436,12 @@ export function calculateConfiguredWindow(input: ConfigCalculationInput): Config
   const style = cat.styles.find((s) => s.id === input.styleId) || cat.styles[0];
   const control = cat.controls.find((c) => c.id === input.controlId) || cat.controls[0];
   const lining = cat.linings.find((l) => l.id === input.liningId) || cat.linings[0];
+
+  const resolvedRemoteId = input.remoteId ?? (input.includeRemote ? "1ch" : "none");
+  const resolvedHubId = input.hubId ?? (input.includeAlexaHub ? "aok-ac520" : "none");
+  const remoteOpt = findRemoteOption(resolvedRemoteId);
+  const hubOpt = findSmartHubOption(resolvedHubId);
+  const channelOpt = findRemoteChannelOption(input.remoteChannel);
 
   const width = Math.max(0, Number(input.width) || 0);
   const height = Math.max(0, Number(input.height) || 0);
@@ -418,11 +519,19 @@ export function calculateConfiguredWindow(input: ConfigCalculationInput): Config
     });
   }
 
-  if (control.isMotorized && !input.includeAlexaHub) {
+  if (control.isMotorized && resolvedRemoteId !== "none" && channelOpt.id === "unassigned") {
     issues.push({
       level: "info",
-      en: "Alexa / Smart Home note: AOK motors pair with Alexa via a Wi-Fi Bridge Hub (+$35 if client doesn't own one).",
-      zh: "智能语音提示：AOK 电机接入 Alexa 需搭配 Wi-Fi 网关 Hub（客户若无现有网关可勾选 +$35）。",
+      en: "Remote pairing tip: Assign a Remote Channel (CH-1 to CH-15) so the factory pre-pairs each motor before shipment.",
+      zh: "遥控对码提示：建议指定遥控器对应频道（如 CH-1 ~ CH-15），工厂将在出货前预先帮您完成对码。",
+    });
+  }
+
+  if (control.isMotorized && resolvedHubId === "none") {
+    issues.push({
+      level: "info",
+      en: "Smart Hub tip: Select AOK AC520-02 Hub (+$35) for Alexa/Google, or Matter Hub (+$55) for Apple HomeKit.",
+      zh: "智能网关提示：如需接入 Alexa / Google Home 可选配奥科 AC520-02 Hub (+$35)，接入苹果 HomeKit 可选 Matter Hub (+$55)。",
     });
   }
 
@@ -431,14 +540,17 @@ export function calculateConfiguredWindow(input: ConfigCalculationInput): Config
 
   let baseUnit = 0;
   if (input.categoryKey === "z-series" && zSeriesItem) {
-    baseUnit = zSeriesItem.retail * areaSqM;
+    baseUnit = zSeriesItem.retail * areaSqM * lining.multiplier;
   } else if (input.categoryKey === "drapery") {
     const rate = swatch.ratePerPanelInch ?? 2.7;
     const heightFactor = height > 108 ? 1 + (height - 108) * 0.006 : 1;
     baseUnit = Math.max(160, width * rate * heightFactor) * lining.multiplier;
   } else if (input.categoryKey === "cornice") {
-    const rate = swatch.ratePerPanelInch ?? 3.2;
-    baseUnit = Math.max(150, width * rate) * lining.multiplier;
+    // Official Braun Cornice Formula (synced with 窗帘盒报价.html / public/cornice.html)
+    const corniceBase = 90 + Math.max(0, width - 30) * 3;
+    const heightFactor = height <= 9 ? 1.0 : height <= 15 ? 1.1 : 1.2;
+    const shapeFactor = style.id === "linear" ? 1.0 : 1.2;
+    baseUnit = corniceBase * heightFactor * shapeFactor * lining.multiplier;
   } else {
     const rateSqFt = swatch.rateSqFt ?? 9.5;
     baseUnit = Math.max(95, areaSqFt * rateSqFt) * lining.multiplier;
@@ -447,19 +559,21 @@ export function calculateConfiguredWindow(input: ConfigCalculationInput): Config
   const addOns =
     style.addPerUnit +
     control.addPerUnit +
-    (input.includeSolarPanel ? 25 : 0) +
-    (input.includeRemote ? 15 : 0);
+    (control.isMotorized && input.includeSolarPanel ? 25 : 0);
 
   const oceanDiscount = input.shippingMode === "ocean" ? 50 : 0;
   const unitRetail = Math.max(65, Math.round((baseUnit + addOns - oceanDiscount) * 100) / 100);
-  const hubOneTime = input.includeAlexaHub ? 35 : 0;
-  const lineRetail = Math.round((unitRetail * qty + hubOneTime) * 100) / 100;
+  const remoteOneTime = control.isMotorized ? remoteOpt.addPerOrderLine : 0;
+  const hubOneTime = control.isMotorized ? hubOpt.addOneTime : 0;
+  const lineRetail = Math.round((unitRetail * qty + remoteOneTime + hubOneTime) * 100) / 100;
   const lineWholesale = Math.round((lineRetail * (1 - discount / 100)) * 100) / 100;
 
   return {
     unitRetail,
     lineRetail,
     lineWholesale,
+    remoteOneTime,
+    hubOneTime,
     areaSqFt,
     areaSqM,
     zSeriesItem,
@@ -478,10 +592,14 @@ export function buildChinaFactoryPoText(params: {
     category: string;
     fabricCode: string;
     style: string;
+    lining?: string;
     width: number;
     height: number;
     mount: string;
     control: string;
+    remote?: string;
+    remoteChannel?: string;
+    hub?: string;
     qty: number;
     notes?: string;
   }>;
@@ -499,11 +617,20 @@ export function buildChinaFactoryPoText(params: {
   const body = params.lines.map((line, i) => {
     const wCm = (line.width * 2.54).toFixed(1);
     const hCm = (line.height * 2.54).toFixed(1);
+    const motorExtras = [
+      line.remote ? `遥控器 Remote: ${line.remote}` : "",
+      line.remoteChannel ? `对码频道 Channel: ${line.remoteChannel}` : "",
+      line.hub ? `智能网关 Hub: ${line.hub}` : "",
+    ]
+      .filter(Boolean)
+      .join(" | ");
     return [
       `${i + 1}. 房间 Room: ${line.room || `Window ${i + 1}`} | 数量 Qty: ${line.qty}`,
       `   品类 Category: ${line.category} | 面料号 Fabric: ${line.fabricCode} | 款式 Style: ${line.style}`,
+      line.lining ? `   衬里/配置 Lining: ${line.lining}` : "",
       `   成品尺寸 Size: ${line.width}" W × ${line.height}" H (${wCm}cm × ${hCm}cm) | 安装 Mount: ${line.mount === "Inside" ? "内装 (IM)" : "外装 (OM)"}`,
       `   操控/电机 Control: ${line.control}`,
+      motorExtras ? `   智能配件 Smart Acc: ${motorExtras}` : "",
       line.notes ? `   工艺备注 Notes: ${line.notes}` : "",
     ]
       .filter(Boolean)
@@ -513,9 +640,10 @@ export function buildChinaFactoryPoText(params: {
     `============================================================`,
     `【出厂质检与必查配件清单 / FACTORY QC CHECKLIST】`,
     `[ ] 无绳卷帘/罗马帘：确认每套均配有透明下拉手柄 (Pull-down handles)`,
-    `[ ] 电动产品：确认电机型号（AOK/NOVO）、遥控器、充电线/太阳能板齐全`,
+    `[ ] 罗马帘/布艺衬里：核对无衬 / 隐私衬 / 全遮光衬 / 夹棉衬缝制规格`,
+    `[ ] 电动产品：确认电机型号（AOK/NOVO）、遥控器及对应对码频道（CH-1~15）、Hub 网关、充电线/太阳能板齐全`,
     `[ ] 布艺/梦幻帘：确认滑轮、挂钩、轨道拼接件随箱发出并标注箱号`,
-    `[ ] 外箱贴清晰英文 Sidemark + 房间名标签`,
+    `[ ] 外箱贴清晰英文 Sidemark + 房间名 + 遥控频道标签`,
   ];
   return [...header, ...body, ...qc].join("\n");
 }

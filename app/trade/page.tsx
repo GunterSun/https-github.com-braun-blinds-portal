@@ -6,7 +6,14 @@ import { parseSmartWindowText } from "@/lib/smart-paste-parser";
 import {
   buildChinaFactoryPoText,
   calculateConfiguredWindow,
+  CORNICE_STYLE_PARAM_MAP,
   findCategory,
+  findRemoteChannelOption,
+  findRemoteOption,
+  findSmartHubOption,
+  REMOTE_CHANNEL_OPTIONS,
+  REMOTE_OPTIONS,
+  SMART_HUB_OPTIONS,
   STOREFRONT_CATEGORIES,
   TECHNICAL_RESOURCES,
   type PortalLocale,
@@ -21,6 +28,9 @@ type GridWindowRow = {
   styleId: string;
   controlId: string;
   liningId: string;
+  remoteId: string;
+  remoteChannel: string;
+  hubId: string;
   width: number;
   height: number;
   depth: number;
@@ -54,6 +64,9 @@ function makeBlankRow(index: number): GridWindowRow {
     styleId: cat.styles[0].id,
     controlId: cat.controls[0].id,
     liningId: cat.linings[0].id,
+    remoteId: "none",
+    remoteChannel: "unassigned",
+    hubId: "none",
     width: 120,
     height: 102,
     depth: 3,
@@ -125,7 +138,15 @@ export default function TradeWholesalePortalPage() {
     if (typeof window !== "undefined") {
       try {
         const d = JSON.parse(localStorage.getItem("braun-trade-draft-v1") || "null");
-        if (Array.isArray(d?.rows) && d.rows.length > 0) return d.rows;
+        if (Array.isArray(d?.rows) && d.rows.length > 0) {
+          return d.rows.map((r: Partial<GridWindowRow>, idx: number) => ({
+            ...makeBlankRow(idx + 1),
+            ...r,
+            remoteId: r.remoteId || "none",
+            remoteChannel: r.remoteChannel || "unassigned",
+            hubId: r.hubId || "none",
+          }));
+        }
       } catch {
         // ignore
       }
@@ -205,6 +226,9 @@ export default function TradeWholesalePortalPage() {
             styleId: nextCat.styles[0].id,
             controlId: nextCat.controls[0].id,
             liningId: nextCat.linings[0].id,
+            remoteId: "none",
+            remoteChannel: "unassigned",
+            hubId: "none",
             mount: patch.categoryKey === "drapery" || patch.categoryKey === "cornice" ? "Outside" : "Inside",
           };
         }
@@ -215,21 +239,27 @@ export default function TradeWholesalePortalPage() {
 
   const calculatedRows = useMemo(() => {
     return rows.map((row) => {
+      const cat = findCategory(row.categoryKey);
+      const ctrl = cat.controls.find((c) => c.id === row.controlId) || cat.controls[0];
       const calc = calculateConfiguredWindow({
         categoryKey: row.categoryKey,
         swatchCode: row.swatchCode,
         styleId: row.styleId,
         controlId: row.controlId,
         liningId: row.liningId,
+        remoteId: ctrl.isMotorized ? row.remoteId : "none",
+        remoteChannel: ctrl.isMotorized ? row.remoteChannel : "unassigned",
+        hubId: ctrl.isMotorized ? row.hubId : "none",
         width: row.width,
         height: row.height,
+        depth: row.depth,
         mount: row.mount,
         quantity: row.quantity,
         shippingMode,
         discountPercent,
       });
       const clientLinePrice = Math.round(calc.lineWholesale * (1 + clientMarkupPercent / 100) * 100) / 100;
-      return { row, calc, clientLinePrice };
+      return { row, cat, ctrl, calc, clientLinePrice };
     });
   }, [rows, shippingMode, discountPercent, clientMarkupPercent]);
 
@@ -323,7 +353,17 @@ export default function TradeWholesalePortalPage() {
                 for (let idx = 0; idx < calculatedRows.length; idx += 1) {
                   const cr = calculatedRows[idx];
                   const r = cr.row;
-                  const unitWholesale = Math.round((cr.wholesaleLine / Math.max(1, r.quantity)) * 100) / 100;
+                  const unitWholesale = Math.round((cr.calc.lineWholesale / Math.max(1, r.quantity)) * 100) / 100;
+                  const remoteOpt = findRemoteOption(r.remoteId);
+                  const chOpt = findRemoteChannelOption(r.remoteChannel);
+                  const hubOpt = findSmartHubOption(r.hubId);
+                  const smartParts = cr.ctrl.isMotorized
+                    ? [
+                        remoteOpt.id !== "none" ? `Remote: ${remoteOpt.labelEn}` : "",
+                        chOpt.id !== "unassigned" ? `Channel: ${chOpt.id}` : "",
+                        hubOpt.id !== "none" ? `Hub: ${hubOpt.labelEn}` : "",
+                      ].filter(Boolean)
+                    : [];
                   await fetch(`/api/v4/orders/${encodeURIComponent(cloudOrderNumber)}/items`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
@@ -336,10 +376,12 @@ export default function TradeWholesalePortalPage() {
                       height: r.height,
                       quantity: r.quantity,
                       mountType: r.mount,
-                      controlType: cr.cat.controls.find((c) => c.id === r.controlId)?.labelEn || r.controlId,
+                      controlType: cr.ctrl.labelEn || r.controlId,
                       lining: cr.cat.linings.find((l) => l.id === r.liningId)?.labelEn || r.liningId,
                       unitPrice: unitWholesale,
-                      notes: [r.room, r.panels, r.returns !== "—" ? `Returns ${r.returns}` : "", r.notes].filter(Boolean).join(" · "),
+                      notes: [r.room, r.panels, r.returns !== "—" ? `Returns ${r.returns}` : "", ...smartParts, r.notes]
+                        .filter(Boolean)
+                        .join(" · "),
                       sortOrder: idx + 1,
                     }),
                   });
@@ -399,7 +441,11 @@ export default function TradeWholesalePortalPage() {
       "Category",
       "Fabric Pattern Code",
       "Style / Header",
-      "Control / Lift",
+      "Lining",
+      "Control / Motor",
+      "Remote",
+      "Remote Channel",
+      "Smart Hub",
       "In/Out Mount",
       "Width (in)",
       "Height (in)",
@@ -414,10 +460,12 @@ export default function TradeWholesalePortalPage() {
       "Special Instructions",
     ];
     const esc = (v: string | number | boolean) => `"${String(v ?? "").replaceAll('"', '""')}"`;
-    const body = calculatedRows.map(({ row, calc, clientLinePrice }, i) => {
-      const cat = findCategory(row.categoryKey);
+    const body = calculatedRows.map(({ row, cat, ctrl, calc, clientLinePrice }, i) => {
       const st = cat.styles.find((s) => s.id === row.styleId);
-      const ctrl = cat.controls.find((c) => c.id === row.controlId);
+      const ln = cat.linings.find((l) => l.id === row.liningId);
+      const rem = ctrl.isMotorized ? findRemoteOption(row.remoteId) : null;
+      const ch = ctrl.isMotorized ? findRemoteChannelOption(row.remoteChannel) : null;
+      const hub = ctrl.isMotorized ? findSmartHubOption(row.hubId) : null;
       return [
         dealerCompany,
         sidemark || "TBD",
@@ -429,7 +477,11 @@ export default function TradeWholesalePortalPage() {
         cat.titleEn,
         row.swatchCode,
         st?.labelEn || row.styleId,
-        ctrl?.labelEn || row.controlId,
+        ln?.labelEn || row.liningId,
+        ctrl.labelEn || row.controlId,
+        rem && rem.id !== "none" ? rem.labelEn : "—",
+        ch && ch.id !== "unassigned" ? ch.id : "—",
+        hub && hub.id !== "none" ? hub.labelEn : "—",
         row.mount,
         row.width,
         row.height,
@@ -466,16 +518,24 @@ export default function TradeWholesalePortalPage() {
         lines: rows.map((r) => {
           const cat = findCategory(r.categoryKey);
           const style = cat.styles.find((s) => s.id === r.styleId);
+          const lining = cat.linings.find((l) => l.id === r.liningId);
           const ctrl = cat.controls.find((c) => c.id === r.controlId);
+          const rem = ctrl?.isMotorized ? findRemoteOption(r.remoteId) : null;
+          const ch = ctrl?.isMotorized ? findRemoteChannelOption(r.remoteChannel) : null;
+          const hub = ctrl?.isMotorized ? findSmartHubOption(r.hubId) : null;
           return {
             room: r.room,
             category: `${cat.titleZh} / ${cat.titleEn}`,
             fabricCode: r.swatchCode,
             style: `${style?.labelZh || r.styleId}`,
+            lining: `${lining?.labelZh || r.liningId}`,
             width: r.width,
             height: r.height,
             mount: r.mount,
             control: `${ctrl?.labelZh || r.controlId}`,
+            remote: rem && rem.id !== "none" ? `${rem.labelZh}` : undefined,
+            remoteChannel: ch && ch.id !== "unassigned" ? ch.id : undefined,
+            hub: hub && hub.id !== "none" ? `${hub.labelZh}` : undefined,
             qty: r.quantity,
             notes: r.notes,
           };
@@ -492,9 +552,18 @@ export default function TradeWholesalePortalPage() {
       `Sidemark: ${sidemark || "—"} | Delivery: ${deliveryMode.toUpperCase()} | Shipping: ${shippingMode.toUpperCase()}`,
       `Resale Permit: ${taxExempt ? resalePermit || "On File (Tax Exempt)" : "Taxable"}`,
       `------------------------------------------------------------`,
-      ...calculatedRows.map(({ row, calc }, idx) => {
-        const cat = findCategory(row.categoryKey);
-        return `${idx + 1}. ${row.room} | ${cat.titleEn} | ${row.swatchCode} | ${row.width}"W x ${row.height}"H (${row.mount}) | Qty ${row.quantity} | Wholesale: $${calc.lineWholesale.toFixed(2)}`;
+      ...calculatedRows.map(({ row, cat, ctrl, calc }, idx) => {
+        const ln = cat.linings.find((l) => l.id === row.liningId);
+        const smart = ctrl.isMotorized
+          ? [
+              row.remoteId !== "none" ? findRemoteOption(row.remoteId).labelEn : "",
+              row.remoteChannel !== "unassigned" ? row.remoteChannel : "",
+              row.hubId !== "none" ? findSmartHubOption(row.hubId).labelEn : "",
+            ]
+              .filter(Boolean)
+              .join(", ")
+          : "";
+        return `${idx + 1}. ${row.room} | ${cat.titleEn} | ${row.swatchCode} | ${ln?.labelEn || ""} | ${ctrl.labelEn}${smart ? ` [${smart}]` : ""} | ${row.width}"W x ${row.height}"H (${row.mount}) | Qty ${row.quantity} | Wholesale: $${calc.lineWholesale.toFixed(2)}`;
       }),
       `------------------------------------------------------------`,
       `Total Windows: ${totals.windowCount} | Wholesale Total (${discountPercent}% off): $${totals.wholesaleGrand.toFixed(2)} USD`,
@@ -836,7 +905,7 @@ export default function TradeWholesalePortalPage() {
                       <th className="px-3 py-3">{t("Room", "房间")}</th>
                       <th className="px-3 py-3">{t("Product", "品类")}</th>
                       <th className="px-3 py-3">{t("Fabric / SKU", "面料号")}</th>
-                      <th className="px-3 py-3">{t("Style & Control", "款式与操控")}</th>
+                      <th className="px-3 py-3">{t("Style, Lining & Motor", "款式、衬里与电机/频道/Hub")}</th>
                       <th className="px-3 py-3">{t("W\" × H\" × D\"", "宽 × 高 × 深 (in)")}</th>
                       <th className="px-3 py-3">{t("Mount & Draw", "装法与开向")}</th>
                       <th className="px-3 py-3">{t("2026 Specs", "2026 工艺细节")}</th>
@@ -847,8 +916,19 @@ export default function TradeWholesalePortalPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#edf1ee]">
-                    {calculatedRows.map(({ row, calc }, idx) => {
-                      const cat = findCategory(row.categoryKey);
+                    {calculatedRows.map(({ row, cat, ctrl, calc }, idx) => {
+                      const corniceUrl =
+                        row.categoryKey === "cornice"
+                          ? `${TECHNICAL_RESOURCES.corniceApp}?${new URLSearchParams({
+                              style: CORNICE_STYLE_PARAM_MAP[row.styleId] || "Linear",
+                              w: String(row.width),
+                              h: String(row.height),
+                              d: String(row.depth || 3.5),
+                              qty: String(row.quantity),
+                              fabric: row.swatchCode,
+                              room: row.room,
+                            }).toString()}`
+                          : null;
                       return (
                         <tr key={row.id} className={calc.hasErrors ? "bg-[#fff6f4]" : "hover:bg-[#f9fbfa]"}>
                           <td className="px-3 py-2.5 font-mono text-[#7c8a84]">{idx + 1}</td>
@@ -860,17 +940,29 @@ export default function TradeWholesalePortalPage() {
                             />
                           </td>
                           <td className="px-3 py-2.5">
-                            <select
-                              value={row.categoryKey}
-                              onChange={(e) => updateRow(row.id, { categoryKey: e.target.value as ProductCategoryKey })}
-                              className="w-36 rounded border border-[#d6ddd9] bg-white px-2 py-1.5 text-xs"
-                            >
-                              {STOREFRONT_CATEGORIES.map((c) => (
-                                <option key={c.key} value={c.key}>
-                                  {isZh ? c.titleZh : c.titleEn}
-                                </option>
-                              ))}
-                            </select>
+                            <div className="flex flex-col gap-1">
+                              <select
+                                value={row.categoryKey}
+                                onChange={(e) => updateRow(row.id, { categoryKey: e.target.value as ProductCategoryKey })}
+                                className="w-36 rounded border border-[#d6ddd9] bg-white px-2 py-1.5 text-xs"
+                              >
+                                {STOREFRONT_CATEGORIES.map((c) => (
+                                  <option key={c.key} value={c.key}>
+                                    {isZh ? c.titleZh : c.titleEn}
+                                  </option>
+                                ))}
+                              </select>
+                              {corniceUrl && (
+                                <a
+                                  href={corniceUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-block rounded bg-[#fdf8ec] px-2 py-0.5 text-center text-[10px] font-bold text-[#8c6419] hover:bg-[#f4e6c1]"
+                                >
+                                  📐 {t("Open Drawing ↗", "打开窗帘盒图纸 ↗")}
+                                </a>
+                              )}
+                            </div>
                           </td>
                           <td className="px-3 py-2.5">
                             <select
@@ -890,7 +982,8 @@ export default function TradeWholesalePortalPage() {
                               <select
                                 value={row.styleId}
                                 onChange={(e) => updateRow(row.id, { styleId: e.target.value })}
-                                className="w-44 rounded border border-[#d6ddd9] bg-white px-2 py-1 text-[11px]"
+                                className="w-48 rounded border border-[#d6ddd9] bg-white px-2 py-1 text-[11px]"
+                                title={t("Style", "款式")}
                               >
                                 {cat.styles.map((st) => (
                                   <option key={st.id} value={st.id}>
@@ -899,9 +992,22 @@ export default function TradeWholesalePortalPage() {
                                 ))}
                               </select>
                               <select
+                                value={row.liningId}
+                                onChange={(e) => updateRow(row.id, { liningId: e.target.value })}
+                                className="w-48 rounded border border-[#d6ddd9] bg-[#faf8f4] px-2 py-1 text-[11px]"
+                                title={t("Lining", "衬里")}
+                              >
+                                {cat.linings.map((ln) => (
+                                  <option key={ln.id} value={ln.id}>
+                                    {t("Lining", "衬里")}: {isZh ? ln.labelZh : ln.labelEn}
+                                  </option>
+                                ))}
+                              </select>
+                              <select
                                 value={row.controlId}
                                 onChange={(e) => updateRow(row.id, { controlId: e.target.value })}
-                                className="w-44 rounded border border-[#d6ddd9] bg-white px-2 py-1 text-[11px]"
+                                className="w-48 rounded border border-[#d6ddd9] bg-white px-2 py-1 text-[11px]"
+                                title={t("Control / Motor", "操控与电机")}
                               >
                                 {cat.controls.map((c) => (
                                   <option key={c.id} value={c.id}>
@@ -909,6 +1015,54 @@ export default function TradeWholesalePortalPage() {
                                   </option>
                                 ))}
                               </select>
+                              {ctrl.isMotorized && (
+                                <div className="mt-0.5 space-y-1 rounded border border-[#e5d4a6] bg-[#fdfaf2] p-1.5">
+                                  <select
+                                    value={row.remoteId}
+                                    onChange={(e) => updateRow(row.id, { remoteId: e.target.value })}
+                                    className="w-full rounded border border-[#d6ddd9] bg-white px-1.5 py-0.5 text-[10px]"
+                                    title={t("Remote", "遥控器")}
+                                  >
+                                    {REMOTE_OPTIONS.map((rem) => (
+                                      <option key={rem.id} value={rem.id}>
+                                        📡 {isZh ? rem.labelZh : rem.labelEn}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <div className="grid grid-cols-2 gap-1">
+                                    <select
+                                      value={row.remoteChannel}
+                                      onChange={(e) => updateRow(row.id, { remoteChannel: e.target.value })}
+                                      className="rounded border border-[#d6ddd9] bg-white px-1.5 py-0.5 text-[10px]"
+                                      title={t("Remote Channel", "遥控器频道")}
+                                    >
+                                      {REMOTE_CHANNEL_OPTIONS.map((ch) => (
+                                        <option key={ch.id} value={ch.id}>
+                                          {ch.id === "unassigned" ? t("Ch: Default", "频道: 默认") : ch.id}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <select
+                                      value={row.hubId}
+                                      onChange={(e) => updateRow(row.id, { hubId: e.target.value })}
+                                      className="rounded border border-[#d6ddd9] bg-white px-1.5 py-0.5 text-[10px]"
+                                      title={t("Smart Hub", "智能网关 Hub")}
+                                    >
+                                      {SMART_HUB_OPTIONS.map((h) => (
+                                        <option key={h.id} value={h.id}>
+                                          {h.id === "none"
+                                            ? t("No Hub", "无 Hub")
+                                            : h.id === "shared"
+                                              ? t("Shared Hub", "共用 Hub")
+                                              : h.id === "aok-ac520"
+                                                ? "AOK Hub (+$35)"
+                                                : "Matter Hub (+$55)"}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           </td>
                           <td className="px-3 py-2.5">
@@ -1188,11 +1342,27 @@ export default function TradeWholesalePortalPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#edf1ee]">
-                  {calculatedRows.map(({ row, calc, clientLinePrice }, idx) => {
-                    const cat = findCategory(row.categoryKey);
+                  {calculatedRows.map(({ row, cat, ctrl, calc, clientLinePrice }, idx) => {
                     const sw = cat.swatches.find((s) => s.code === row.swatchCode);
                     const st = cat.styles.find((s) => s.id === row.styleId);
-                    const ctrl = cat.controls.find((c) => c.id === row.controlId);
+                    const ln = cat.linings.find((l) => l.id === row.liningId);
+                    const smartSummary = ctrl.isMotorized
+                      ? [
+                          row.remoteId !== "none"
+                            ? isZh
+                              ? findRemoteOption(row.remoteId).labelZh
+                              : findRemoteOption(row.remoteId).labelEn
+                            : "",
+                          row.remoteChannel !== "unassigned" ? `Channel: ${row.remoteChannel}` : "",
+                          row.hubId !== "none"
+                            ? isZh
+                              ? findSmartHubOption(row.hubId).labelZh
+                              : findSmartHubOption(row.hubId).labelEn
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")
+                      : "";
                     return (
                       <tr key={row.id}>
                         <td className="py-3 font-mono text-[#7c8a84]">{idx + 1}</td>
@@ -1212,9 +1382,12 @@ export default function TradeWholesalePortalPage() {
                                 {isZh ? cat.titleZh : cat.titleEn} — {sw ? (isZh ? sw.nameZh : sw.nameEn) : row.swatchCode}
                               </div>
                               <div className="text-[11px] text-[#6a7872]">
-                                {st ? (isZh ? st.labelZh : st.labelEn) : ""} · {ctrl ? (isZh ? ctrl.labelZh : ctrl.labelEn) : ""} ·{" "}
-                                {row.mount} Mount · {row.panels}
+                                {st ? (isZh ? st.labelZh : st.labelEn) : ""} · {ln ? (isZh ? ln.labelZh : ln.labelEn) : ""} ·{" "}
+                                {isZh ? ctrl.labelZh : ctrl.labelEn} · {row.mount} Mount · {row.panels}
                               </div>
+                              {smartSummary && (
+                                <div className="mt-0.5 text-[10px] font-semibold text-[#9b7630]">{smartSummary}</div>
+                              )}
                             </div>
                           </div>
                         </td>

@@ -2,6 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import {
+  findCategory,
+  findRemoteChannelOption,
+  findRemoteOption,
+  findSmartHubOption,
+  REMOTE_CHANNEL_OPTIONS,
+  REMOTE_OPTIONS,
+  SMART_HUB_OPTIONS,
+} from "@/lib/us-storefront-catalog";
 
 type CatalogItem = {
   id: string;
@@ -34,10 +43,23 @@ type Line = {
   room: string;
   window: string;
   item: CatalogItem;
+  liningId: string;
+  liningLabel: string;
+  liningMultiplier: number;
+  controlId: string;
+  controlLabel: string;
+  motorAddPerUnit: number;
+  remoteLabel: string;
+  remoteChannel: string;
+  remoteCost: number;
+  hubLabel: string;
+  hubCost: number;
   width: number;
   height: number;
   depth: number;
   quantity: number;
+  retailTotal: number;
+  wholesaleTotal: number;
 };
 
 type Lang = "zh" | "en";
@@ -48,8 +70,10 @@ const format16 = (value: number) => {
   const total = Math.round(value * 16);
   const whole = Math.floor(total / 16);
   const frac = total % 16;
-  return frac === 0 ? `${whole}\"` : `${whole} ${frac}/16\"`;
+  return frac === 0 ? `${whole}"` : `${whole} ${frac}/16"`;
 };
+
+const zCategory = findCategory("z-series");
 
 export default function ZSeriesQuotePage() {
   const [lang, setLang] = useState<Lang>("zh");
@@ -60,11 +84,16 @@ export default function ZSeriesQuotePage() {
   const [windowCode, setWindowCode] = useState("");
   const [fabricCode, setFabricCode] = useState("");
   const [productCode, setProductCode] = useState("");
-  const [widthWhole, setWidthWhole] = useState(0);
+  const [liningId, setLiningId] = useState(zCategory.linings[0].id);
+  const [controlId, setControlId] = useState(zCategory.controls[0].id);
+  const [remoteId, setRemoteId] = useState("none");
+  const [remoteChannel, setRemoteChannel] = useState("CH-1");
+  const [hubId, setHubId] = useState("none");
+  const [widthWhole, setWidthWhole] = useState(48);
   const [widthFrac, setWidthFrac] = useState(0);
-  const [heightWhole, setHeightWhole] = useState(0);
+  const [heightWhole, setHeightWhole] = useState(64);
   const [heightFrac, setHeightFrac] = useState(0);
-  const [depthWhole, setDepthWhole] = useState(0);
+  const [depthWhole, setDepthWhole] = useState(3);
   const [depthFrac, setDepthFrac] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [installationFee, setInstallationFee] = useState(0);
@@ -72,7 +101,8 @@ export default function ZSeriesQuotePage() {
   const [taxPercent, setTaxPercent] = useState(0);
   const [lines, setLines] = useState<Line[]>([]);
 
-  const t = (zh: string, en: string) => (lang === "zh" ? zh : en);
+  const isZh = lang === "zh";
+  const t = (zh: string, en: string) => (isZh ? zh : en);
 
   useEffect(() => {
     fetch("/api/z-series/catalog", { cache: "no-store" })
@@ -87,12 +117,20 @@ export default function ZSeriesQuotePage() {
 
   const fabrics = useMemo(() => {
     const seen = new Map<string, CatalogItem>();
-    items.forEach((x) => { if (!seen.has(x.fabricCode)) seen.set(x.fabricCode, x); });
+    items.forEach((x) => {
+      if (!seen.has(x.fabricCode)) seen.set(x.fabricCode, x);
+    });
     return [...seen.values()].sort((a, b) => a.fabricCode.localeCompare(b.fabricCode));
   }, [items]);
 
   const products = useMemo(() => items.filter((x) => x.fabricCode === fabricCode), [items, fabricCode]);
   const selected = useMemo(() => products.find((x) => x.productCode === productCode) || null, [products, productCode]);
+
+  const activeLining = zCategory.linings.find((l) => l.id === liningId) || zCategory.linings[0];
+  const activeControl = zCategory.controls.find((c) => c.id === controlId) || zCategory.controls[0];
+  const activeRemote = findRemoteOption(remoteId);
+  const activeChannel = findRemoteChannelOption(remoteChannel);
+  const activeHub = findSmartHubOption(hubId);
 
   const width = toDecimal(widthWhole, widthFrac);
   const height = toDecimal(heightWhole, heightFrac);
@@ -101,99 +139,508 @@ export default function ZSeriesQuotePage() {
   const dimensionErrors = useMemo(() => {
     if (!selected) return [] as string[];
     const errors: string[] = [];
-    if (width < selected.minWidth) errors.push(lang === "zh" ? `宽度不能小于 ${selected.minWidth}\"` : `Width must be at least ${selected.minWidth}\"`);
-    if (width > selected.maxWidth) errors.push(lang === "zh" ? `宽度不能大于 ${selected.maxWidth}\"` : `Width cannot exceed ${selected.maxWidth}\"`);
-    if (height < selected.minHeight) errors.push(lang === "zh" ? `高度不能小于 ${selected.minHeight}\"` : `Height must be at least ${selected.minHeight}\"`);
-    if (height > selected.maxHeight) errors.push(lang === "zh" ? `高度不能大于 ${selected.maxHeight}\"` : `Height cannot exceed ${selected.maxHeight}\"`);
-    if (depth <= selected.minDepthExclusive) errors.push(lang === "zh" ? `深度必须大于 ${selected.minDepthExclusive}\"` : `Depth must be greater than ${selected.minDepthExclusive}\"`);
+    if (width < selected.minWidth) errors.push(isZh ? `宽度不能小于 ${selected.minWidth}"` : `Width must be at least ${selected.minWidth}"`);
+    if (width > selected.maxWidth) errors.push(isZh ? `宽度不能大于 ${selected.maxWidth}"` : `Width cannot exceed ${selected.maxWidth}"`);
+    if (height < selected.minHeight) errors.push(isZh ? `高度不能小于 ${selected.minHeight}"` : `Height must be at least ${selected.minHeight}"`);
+    if (height > selected.maxHeight) errors.push(isZh ? `高度不能大于 ${selected.maxHeight}"` : `Height cannot exceed ${selected.maxHeight}"`);
+    if (depth <= selected.minDepthExclusive) errors.push(isZh ? `深度必须大于 ${selected.minDepthExclusive}"` : `Depth must be greater than ${selected.minDepthExclusive}"`);
     return errors;
-  }, [selected, width, height, depth, lang]);
+  }, [selected, width, height, depth, isZh]);
 
   const addLine = () => {
     if (!selected) return setMessage(t("请选择完整的 Z 系列产品组合", "Select a complete Z-Series product combination"));
     if (!room.trim() || !windowCode.trim()) return setMessage(t("请填写房间和窗位编号", "Enter Room and Window code"));
     if (dimensionErrors.length) return setMessage(dimensionErrors.join(" · "));
-    setLines((prev) => [...prev, {
-      id: crypto.randomUUID(), room: room.trim(), window: windowCode.trim(), item: selected,
-      width, height, depth, quantity: Math.max(1, Math.floor(quantity || 1)),
-    }]);
+
+    const qty = Math.max(1, Math.floor(quantity || 1));
+    const motorAdd = activeControl.addPerUnit;
+    const remoteCost = activeControl.isMotorized ? activeRemote.addPerOrderLine : 0;
+    const hubCost = activeControl.isMotorized ? activeHub.addOneTime : 0;
+    const discountFactor = 1 - Math.min(80, Math.max(0, discountPercent)) / 100;
+
+    const unitRetail = selected.retail * activeLining.multiplier + motorAdd;
+    const unitWholesale = selected.wholesale * activeLining.multiplier + motorAdd * discountFactor;
+    const retailTotal = Math.round((unitRetail * qty + remoteCost + hubCost) * 100) / 100;
+    const wholesaleTotal = Math.round((unitWholesale * qty + (remoteCost + hubCost) * discountFactor) * 100) / 100;
+
+    setLines((prev) => [
+      ...prev,
+      {
+        id: crypto.randomUUID(),
+        room: room.trim(),
+        window: windowCode.trim(),
+        item: selected,
+        liningId: activeLining.id,
+        liningLabel: isZh ? activeLining.labelZh : activeLining.labelEn,
+        liningMultiplier: activeLining.multiplier,
+        controlId: activeControl.id,
+        controlLabel: isZh ? activeControl.labelZh : activeControl.labelEn,
+        motorAddPerUnit: motorAdd,
+        remoteLabel: activeControl.isMotorized && activeRemote.id !== "none" ? (isZh ? activeRemote.labelZh : activeRemote.labelEn) : "—",
+        remoteChannel: activeControl.isMotorized && activeChannel.id !== "unassigned" ? activeChannel.id : "—",
+        remoteCost,
+        hubLabel: activeControl.isMotorized && activeHub.id !== "none" ? (isZh ? activeHub.labelZh : activeHub.labelEn) : "—",
+        hubCost,
+        width,
+        height,
+        depth,
+        quantity: qty,
+        retailTotal,
+        wholesaleTotal,
+      },
+    ]);
     setWindowCode("");
-    setMessage(t("已加入报价", "Added to quotation"));
+    setMessage(t("已加入 Z 系列报价清单", "Added to quotation"));
   };
 
-  const retailSubtotal = lines.reduce((s, l) => s + l.item.retail * l.quantity, 0);
-  const wholesaleSubtotal = lines.reduce((s, l) => s + l.item.wholesale * l.quantity, 0);
-  const taxAmount = wholesaleSubtotal * Math.max(0, taxPercent) / 100;
+  const retailSubtotal = lines.reduce((s, l) => s + l.retailTotal, 0);
+  const wholesaleSubtotal = lines.reduce((s, l) => s + l.wholesaleTotal, 0);
+  const taxAmount = (wholesaleSubtotal * Math.max(0, taxPercent)) / 100;
   const total = wholesaleSubtotal + Math.max(0, installationFee) + Math.max(0, shippingFee) + taxAmount;
 
-  return <main className="page">
-    <header>
-      <div>
-        <small>Z SERIES · BRAUN BLINDS</small>
-        <h1>{t("Z 系列价格试算", "Z-Series Price Estimate")}</h1>
-        <p>{t("正式产品价格表 · USD · 产品价不含安装与运输 · 尺寸精确到 1/16 英寸", "Approved product price list · USD · Product price excludes installation and shipping · Dimensions to 1/16 inch")}</p>
+  return (
+    <main className="min-h-screen bg-[#f4f1ea] px-4 py-6 text-[#18352c] sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-5">
+        <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl bg-[#143e34] p-6 text-white shadow-sm">
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#ecd091]">
+              Z SERIES ROMAN SHADES · 800 OFFICIAL SKUS
+            </div>
+            <h1 className="mt-1 font-serif text-3xl">{t("Z 系列罗马帘价格试算", "Z-Series Roman Shade Price Estimate")}</h1>
+            <p className="mt-1 text-xs text-[#cde0d8]">
+              {t(
+                "正式产品价格表 · USD · 支持罗马帘衬里（无衬/隐私/全遮光/夹棉）、电机、遥控器及频道、智能网关 Hub 选配",
+                "Approved USD price list with Roman shade lining, motorization, remote & channel assignment, and Smart Hub options.",
+              )}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setLang(isZh ? "en" : "zh")}
+              className="rounded-lg border border-white/25 bg-white/10 px-3 py-2 text-white hover:bg-white/20"
+            >
+              {isZh ? "English" : "中文"}
+            </button>
+            <Link href="/z-series-quote-review" className="rounded-lg bg-[#d6aa58] px-3.5 py-2 text-[#143e34]">
+              {t("正式 Z 系列报价", "Formal Z-Series Quotes")}
+            </Link>
+            <Link href="/hub" className="rounded-lg border border-white/25 px-3 py-2 text-white hover:bg-white/10">
+              {t("工作中心", "Hub")}
+            </Link>
+          </div>
+        </header>
+
+        <div className="rounded-xl border-l-4 border-[#c99d46] bg-[#fff8e6] px-4 py-3 text-xs text-[#6d4f13]">
+          {t(
+            "本页只进行价格试算，不保存、不签发、也不会更改正式报价或订单。正式价格与费用须由授权人员审核后签发。",
+            "Estimate only. Formal prices and charges must be reviewed and issued by authorized staff.",
+          )}
+        </div>
+
+        {message && (
+          <div className="rounded-xl border border-[#b9d6c8] bg-[#e6f3ec] px-4 py-2.5 text-xs font-semibold text-[#16593f]">
+            {message}
+          </div>
+        )}
+
+        {/* Step 1: Room, Fabric & Product */}
+        <section className="rounded-2xl border border-[#ded9ce] bg-white p-5 shadow-xs">
+          <h2 className="font-serif text-lg text-[#143e34]">
+            {t("1. 选布与 Z 系列规格（800 款官方组合）", "1. Room, Fabric & Z-Series Configuration")}
+          </h2>
+          <div className="mt-3 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+            <label className="font-bold">
+              {t("房间 / Room", "Room / 房间")}
+              <input
+                value={room}
+                onChange={(e) => setRoom(e.target.value)}
+                placeholder={t("例如：客厅 LR", "e.g. Living Room LR")}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
+              />
+            </label>
+            <label className="font-bold">
+              {t("窗位编号 / Window", "Window / 窗位编号")}
+              <input
+                value={windowCode}
+                onChange={(e) => setWindowCode(e.target.value)}
+                placeholder="LR-1"
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
+              />
+            </label>
+            <label className="font-bold">
+              {t("面料编码 / Fabric Code", "Fabric Code / 面料编码")}
+              <select
+                value={fabricCode}
+                onChange={(e) => {
+                  setFabricCode(e.target.value);
+                  setProductCode("");
+                }}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal"
+              >
+                <option value="">{t("请选择面料", "Select fabric")}</option>
+                {fabrics.map((f) => (
+                  <option key={f.fabricCode} value={f.fabricCode}>
+                    {f.fabricCode} · {isZh ? f.fabricSeriesZh : f.fabricSeriesEn}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="font-bold">
+              {t("产品组合 / Configuration", "Product Configuration")}
+              <select
+                value={productCode}
+                onChange={(e) => setProductCode(e.target.value)}
+                disabled={!fabricCode}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal disabled:bg-[#f4f5f4]"
+              >
+                <option value="">{t("请选择产品组合", "Select configuration")}</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.productCode}>
+                    {p.productCode} ·{" "}
+                    {isZh
+                      ? `${p.systemZh} · ${p.styleZh} · ${p.structureZh} · ${p.constructionZh}`
+                      : `${p.systemEn} · ${p.styleEn} · ${p.structureEn} · ${p.constructionEn}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {selected && (
+            <div className="mt-4 rounded-xl border border-[#e3eae6] bg-[#f8faf8] p-4">
+              <div className="grid gap-3 text-xs sm:grid-cols-4">
+                <div>
+                  <div className="font-mono font-bold text-[#143e34]">{selected.fabricCode}</div>
+                  <div className="text-[11px] text-[#64736c]">{isZh ? selected.descriptionZh : selected.descriptionEn}</div>
+                </div>
+                <div>
+                  <div className="font-mono font-bold text-[#143e34]">{selected.productCode}</div>
+                  <div className="text-[11px] text-[#64736c]">
+                    {isZh ? `${selected.systemZh} · ${selected.styleZh}` : `${selected.systemEn} · ${selected.styleEn}`}
+                  </div>
+                </div>
+                <div>
+                  <div className="font-bold text-[#143e34]">USD ${selected.retail.toFixed(2)}</div>
+                  <div className="text-[11px] text-[#64736c]">{t("基础零售价 / Retail", "Base Retail")}</div>
+                </div>
+                <div>
+                  <div className="font-bold text-[#9b7630]">USD ${selected.wholesale.toFixed(2)}</div>
+                  <div className="text-[11px] text-[#64736c]">
+                    {t(`基础批发价 · 折扣 ${discountPercent}%`, `Base Wholesale · ${discountPercent}% off`)}
+                  </div>
+                </div>
+              </div>
+              <div className="mt-2 text-[11px] font-semibold text-[#55665f]">
+                {t("尺寸限制", "Size limits")}: {t("宽", "W")} {selected.minWidth}–{selected.maxWidth}&quot; · {t("高", "H")}{" "}
+                {selected.minHeight}–{selected.maxHeight}&quot; · {t("深", "D")} &gt; {selected.minDepthExclusive}&quot;
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Step 2: Roman Lining + Motor + Remote + Channel + Smart Hub */}
+        <section className="rounded-2xl border border-[#ded9ce] bg-white p-5 shadow-xs">
+          <h2 className="font-serif text-lg text-[#143e34]">
+            {t("2. 罗马帘衬里、电机、遥控器频道与 Hub 智能网关", "2. Roman Shade Lining, Motor, Remote Channel & Smart Hub")}
+          </h2>
+          <div className="mt-3 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-5">
+            <label className="font-bold">
+              {t("罗马帘衬里 / Lining", "Roman Lining")}
+              <select
+                value={liningId}
+                onChange={(e) => setLiningId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal"
+              >
+                {zCategory.linings.map((ln) => (
+                  <option key={ln.id} value={ln.id}>
+                    {isZh ? ln.labelZh : ln.labelEn}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="font-bold">
+              {t("电机 / 升降系统", "Motor / Lift System")}
+              <select
+                value={controlId}
+                onChange={(e) => setControlId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal"
+              >
+                {zCategory.controls.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {isZh ? c.labelZh : c.labelEn}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className={`font-bold ${!activeControl.isMotorized ? "opacity-50" : ""}`}>
+              {t("遥控器 / Remote", "Remote Control")}
+              <select
+                value={remoteId}
+                disabled={!activeControl.isMotorized}
+                onChange={(e) => setRemoteId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal disabled:bg-[#f4f5f4]"
+              >
+                {REMOTE_OPTIONS.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {isZh ? r.labelZh : r.labelEn}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className={`font-bold ${!activeControl.isMotorized ? "opacity-50" : ""}`}>
+              {t("遥控器对应频道 / Channel", "Remote Channel")}
+              <select
+                value={remoteChannel}
+                disabled={!activeControl.isMotorized}
+                onChange={(e) => setRemoteChannel(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal disabled:bg-[#f4f5f4]"
+              >
+                {REMOTE_CHANNEL_OPTIONS.map((ch) => (
+                  <option key={ch.id} value={ch.id}>
+                    {isZh ? ch.labelZh : ch.labelEn}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className={`font-bold ${!activeControl.isMotorized ? "opacity-50" : ""}`}>
+              {t("智能网关 / Smart Hub", "Smart Hub")}
+              <select
+                value={hubId}
+                disabled={!activeControl.isMotorized}
+                onChange={(e) => setHubId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal disabled:bg-[#f4f5f4]"
+              >
+                {SMART_HUB_OPTIONS.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {isZh ? h.labelZh : h.labelEn}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </section>
+
+        {/* Step 3: Dimensions to 1/16" */}
+        <section className="rounded-2xl border border-[#ded9ce] bg-white p-5 shadow-xs">
+          <h2 className="font-serif text-lg text-[#143e34]">
+            {t("3. 精确尺寸（1/16 英寸）与数量", "3. Exact Dimensions (to 1/16 inch) & Quantity")}
+          </h2>
+          <div className="mt-3 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+            <Dimension label={t("宽度 / Width", "Width")} unit="in" whole={widthWhole} frac={widthFrac} setWhole={setWidthWhole} setFrac={setWidthFrac} />
+            <Dimension label={t("高度 / Height", "Height")} unit="in" whole={heightWhole} frac={heightFrac} setWhole={setHeightWhole} setFrac={setHeightFrac} />
+            <Dimension label={t("深度 / Depth", "Depth")} unit="in" whole={depthWhole} frac={depthFrac} setWhole={setDepthWhole} setFrac={setDepthFrac} />
+            <label className="font-bold">
+              {t("数量 / Quantity", "Quantity")}
+              <input
+                type="number"
+                min="1"
+                value={quantity}
+                onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
+              />
+            </label>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-[#55665f]">
+              {t("当前尺寸", "Current size")}:{" "}
+              <strong className="font-mono text-[#143e34]">
+                {format16(width)} × {format16(height)} · {t("深度", "Depth")} {format16(depth)}
+              </strong>
+            </div>
+            <button
+              type="button"
+              onClick={addLine}
+              className="rounded-xl bg-[#143e34] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#1e5749]"
+            >
+              + {t("加入报价明细", "Add to Quotation")}
+            </button>
+          </div>
+          {dimensionErrors.length > 0 && (
+            <div className="mt-3 space-y-1 rounded-xl border border-[#e7b7ab] bg-[#fdf0ec] p-3 text-xs font-semibold text-[#9d351d]">
+              {dimensionErrors.map((e) => (
+                <div key={e}>⚠ {e}</div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Quotation Lines */}
+        <section className="rounded-2xl border border-[#ded9ce] bg-white p-5 shadow-xs">
+          <h2 className="font-serif text-lg text-[#143e34]">
+            {t(`报价明细 (${lines.length})`, `Quotation Lines (${lines.length})`)}
+          </h2>
+          {!lines.length ? (
+            <p className="mt-3 text-xs text-[#64736c]">{t("尚未添加窗位，请从上方选择规格后点击「加入报价明细」。", "No windows added yet.")}</p>
+          ) : (
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[960px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#e4eae6] text-[10px] uppercase tracking-wider text-[#6d7b75]">
+                    <th className="py-2 pr-3">{t("房间 / 窗位", "Room / Window")}</th>
+                    <th className="py-2 pr-3">{t("面料 & 型号", "Fabric & SKU")}</th>
+                    <th className="py-2 pr-3">{t("衬里 / 操控与电机", "Lining & Motor")}</th>
+                    <th className="py-2 pr-3">{t("遥控 / 频道 / Hub", "Remote / Channel / Hub")}</th>
+                    <th className="py-2 pr-3">{t("尺寸", "Size")}</th>
+                    <th className="py-2 pr-3">{t("数量", "Qty")}</th>
+                    <th className="py-2 pr-3 text-right">{t("零售价", "Retail")}</th>
+                    <th className="py-2 pr-3 text-right">{t("批发价", "Wholesale")}</th>
+                    <th className="py-2" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#edf1ee]">
+                  {lines.map((l) => (
+                    <tr key={l.id}>
+                      <td className="py-2.5 pr-3 font-bold text-[#143e34]">
+                        {l.room} · <span className="font-mono text-[#9b7630]">{l.window}</span>
+                      </td>
+                      <td className="py-2.5 pr-3 font-mono">
+                        {l.item.fabricCode} · {l.item.productCode}
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <div>{l.liningLabel}</div>
+                        <div className="text-[11px] text-[#64736c]">{l.controlLabel}</div>
+                      </td>
+                      <td className="py-2.5 pr-3 text-[11px]">
+                        {l.remoteLabel === "—" && l.remoteChannel === "—" && l.hubLabel === "—" ? (
+                          <span className="text-[#8a9892]">—</span>
+                        ) : (
+                          <div className="space-y-0.5 text-[#8c6419]">
+                            {l.remoteLabel !== "—" && <div>📡 {l.remoteLabel}</div>}
+                            {l.remoteChannel !== "—" && <div className="font-mono font-bold">CH: {l.remoteChannel}</div>}
+                            {l.hubLabel !== "—" && <div>🌐 {l.hubLabel}</div>}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 pr-3 font-mono">
+                        {format16(l.width)} × {format16(l.height)} (D {format16(l.depth)})
+                      </td>
+                      <td className="py-2.5 pr-3">{l.quantity}</td>
+                      <td className="py-2.5 pr-3 text-right font-semibold">${l.retailTotal.toFixed(2)}</td>
+                      <td className="py-2.5 pr-3 text-right font-bold text-[#143e34]">${l.wholesaleTotal.toFixed(2)}</td>
+                      <td className="py-2.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => setLines((x) => x.filter((v) => v.id !== l.id))}
+                          className="rounded bg-[#fbece8] px-2 py-1 text-[11px] font-bold text-[#a13c26]"
+                        >
+                          {t("删除", "Remove")}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {/* Totals */}
+        <section className="rounded-2xl border border-[#ded9ce] bg-white p-5 shadow-xs">
+          <div className="grid gap-3 text-xs sm:grid-cols-3">
+            <label className="font-bold">
+              {t("安装费 / Installation ($)", "Installation ($)")}
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={installationFee}
+                onChange={(e) => setInstallationFee(Number(e.target.value) || 0)}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
+              />
+            </label>
+            <label className="font-bold">
+              {t("运输费 / Shipping ($)", "Shipping ($)")}
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={shippingFee}
+                onChange={(e) => setShippingFee(Number(e.target.value) || 0)}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
+              />
+            </label>
+            <label className="font-bold">
+              {t("产品小计税率 %", "Product Tax %")}
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={taxPercent}
+                onChange={(e) => setTaxPercent(Number(e.target.value) || 0)}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
+              />
+            </label>
+          </div>
+          <div className="mt-4 ml-auto max-w-md space-y-2 border-t border-[#e5e0d5] pt-4 text-xs">
+            <div className="flex justify-between">
+              <span className="text-[#64736c]">{t("零售小计 / Retail Subtotal", "Retail Subtotal")}</span>
+              <strong>USD ${retailSubtotal.toFixed(2)}</strong>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#64736c]">
+                {t(`批发小计（账户折扣 ${discountPercent}%）`, `Wholesale Subtotal (${discountPercent}% off)`)}
+              </span>
+              <strong>USD ${wholesaleSubtotal.toFixed(2)}</strong>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#64736c]">{t("安装费 + 运输费 + 税额", "Install + Shipping + Tax")}</span>
+              <strong>USD ${(Math.max(0, installationFee) + Math.max(0, shippingFee) + taxAmount).toFixed(2)}</strong>
+            </div>
+            <div className="flex justify-between border-t-2 border-[#143e34] pt-2 text-base font-bold text-[#143e34]">
+              <span>{t("试算总额", "Estimated Total")}</span>
+              <span>USD ${total.toFixed(2)}</span>
+            </div>
+          </div>
+        </section>
       </div>
-      <nav><button onClick={() => setLang(lang === "zh" ? "en" : "zh")}>{lang === "zh" ? "English" : "中文"}</button><Link href="/z-series-quote-review">{t("正式 Z 系列报价", "Formal Z-Series Quotes")}</Link><Link href="/hub">{t("工作中心", "Hub")}</Link></nav>
-    </header>
-
-    <p className="truth">{t("本页只进行价格试算，不保存、不签发、也不会更改正式报价或订单。正式价格与费用须由授权人员审核后签发。", "This page is an estimate only. It does not save, issue, or change a formal Quote or Order. Authorized staff must review and issue all formal prices and charges.")}</p>
-
-    {message && <p className="message">{message}</p>}
-
-    <section className="card grid">
-      <label>{t("房间 / Room", "Room / 房间")}<input value={room} onChange={(e) => setRoom(e.target.value)} placeholder={t("例如：客厅 LR", "e.g. Living Room LR")} /></label>
-      <label>{t("窗位编号 / Window", "Window / 窗位编号")}<input value={windowCode} onChange={(e) => setWindowCode(e.target.value)} placeholder="LR-1" /></label>
-      <label>{t("面料编码 / Fabric Code", "Fabric Code / 面料编码")}<select value={fabricCode} onChange={(e) => { setFabricCode(e.target.value); setProductCode(""); }}><option value="">{t("请选择", "Select")}</option>{fabrics.map((f) => <option key={f.fabricCode} value={f.fabricCode}>{f.fabricCode} · {lang === "zh" ? f.fabricSeriesZh : f.fabricSeriesEn}</option>)}</select></label>
-      <label>{t("产品组合 / Product Configuration", "Product Configuration / 产品组合")}<select value={productCode} onChange={(e) => setProductCode(e.target.value)} disabled={!fabricCode}><option value="">{t("请选择", "Select")}</option>{products.map((p) => <option key={p.id} value={p.productCode}>{p.productCode} · {lang === "zh" ? `${p.systemZh} · ${p.styleZh} · ${p.structureZh} · ${p.constructionZh}` : `${p.systemEn} · ${p.styleEn} · ${p.structureEn} · ${p.constructionEn}`}</option>)}</select></label>
-    </section>
-
-    {selected && <section className="card">
-      <h2>{t("产品信息", "Product details")}</h2>
-      <div className="product"><span><b>{selected.fabricCode}</b><small>{lang === "zh" ? selected.descriptionZh : selected.descriptionEn}</small></span><span><b>{selected.productCode}</b><small>{lang === "zh" ? selected.systemZh : selected.systemEn} · {lang === "zh" ? selected.styleZh : selected.styleEn}</small></span><span><b>USD ${selected.retail.toFixed(2)}</b><small>{t("零售价 / Retail", "Retail / 零售价")}</small></span><span><b>USD ${selected.wholesale.toFixed(2)}</b><small>{t(`客户批发价 / Wholesale · 折扣 ${discountPercent}%`, `Customer wholesale / 客户批发价 · ${discountPercent}% discount`)}</small></span></div>
-      <p className="limit">{t("尺寸限制", "Size limits")}: {t("宽度", "Width")} {selected.minWidth}–{selected.maxWidth}{"\""} · {t("高度", "Height")} {selected.minHeight}–{selected.maxHeight}{"\""} · {t("深度", "Depth")} &gt; {selected.minDepthExclusive}{"\""}</p>
-    </section>}
-
-    <section className="card">
-      <h2>{t("尺寸 · 精确到 1/16 英寸", "Dimensions · exact to 1/16 inch")}</h2>
-      <div className="dimensionGrid">
-        <Dimension label={t("宽度 / Width", "Width / 宽度")} unit={t("英寸 / in", "in / 英寸")} whole={widthWhole} frac={widthFrac} setWhole={setWidthWhole} setFrac={setWidthFrac} />
-        <Dimension label={t("高度 / Height", "Height / 高度")} unit={t("英寸 / in", "in / 英寸")} whole={heightWhole} frac={heightFrac} setWhole={setHeightWhole} setFrac={setHeightFrac} />
-        <Dimension label={t("深度 / Depth", "Depth / 深度")} unit={t("英寸 / in", "in / 英寸")} whole={depthWhole} frac={depthFrac} setWhole={setDepthWhole} setFrac={setDepthFrac} />
-        <label>{t("数量 / Quantity", "Quantity / 数量")}<input type="number" min="1" value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} /></label>
-      </div>
-      <p>{t("当前尺寸", "Current size")}: {format16(width)} × {format16(height)} · {t("深度", "Depth")} {format16(depth)}</p>
-      {dimensionErrors.length > 0 && <div className="errors">{dimensionErrors.map((e) => <div key={e}>⚠ {e}</div>)}</div>}
-      <button className="primary" onClick={addLine}>{t("加入报价", "Add to quotation")}</button>
-    </section>
-
-    <section className="card">
-      <h2>{t("报价明细", "Quotation lines")}</h2>
-      {!lines.length ? <p>{t("尚未添加窗位", "No windows added yet")}</p> : <div className="tableWrap"><table><thead><tr><th>{t("房间", "Room")}</th><th>{t("窗位", "Window")}</th><th>{t("面料", "Fabric")}</th><th>{t("产品", "Product")}</th><th>{t("尺寸", "Size")}</th><th>{t("数量", "Qty")}</th><th>{t("零售价 / Retail", "Retail / 零售价")}</th><th>{t("批发价 / Wholesale", "Wholesale / 批发价")}</th><th></th></tr></thead><tbody>{lines.map((l) => <tr key={l.id}><td>{l.room}</td><td>{l.window}</td><td>{l.item.fabricCode}</td><td>{l.item.productCode}</td><td>{format16(l.width)} × {format16(l.height)} · {t("深度", "Depth")} {format16(l.depth)}</td><td>{l.quantity}</td><td>${(l.item.retail * l.quantity).toFixed(2)}</td><td>${(l.item.wholesale * l.quantity).toFixed(2)}</td><td><button onClick={() => setLines((x) => x.filter((v) => v.id !== l.id))}>{t("删除", "Remove")}</button></td></tr>)}</tbody></table></div>}
-    </section>
-
-    <section className="card totalsCard">
-      <div className="fees">
-        <label>{t("安装费 / Installation", "Installation / 安装费")}<input type="number" min="0" step="0.01" value={installationFee} onChange={(e) => setInstallationFee(Number(e.target.value))} /></label>
-        <label>{t("运输费 / Shipping", "Shipping / 运输费")}<input type="number" min="0" step="0.01" value={shippingFee} onChange={(e) => setShippingFee(Number(e.target.value))} /></label>
-        <label>{t("产品小计税率 % / Product subtotal tax %", "Product subtotal tax % / 产品小计税率 %")}<input type="number" min="0" step="0.01" value={taxPercent} onChange={(e) => setTaxPercent(Number(e.target.value))} /></label>
-      </div>
-      <div className="totals">
-        <span>{t("零售小计 / Retail subtotal", "Retail subtotal / 零售小计")}<b>USD ${retailSubtotal.toFixed(2)}</b></span>
-        <span>{t(`批发小计 / Wholesale subtotal（账户折扣 ${discountPercent}%）`, `Wholesale subtotal / 批发小计 (${discountPercent}% account discount)`)}<b>USD ${wholesaleSubtotal.toFixed(2)}</b></span>
-        <span>{t("安装费", "Installation")}<b>USD ${Math.max(0, installationFee).toFixed(2)}</b></span>
-        <span>{t("运输费", "Shipping")}<b>USD ${Math.max(0, shippingFee).toFixed(2)}</b></span>
-        <span>{t("产品小计税额（试算）", "Product subtotal tax estimate")}<b>USD ${taxAmount.toFixed(2)}</b></span>
-        <span className="grand">{t("报价总额", "Quotation total")}<b>USD ${total.toFixed(2)}</b></span>
-      </div>
-      <p className="note">{t("说明：Z 系列产品价格来自正式价格表。安装费、运输费和产品小计税率由用户仅为本次试算输入，不写回产品价格或正式报价。最终税费必须由授权人员按实际规则审核。", "Note: Z-Series product prices come from the approved price list. Installation, shipping and product-subtotal tax are user-entered for this estimate only and are not written to product pricing or a formal Quote. Authorized staff must review final tax and charges.")}</p>
-    </section>
-
-    <style jsx>{styles}</style>
-  </main>;
+    </main>
+  );
 }
 
-function Dimension({ label, unit, whole, frac, setWhole, setFrac }: { label: string; unit: string; whole: number; frac: number; setWhole: (v: number) => void; setFrac: (v: number) => void }) {
-  return <label>{label}<div className="fraction"><input type="number" min="0" value={whole} onChange={(e) => setWhole(Number(e.target.value))} /><select value={frac} onChange={(e) => setFrac(Number(e.target.value))}>{fracOptions.map((f) => <option key={f} value={f}>{f === 0 ? "—" : `${f}/16`}</option>)}</select><span>{unit}</span></div></label>;
+function Dimension({
+  label,
+  unit,
+  whole,
+  frac,
+  setWhole,
+  setFrac,
+}: {
+  label: string;
+  unit: string;
+  whole: number;
+  frac: number;
+  setWhole: (v: number) => void;
+  setFrac: (v: number) => void;
+}) {
+  return (
+    <label className="font-bold">
+      {label}
+      <div className="mt-1 flex items-center gap-1.5">
+        <input
+          type="number"
+          min="0"
+          value={whole}
+          onChange={(e) => setWhole(Number(e.target.value) || 0)}
+          className="w-full rounded-xl border border-[#cfd7d2] px-2.5 py-2 font-normal"
+        />
+        <select
+          value={frac}
+          onChange={(e) => setFrac(Number(e.target.value))}
+          className="rounded-xl border border-[#cfd7d2] bg-white px-2 py-2 font-normal"
+        >
+          {fracOptions.map((f) => (
+            <option key={f} value={f}>
+              {f === 0 ? "—" : `${f}/16`}
+            </option>
+          ))}
+        </select>
+        <span className="text-[11px] font-normal text-[#64736c]">{unit}</span>
+      </div>
+    </label>
+  );
 }
-
-const styles = `.page{min-height:100vh;background:#f4f1ea;color:#1b392f;padding:20px;font-family:Arial,"PingFang SC",sans-serif}header,.card,.message,.truth{max-width:1180px;margin:auto;box-sizing:border-box}header{background:#153f34;color:#fff;padding:24px;border-radius:20px;display:flex;justify-content:space-between;gap:20px}header h1{margin:6px 0}header nav{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}button,header a{border:0;border-radius:9px;padding:10px 13px;background:#dfb45c;color:#173f35;font-weight:800;cursor:pointer;text-decoration:none}.truth{margin-top:12px;background:#fff4d9;border-left:5px solid #c88b22;padding:12px;border-radius:8px}.message{margin-top:12px;background:#e7f0eb;padding:10px;border-radius:10px}.card{margin-top:14px;background:#fff;border:1px solid #ddd7ca;border-radius:16px;padding:18px}.grid,.dimensionGrid,.fees{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}label{display:grid;gap:6px;font-weight:700}input,select{padding:10px;border:1px solid #cfd6d1;border-radius:8px;background:#fff;min-width:0}.product{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.product span{background:#f1f4f1;padding:12px;border-radius:10px;display:grid}.product small{margin-top:5px}.limit,.note{background:#f6f4ee;padding:10px;border-radius:8px}.fraction{display:grid;grid-template-columns:1fr 1fr auto;gap:5px;align-items:center}.errors{margin:12px 0;color:#9b2f20;font-weight:700}.primary{background:#1f6751;color:#fff}.tableWrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:900px}th,td{border-bottom:1px solid #e3e3df;padding:9px;text-align:left}.totalsCard{display:grid;gap:15px}.totals{margin-left:auto;width:min(520px,100%);display:grid;gap:7px}.totals span{display:flex;justify-content:space-between;border-top:1px solid #e1e4df;padding-top:7px}.totals .grand{font-size:21px;font-weight:900}@media(max-width:800px){.page{padding:10px}header{flex-direction:column}.grid,.dimensionGrid,.fees,.product{grid-template-columns:1fr 1fr}}@media(max-width:520px){.grid,.dimensionGrid,.fees,.product{grid-template-columns:1fr}}`;
