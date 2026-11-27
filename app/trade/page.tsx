@@ -7,6 +7,7 @@ import {
   calculateConfiguredWindow,
   findCategory,
   STOREFRONT_CATEGORIES,
+  TECHNICAL_RESOURCES,
   type PortalLocale,
   type ProductCategoryKey,
 } from "@/lib/us-storefront-catalog";
@@ -339,6 +340,44 @@ export default function TradeWholesalePortalPage() {
 
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         {/* Sub-nav Tabs */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dce4df] bg-white px-4 py-2.5 text-xs print:hidden">
+          <span className="font-semibold text-[#143e34]">
+            {t("2026 Dealer Templates & Calculators:", "2026 经销商常用模版与专业工具：")}
+          </span>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={TECHNICAL_RESOURCES.draperyTemplateXlsx}
+              download
+              className="rounded-lg border border-[#d6ddd9] bg-[#f8faf8] px-3 py-1 font-semibold text-[#143e34] hover:bg-[#eaf3ee]"
+            >
+              ⬇ {t("Drapery Form 2026 (.xlsx)", "布艺窗帘下单表 2026")}
+            </a>
+            <a
+              href={TECHNICAL_RESOURCES.romanTemplateXlsx}
+              download
+              className="rounded-lg border border-[#d6ddd9] bg-[#f8faf8] px-3 py-1 font-semibold text-[#143e34] hover:bg-[#eaf3ee]"
+            >
+              ⬇ {t("Roman Shade Form 2026 (.xlsx)", "罗马帘下单表 2026")}
+            </a>
+            <a
+              href={TECHNICAL_RESOURCES.orderConverterApp}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-lg border border-[#c99d46] bg-[#fdf8ec] px-3 py-1 font-semibold text-[#8c6419] hover:bg-[#f6ead0]"
+            >
+              ⚡ {t("Excel Order Converter ↗", "智能订单表转换器 ↗")}
+            </a>
+            <a
+              href={TECHNICAL_RESOURCES.corniceApp}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-lg border border-[#d6ddd9] bg-[#f8faf8] px-3 py-1 font-semibold text-[#143e34] hover:bg-[#eaf3ee]"
+            >
+              📐 {t("Cornice Quote Studio ↗", "窗帘盒出图报价 ↗")}
+            </a>
+          </div>
+        </div>
+
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4 print:hidden">
           <div>
             <h1 className="font-serif text-3xl text-[#143e34]">

@@ -7,6 +7,8 @@ import { CompanyBookkeepingPage } from "@/lib/smart-agent-workspace";
 import {
   buildChinaFactoryPoText,
   buildQuickBooksCsv,
+  getZSeriesSwatchImage,
+  TECHNICAL_RESOURCES,
   type PortalLocale,
 } from "@/lib/us-storefront-catalog";
 
@@ -790,7 +792,17 @@ export default function UnifiedStaffErpPage() {
                       const estWholesale = zSeriesWholesalePrice(estRetail, explorerDiscount);
                       return (
                         <tr key={item.id} className={outOfRange ? "bg-[#fff8f6] opacity-70" : "hover:bg-[#f8faf8]"}>
-                          <td className="px-4 py-2.5 font-mono font-bold text-[#143e34]">{item.id}</td>
+                          <td className="px-4 py-2.5 font-mono font-bold text-[#143e34]">
+                            <div className="flex items-center gap-2.5">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={getZSeriesSwatchImage(item.fabricCode)}
+                                alt={item.fabricCode}
+                                className="h-9 w-9 shrink-0 rounded-md border border-black/15 object-cover"
+                              />
+                              <span>{item.id}</span>
+                            </div>
+                          </td>
                           <td className="px-4 py-2.5">
                             <div className="font-semibold">{isZh ? item.descriptionZh : item.descriptionEn}</div>
                             <div className="text-[11px] text-[#7c8a84]">{item.fabricSeriesZh} / {item.fabricSeriesEn}</div>
@@ -897,6 +909,25 @@ export default function UnifiedStaffErpPage() {
 
             {/* Warehouse Receiving Anti-Missing Checklist */}
             <div className="rounded-2xl border border-[#dfe6e1] bg-white p-6 shadow-xs">
+              <div className="mb-5 border-b border-[#edf1ee] pb-4">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#9b7630]">
+                  {t("现场实用工具与原厂说明书（一键打开）", "FIELD TOOLS & MOTOR MANUALS")}
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                  <a href={TECHNICAL_RESOURCES.corniceApp} target="_blank" rel="noreferrer" className="rounded-lg border border-[#d6ddd9] bg-[#f8faf8] px-3 py-2 font-semibold text-[#143e34] hover:bg-[#eaf3ee]">
+                    📐 {t("窗帘盒出图报价器 ↗", "Cornice Drawing Studio ↗")}
+                  </a>
+                  <a href={TECHNICAL_RESOURCES.orderConverterApp} target="_blank" rel="noreferrer" className="rounded-lg border border-[#d6ddd9] bg-[#f8faf8] px-3 py-2 font-semibold text-[#143e34] hover:bg-[#eaf3ee]">
+                    ⚡ {t("2026 Excel 订单转换器 ↗", "2026 Order Form Converter ↗")}
+                  </a>
+                  <a href={TECHNICAL_RESOURCES.aokMotorManualPdf} target="_blank" rel="noreferrer" className="rounded-lg border border-[#d6ddd9] bg-[#f8faf8] px-3 py-2 font-semibold text-[#143e34] hover:bg-[#eaf3ee]">
+                    📘 {t("AOK 电机遥控器说明书 (PDF) ↗", "AOK RF Motor Manual (PDF) ↗")}
+                  </a>
+                  <a href={TECHNICAL_RESOURCES.smartHubManualPdf} target="_blank" rel="noreferrer" className="rounded-lg border border-[#d6ddd9] bg-[#f8faf8] px-3 py-2 font-semibold text-[#143e34] hover:bg-[#eaf3ee]">
+                    📶 {t("Alexa 智能网关中英文说明书 (PDF) ↗", "Smart Hub Bilingual Manual (PDF) ↗")}
+                  </a>
+                </div>
+              </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="font-serif text-xl text-[#143e34]">

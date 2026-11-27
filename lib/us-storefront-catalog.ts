@@ -15,6 +15,7 @@ export type SwatchOption = {
   nameEn: string;
   nameZh: string;
   colorHex: string;
+  imageUrl?: string;
   opacity: "Sheer" | "Light Filtering" | "Room Darkening" | "Blackout";
   opacityZh: string;
   rateSqFt?: number;
@@ -29,6 +30,7 @@ export type CategorySpec = {
   taglineZh: string;
   leadTimeEn: string;
   leadTimeZh: string;
+  heroImage: string;
   startingPrice: number;
   minWidth: number;
   maxWidth: number;
@@ -36,7 +38,7 @@ export type CategorySpec = {
   maxHeight: number;
   minInsideDepth: number;
   swatches: SwatchOption[];
-  styles: Array<{ id: string; labelEn: string; labelZh: string; addPerUnit: number }>;
+  styles: Array<{ id: string; labelEn: string; labelZh: string; addPerUnit: number; guideImage?: string }>;
   controls: Array<{
     id: string;
     labelEn: string;
@@ -48,6 +50,25 @@ export type CategorySpec = {
   linings: Array<{ id: string; labelEn: string; labelZh: string; multiplier: number }>;
 };
 
+export function getZSeriesSwatchImage(fabricCode: string): string {
+  return `/z-roman/fabric_images/swatches/${fabricCode.trim().toUpperCase()}.jpg`;
+}
+
+export const TECHNICAL_RESOURCES = {
+  corniceApp: "/cornice.html",
+  orderConverterApp: "/order-converter.html",
+  photoMeasureApp: "/photo-measure-app.html",
+  draperyTemplateXlsx: "/templates/客户模版Drapery Order Form 2026V1.xlsx",
+  romanTemplateXlsx: "/templates/客户模版Roman Shade Order Form2026V1.xlsx",
+  aokMotorGuideImg: "/z-roman/system_images/guides/manual_aok_ac520_02.png",
+  smartHubGuideImg: "/z-roman/system_images/guides/manual_smart_gateway_hub.png",
+  aokMotorManualPdf: "/z-roman/system_images/guides/奥科RF控制器说明书-小黑盒AC520-02(1).pdf",
+  smartHubManualPdf: "/z-roman/system_images/guides/无线网关-中英文说明书2020-7-7.pdf",
+  collectionRoman: "/z-roman/system_images/our_collections/collection_roman_2026.jpg",
+  collectionRoller: "/z-roman/system_images/our_collections/collection_roller_2026.jpg",
+  collectionZebra: "/z-roman/system_images/our_collections/collection_zebra_2026.jpg",
+};
+
 export const STOREFRONT_CATEGORIES: CategorySpec[] = [
   {
     key: "drapery",
@@ -57,6 +78,7 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     taglineZh: "韩折、S 折（Ripplefold）与双层布纱定制，可选手动轨道、艺术杆或 AOK 智能电动轨道。",
     leadTimeEn: "2–3 weeks (Air) / 6–8 weeks (Ocean)",
     leadTimeZh: "空运 2–3 周 / 海运 6–8 周",
+    heroImage: "/z-roman/system_images/catalogue_2026/catalogue_page_1.jpg",
     startingPrice: 280,
     minWidth: 24,
     maxWidth: 360,
@@ -96,6 +118,7 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     taglineZh: "直连博朗官方 800 个 Z 系列 USD 价格库，支持 1/16 英寸精度校验、无绳与上下合系统。",
     leadTimeEn: "2–3 weeks (Air Express)",
     leadTimeZh: "空运直发 2–3 周",
+    heroImage: "/z-roman/system_images/our_collections/collection_roman_2026.jpg",
     startingPrice: 220,
     minWidth: 12,
     maxWidth: 96,
@@ -103,19 +126,21 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     maxHeight: 118,
     minInsideDepth: 1.5,
     swatches: [
-      { code: "BZM22", nameEn: "Textured Linen · Off-White Gray", nameZh: "众麻 · 遮光灰白", colorHex: "#E7E4DD", opacity: "Blackout", opacityZh: "全遮光" },
-      { code: "BTM06", nameEn: "Coated Linen · Beige", nameZh: "涂麻 · 遮光米色", colorHex: "#D9CBB8", opacity: "Blackout", opacityZh: "全遮光" },
-      { code: "BSM01", nameEn: "Plain Linen · White", nameZh: "素麻 · 遮光白色", colorHex: "#F5F4F0", opacity: "Blackout", opacityZh: "全遮光" },
-      { code: "LJYM06", nameEn: "Flax Linen · Light Filtering Beige", nameZh: "亚麻 · 滤景米色", colorHex: "#DFD4C2", opacity: "Light Filtering", opacityZh: "滤景柔光" },
-      { code: "BMY03", nameEn: "Moonlight · Light Gray", nameZh: "明月 · 遮光浅灰", colorHex: "#C5C8C6", opacity: "Blackout", opacityZh: "全遮光" },
-      { code: "BSY07", nameEn: "Elegant Plain · Sage Green", nameZh: "素雅 · 遮光绿色", colorHex: "#9EB2A3", opacity: "Blackout", opacityZh: "全遮光" },
+      { code: "BZM22", nameEn: "Textured Linen · Off-White Gray", nameZh: "众麻 · 遮光灰白", colorHex: "#E7E4DD", imageUrl: "/z-roman/fabric_images/swatches/BZM22.jpg", opacity: "Blackout", opacityZh: "全遮光" },
+      { code: "BTM06", nameEn: "Coated Linen · Beige", nameZh: "涂麻 · 遮光米色", colorHex: "#D9CBB8", imageUrl: "/z-roman/fabric_images/swatches/BTM06.jpg", opacity: "Blackout", opacityZh: "全遮光" },
+      { code: "BSM01", nameEn: "Plain Linen · White", nameZh: "素麻 · 遮光白色", colorHex: "#F5F4F0", imageUrl: "/z-roman/fabric_images/swatches/BSM01.jpg", opacity: "Blackout", opacityZh: "全遮光" },
+      { code: "LJYM06", nameEn: "Flax Linen · Light Filtering Beige", nameZh: "亚麻 · 滤景米色", colorHex: "#DFD4C2", imageUrl: "/z-roman/fabric_images/swatches/LJYM06.jpg", opacity: "Light Filtering", opacityZh: "滤景柔光" },
+      { code: "BMY03", nameEn: "Moonlight · Light Gray", nameZh: "明月 · 遮光浅灰", colorHex: "#C5C8C6", imageUrl: "/z-roman/fabric_images/swatches/BMY03.jpg", opacity: "Blackout", opacityZh: "全遮光" },
+      { code: "BSY07", nameEn: "Elegant Plain · Sage Green", nameZh: "素雅 · 遮光绿色", colorHex: "#9EB2A3", imageUrl: "/z-roman/fabric_images/swatches/BSY07.jpg", opacity: "Blackout", opacityZh: "全遮光" },
+      { code: "BMF18", nameEn: "Linen Weave · Ivory", nameZh: "麻纺 · 遮光米白", colorHex: "#EFEBE2", imageUrl: "/z-roman/fabric_images/swatches/BMF18.jpg", opacity: "Blackout", opacityZh: "全遮光" },
+      { code: "LCS06", nameEn: "Silk Ramie · Light Filtering Beige", nameZh: "蚕丝苎麻 · 滤光米色", colorHex: "#E2D7C5", imageUrl: "/z-roman/fabric_images/swatches/LCS06.jpg", opacity: "Light Filtering", opacityZh: "高档滤光" },
     ],
     styles: [
-      { id: "LM0002", labelEn: "Cordless Square Standard", labelZh: "无绳 · 方形标准 (LM0002)", addPerUnit: 0 },
-      { id: "LM0001", labelEn: "Cordless Top-Down Bottom-Up", labelZh: "无绳 · 上下合 (LM0001)", addPerUnit: 0 },
-      { id: "LM0003", labelEn: "Beaded Chain Classic", labelZh: "拉珠 · 经典款 (LM0003)", addPerUnit: 0 },
-      { id: "LM0022", labelEn: "No-Drill Square Wrapped Mid-Rail", labelZh: "免打孔 · 方形包中梁 (LM0022)", addPerUnit: 0 },
-      { id: "LML0005", labelEn: "Cordless Dual-Layer Cube", labelZh: "无绳 · 魔方双层 (LML0005)", addPerUnit: 0 },
+      { id: "LM0002", labelEn: "Cordless Square Standard", labelZh: "无绳 · 方形标准 (LM0002)", addPerUnit: 0, guideImage: "/z-roman/system_images/guides/guide_square_standard.png" },
+      { id: "LM0001", labelEn: "Cordless Top-Down Bottom-Up", labelZh: "无绳 · 上下合 (LM0001)", addPerUnit: 0, guideImage: "/z-roman/system_images/guides/guide_square_tdbu.png" },
+      { id: "LM0003", labelEn: "Beaded Chain Classic", labelZh: "拉珠 · 经典款 (LM0003)", addPerUnit: 0, guideImage: "/z-roman/system_images/guides/guide_classic_chain.png" },
+      { id: "LM0022", labelEn: "No-Drill Square Wrapped Mid-Rail", labelZh: "免打孔 · 方形包中梁 (LM0022)", addPerUnit: 0, guideImage: "/z-roman/system_images/guides/guide_nodrill_standard.png" },
+      { id: "LML0005", labelEn: "Cordless Dual-Layer Cube", labelZh: "无绳 · 魔方双层 (LML0005)", addPerUnit: 0, guideImage: "/z-roman/system_images/guides/guide_mf_double.png" },
     ],
     controls: [
       { id: "standard-manual", labelEn: "Manual / Cordless Included", labelZh: "含所选手动/无绳系统", addPerUnit: 0, requiresHandleCheck: true },
@@ -133,6 +158,7 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     taglineZh: "极简阳光卷帘（1%/3%）、全遮光卷帘与斑马帘，支持弧形包布罩壳、无绳及太阳能锂电。",
     leadTimeEn: "2–3 weeks",
     leadTimeZh: "2–3 周",
+    heroImage: "/z-roman/system_images/our_collections/collection_roller_2026.jpg",
     startingPrice: 115,
     minWidth: 16,
     maxWidth: 118,
@@ -169,6 +195,7 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     taglineZh: "推拉门与落地窗爆款，可自由穿行并 180° 调光，支持拉棒手动或 NOVO 2200mAh 锂电电机。",
     leadTimeEn: "3 weeks",
     leadTimeZh: "约 3 周",
+    heroImage: "/z-roman/system_images/our_collections/collection_zebra_2026.jpg",
     startingPrice: 290,
     minWidth: 36,
     maxWidth: 260,
@@ -201,6 +228,7 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     taglineZh: "天然竹木草编质感，标配薄透光衬与无绳系统，支持加遮光衬与 AOK 电动（最大单幅宽 96 英寸）。",
     leadTimeEn: "3–4 weeks",
     leadTimeZh: "3–4 周",
+    heroImage: "/z-roman/system_images/guides/guide_wood_roman.png",
     startingPrice: 165,
     minWidth: 18,
     maxWidth: 96,
@@ -234,6 +262,7 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     taglineZh: "精准定制宽度、高度与回转深度，完美遮挡电动轨道与帘头，支持在线出图报价。",
     leadTimeEn: "2–3 weeks",
     leadTimeZh: "2–3 周",
+    heroImage: "/z-roman/system_images/catalogue_2026/catalogue_page_2.jpg",
     startingPrice: 195,
     minWidth: 24,
     maxWidth: 220,

@@ -5,6 +5,7 @@ import {
   calculateConfiguredWindow,
   findCategory,
   STOREFRONT_CATEGORIES,
+  TECHNICAL_RESOURCES,
   type PortalLocale,
   type ProductCategoryKey,
 } from "@/lib/us-storefront-catalog";
@@ -263,22 +264,32 @@ export function StorefrontConfigurator({
                 key={item.key}
                 type="button"
                 onClick={() => selectCategory(item.key)}
-                className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition ${
+                className={`group flex flex-col justify-between overflow-hidden rounded-2xl border text-left transition ${
                   active
-                    ? "border-[#143e34] bg-[#143e34] text-white shadow-lg"
+                    ? "border-[#143e34] bg-[#143e34] text-white shadow-lg ring-2 ring-[#d6aa58]/60"
                     : "border-[#e3ded3] bg-white text-[#172420] hover:border-[#8eab9e]"
                 }`}
               >
-                <div>
-                  <div className={`text-sm font-bold ${active ? "text-white" : "text-[#143e34]"}`}>
-                    {isZh ? item.titleZh : item.titleEn}
-                  </div>
-                  <div className={`mt-1 text-[11px] leading-snug ${active ? "text-[#cde0d7]" : "text-[#6b7872]"}`}>
-                    {isZh ? item.leadTimeZh : item.leadTimeEn}
-                  </div>
+                <div className="relative h-24 w-full overflow-hidden bg-[#eae6dc]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={item.heroImage}
+                    alt={isZh ? item.titleZh : item.titleEn}
+                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                  />
                 </div>
-                <div className={`mt-3 text-xs font-semibold ${active ? "text-[#e9c87b]" : "text-[#9b7630]"}`}>
-                  {t(`From $${item.startingPrice}`, `参考 $${item.startingPrice} 起`)}
+                <div className="flex flex-1 flex-col justify-between p-3.5">
+                  <div>
+                    <div className={`text-xs font-bold sm:text-sm ${active ? "text-white" : "text-[#143e34]"}`}>
+                      {isZh ? item.titleZh : item.titleEn}
+                    </div>
+                    <div className={`mt-0.5 text-[10px] leading-snug ${active ? "text-[#cde0d7]" : "text-[#6b7872]"}`}>
+                      {isZh ? item.leadTimeZh : item.leadTimeEn}
+                    </div>
+                  </div>
+                  <div className={`mt-2 text-xs font-semibold ${active ? "text-[#e9c87b]" : "text-[#9b7630]"}`}>
+                    {t(`From $${item.startingPrice}`, `参考 $${item.startingPrice} 起`)}
+                  </div>
                 </div>
               </button>
             );
@@ -322,10 +333,19 @@ export function StorefrontConfigurator({
                         : "border-[#e6e2d9] bg-[#fcfbf9] hover:border-[#a7beb3]"
                     }`}
                   >
-                    <span
-                      className="h-11 w-11 shrink-0 rounded-lg border border-black/15 shadow-inner"
-                      style={{ backgroundColor: sw.colorHex }}
-                    />
+                    {sw.imageUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={sw.imageUrl}
+                        alt={sw.code}
+                        className="h-12 w-12 shrink-0 rounded-lg border border-black/15 object-cover shadow-inner"
+                      />
+                    ) : (
+                      <span
+                        className="h-12 w-12 shrink-0 rounded-lg border border-black/15 shadow-inner"
+                        style={{ backgroundColor: sw.colorHex }}
+                      />
+                    )}
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-xs font-bold text-[#143e34]">
                         {isZh ? sw.nameZh : sw.nameEn}
@@ -611,6 +631,62 @@ export function StorefrontConfigurator({
                 <span>{t("Economy Ocean Freight (-$50/unit, 6–8 wks)", "海运省钱方案（每套减 $50，6–8 周）")}</span>
               </label>
             </div>
+
+            {/* Real Technical Diagram & Cornice / Motor Guides */}
+            {(activeStyle.guideImage || activeControl.isMotorized || categoryKey === "cornice") && (
+              <div className="mt-4 grid gap-3 rounded-xl border border-[#e3eae6] bg-[#f8faf8] p-3.5 sm:grid-cols-2">
+                {activeStyle.guideImage && (
+                  <div className="flex items-center gap-3">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={activeStyle.guideImage}
+                      alt={activeStyle.labelEn}
+                      className="h-16 w-16 rounded-lg border border-[#d6ddd9] bg-white object-contain p-1"
+                    />
+                    <div className="text-[11px]">
+                      <div className="font-bold text-[#143e34]">{t("System Structure Guide", "实拍系统结构示意图")}</div>
+                      <div className="text-[#64736c]">{isZh ? activeStyle.labelZh : activeStyle.labelEn}</div>
+                    </div>
+                  </div>
+                )}
+                {activeControl.isMotorized && (
+                  <div className="flex items-center gap-3">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={TECHNICAL_RESOURCES.smartHubGuideImg}
+                      alt="Alexa Smart Hub"
+                      className="h-16 w-16 rounded-lg border border-[#d6ddd9] bg-white object-contain p-1"
+                    />
+                    <div className="text-[11px]">
+                      <div className="font-bold text-[#143e34]">{t("AOK Motor & Alexa Hub Ready", "AOK 电机与 Alexa 智能网关")}</div>
+                      <a
+                        href={TECHNICAL_RESOURCES.smartHubManualPdf}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold text-[#1f5b49] underline"
+                      >
+                        {t("View Pairing Manual (PDF) ↗", "查看中英文配对说明书 ↗")}
+                      </a>
+                    </div>
+                  </div>
+                )}
+                {categoryKey === "cornice" && (
+                  <div className="flex items-center justify-between gap-3 sm:col-span-2">
+                    <div className="text-xs text-[#31453e]">
+                      <strong>{t("Need an exact cornice drawing?", "需要精准窗帘盒尺寸图纸与报价？")}</strong>
+                    </div>
+                    <a
+                      href={TECHNICAL_RESOURCES.corniceApp}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-lg bg-[#143e34] px-3 py-1.5 text-xs font-bold text-white"
+                    >
+                      {t("Open Cornice Drawing Studio ↗", "打开窗帘盒出图报价器 ↗")}
+                    </a>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 

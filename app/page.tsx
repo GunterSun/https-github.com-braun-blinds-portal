@@ -292,6 +292,72 @@ export default function HomePage() {
       {/* Interactive 5-Step Product Configurator */}
       <StorefrontConfigurator lang={lang} onOpenMeasureModal={openMeasure} />
 
+      {/* 2026 Real Collections & Interactive Tools Showcase */}
+      <section className="border-t border-[#e5dfd4] bg-[#f4f1ea] py-14">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-[0.22em] text-[#9b7630]">
+                {t("2026 CURATED COLLECTIONS & TOOLS", "2026 博朗实拍系列与专用工具")}
+              </span>
+              <h2 className="mt-2 font-serif text-3xl text-[#143e34]">
+                {t("Explore Real 2026 Catalog Photography", "2026 真实产品画册与专业计算工具")}
+              </h2>
+            </div>
+            <a href="/z-series-quote" className="text-xs font-bold text-[#143e34] underline">
+              {t("Browse All 800 Z-Series SKUs →", "浏览全部 800 个 Z 系列规格 →")}
+            </a>
+          </div>
+          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                img: "/z-roman/system_images/our_collections/collection_roman_2026.jpg",
+                title: t("2026 Roman & Z-Series", "2026 罗马帘 & Z 系列"),
+                desc: t("58 real linen & blackout swatches with cordless, TDBU & no-drill tracks.", "58 款实拍麻布/遮光面料，无绳、上下合与免打孔全覆盖。"),
+                href: "/z-series-quote",
+              },
+              {
+                img: "/z-roman/system_images/our_collections/collection_roller_2026.jpg",
+                title: t("2026 Architectural Rollers", "2026 建筑极简卷帘"),
+                desc: t("1% & 3% solar screens, curved fabric-wrapped cassettes & Alexa AOK motors.", "1%/3% 阳光面料、弧形包布罩壳与 Alexa 智能锂电。"),
+                href: "#configure",
+              },
+              {
+                img: "/z-roman/system_images/our_collections/collection_zebra_2026.jpg",
+                title: t("2026 Zebra & Sheer Vertical", "2026 斑马帘与梦幻帘"),
+                desc: t("Dual-layer light control & walk-through sliding door sheer verticals.", "双层柔光调光与大跨度推拉门梦幻帘。"),
+                href: "/trade",
+              },
+              {
+                img: "/z-roman/system_images/guides/manual_aok_ac520_02.png",
+                title: t("Cornice & Smart Motor Tools", "窗帘盒出图 & 订单转换器"),
+                desc: t("Launch responsive Cornice Drawing Studio or 2026 Excel Order Converter.", "一键打开窗帘盒尺寸出图工具与 2026 客户订单转换器。"),
+                href: "/cornice.html",
+              },
+            ].map((card) => (
+              <a
+                key={card.title}
+                href={card.href}
+                className="group overflow-hidden rounded-2xl border border-[#e3ded3] bg-white shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
+              >
+                <div className="h-44 w-full overflow-hidden bg-[#eae5da]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={card.img}
+                    alt={card.title}
+                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                  />
+                </div>
+                <div className="p-4">
+                  <div className="font-serif text-lg text-[#143e34]">{card.title}</div>
+                  <p className="mt-1 text-xs leading-relaxed text-[#5c6b64]">{card.desc}</p>
+                </div>
+              </a>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* How Our End-to-End Service Works */}
       <section className="border-t border-[#e5dfd4] bg-white py-14">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
