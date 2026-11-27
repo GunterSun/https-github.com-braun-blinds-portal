@@ -1,6 +1,330 @@
 "use client";
 /* eslint-disable react-hooks/set-state-in-effect */
-import Link from "next/link";import {FormEvent,useCallback,useEffect,useState} from "react";import en from "@/locales/en/installer.json";import zh from "@/locales/zh-CN/installer.json";
-type Job={id:number;status:string;scheduledStart:string;scheduledEnd:string;address:string;contact:string;instructions:string;balanceDue:number;jobType:string;orderNumber:string;projectName:string;installerName:string};type Installer={id:number;name:string;email:string};
-const next:Record<string,string[]>={assigned:["en_route","incomplete"],en_route:["arrived","incomplete"],arrived:["in_progress","incomplete"],in_progress:["paused","incomplete","follow_up_required"],paused:["in_progress","incomplete"],incomplete:["follow_up_required"],follow_up_required:["assigned"]};
-export default function InstallationsPage(){const [lang,setLang]=useState<"en"|"zh">("zh"),t=lang==="zh"?zh:en,[jobs,setJobs]=useState<Job[]>([]),[installers,setInstallers]=useState<Installer[]>([]),[view,setView]=useState("today"),[loading,setLoading]=useState(true),[error,setError]=useState(""),[canCreate,setCanCreate]=useState(false),[showCreate,setShowCreate]=useState(false),[busy,setBusy]=useState<number|null>(null),[form,setForm]=useState({orderNumber:"",installerUserId:"",scheduledStart:"",scheduledEnd:"",instructions:""});const load=useCallback(async()=>{setLoading(true);try{const r=await fetch(`/api/v4/installations?view=${view}`,{cache:"no-store"}),d=await r.json();if(!r.ok)throw new Error(d.error);setJobs(d.jobs||[]);setInstallers(d.installers||[]);setCanCreate(Boolean(d.capabilities?.create))}catch(e){setError(e instanceof Error?e.message:"Load failed")}finally{setLoading(false)}},[view]); useEffect(()=>{void load()},[load]);async function update(job:Job,status:string){setBusy(job.id);setError("");try{const r=await fetch(`/api/v4/installations/${job.id}/status`,{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({status})}),d=await r.json();if(!r.ok)throw new Error(d.error);await load()}catch(e){setError(e instanceof Error?e.message:"Update failed")}finally{setBusy(null)}}async function create(e:FormEvent){e.preventDefault();setError("");const r=await fetch("/api/v4/installations",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({...form,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone})}),d=await r.json();if(!r.ok){setError(d.error||"Create failed");return}setShowCreate(false);await load()}const contact=(value:string)=>{try{return JSON.parse(value) as {name?:string;phone?:string;email?:string}}catch{return {name:value}}};return <main className="page"><header><div><small>BRAUN · BRN-007</small><h1>{t.title}</h1><p>{t.subtitle}</p></div><div className="actions"><Link href="/hub">Hub</Link><button onClick={()=>setLang(lang==="zh"?"en":"zh")}>{t.language}</button>{canCreate&&<button onClick={()=>setShowCreate(!showCreate)}>＋ {t.create}</button>}</div></header><nav>{[["today",t.today],["upcoming",t.upcoming],["completed",t.completed],["all",t.all]].map(([key,label])=><button className={view===key?"active":""} key={key} onClick={()=>setView(key)}>{label}</button>)}</nav>{showCreate&&<form onSubmit={create}><input required placeholder="Order 68735" value={form.orderNumber} onChange={e=>setForm({...form,orderNumber:e.target.value})}/><select required value={form.installerUserId} onChange={e=>setForm({...form,installerUserId:e.target.value})}><option value="">Installer / 安装工</option>{installers.map(i=><option value={i.id} key={i.id}>{i.name||i.email}</option>)}</select><input required type="datetime-local" value={form.scheduledStart} onChange={e=>setForm({...form,scheduledStart:e.target.value})}/><input required type="datetime-local" value={form.scheduledEnd} onChange={e=>setForm({...form,scheduledEnd:e.target.value})}/><input placeholder="Instructions / 安装说明" value={form.instructions} onChange={e=>setForm({...form,instructions:e.target.value})}/><button>{t.create}</button></form>}{error&&<div className="error">{error}</div>}<section>{jobs.map(job=>{const c=contact(job.contact);return <article key={job.id}><div className="head"><div><span>{(t.status as Record<string,string>)[job.status]||job.status}</span><h2>{t.order} {job.orderNumber} · {job.projectName}</h2></div><b>{job.installerName}</b></div><dl><div><dt>{t.time}</dt><dd>{new Date(job.scheduledStart).toLocaleString(lang==="zh"?"zh-CN":"en-US")}</dd></div><div><dt>{t.address}</dt><dd>{job.address||"—"}</dd></div><div><dt>{t.contact}</dt><dd>{c.name||"—"} · {c.phone||c.email||"—"}</dd></div>{job.balanceDue>0&&<div className="balance"><dt>⚠ {t.balance}</dt><dd></dd></div>}</dl><div className="card-actions">{job.address&&<a href={`https://maps.apple.com/?q=${encodeURIComponent(job.address)}`} target="_blank" rel="noreferrer">{t.navigate}</a>}{c.phone&&<a href={`tel:${c.phone}`}>{t.call}</a>}{(next[job.status]||[]).map(status=><button disabled={busy===job.id} key={status} onClick={()=>void update(job,status)}>{(t.status as Record<string,string>)[status]||status}</button>)}</div></article>})}{loading&&<div className="empty">Loading…</div>}{!loading&&!jobs.length&&<div className="empty">No tasks / 暂无任务</div>}</section><style jsx>{`.page{min-height:100vh;background:#f4f2ed;color:#18352c;padding:24px;font-family:Arial,"PingFang SC",sans-serif}header,nav,form,.error,section{max-width:1200px;margin-left:auto;margin-right:auto}header{display:flex;justify-content:space-between;gap:18px}h1{margin:5px 0;font-size:34px}p,small{color:#687871}.actions,.card-actions,nav{display:flex;gap:9px;flex-wrap:wrap}a,button{border:0;border-radius:9px;padding:10px 13px;background:#1f5b49;color:white;text-decoration:none;font-weight:750}nav{margin-top:20px}nav button{background:#dfe7e2;color:#29483e}nav .active{background:#1f5b49;color:white}form{box-sizing:border-box;display:grid;grid-template-columns:repeat(3,1fr);gap:9px;background:white;border:1px solid #d9ddd9;border-radius:14px;padding:15px;margin-top:15px}input,select{box-sizing:border-box;width:100%;padding:11px;border:1px solid #ccd6d0;border-radius:8px}.error{box-sizing:border-box;background:#fff0ec;color:#963c31;padding:12px;border-radius:9px;margin-top:14px}section{display:grid;gap:12px;margin-top:15px}article{background:white;border:1px solid #dedbd3;border-radius:16px;padding:18px}.head{display:flex;justify-content:space-between;gap:12px}.head span{display:inline-block;background:#e5f1ea;color:#17603f;padding:5px 8px;border-radius:999px;font-size:12px}.head h2{margin:8px 0;font-size:20px}dl{margin:8px 0}dl div{display:grid;grid-template-columns:180px 1fr;padding:8px 0;border-bottom:1px solid #eee}dd{margin:0}.balance{color:#9b5516}.empty{text-align:center;background:white;padding:35px;border-radius:14px}button:disabled{opacity:.5}@media(max-width:680px){.page{padding:14px}header{display:block}.actions{margin-top:10px}form{grid-template-columns:1fr}.head{display:block}dl div{grid-template-columns:1fr}.card-actions>*{flex:1;text-align:center}}`}</style></main>}
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { googleMapsUrl } from "@/lib/erp-ui-helpers";
+import en from "@/locales/en/installer.json";
+import zh from "@/locales/zh-CN/installer.json";
+
+type Job = {
+  id: number;
+  status: string;
+  scheduledStart: string;
+  scheduledEnd: string;
+  address: string;
+  contact: string;
+  instructions: string;
+  balanceDue: number;
+  jobType: string;
+  orderNumber: string;
+  projectName: string;
+  installerName: string;
+};
+
+type Installer = { id: number; name: string; email: string };
+type OrderOption = { id: number; orderNumber: string; projectName?: string; customerCompany?: string };
+
+const next: Record<string, string[]> = {
+  scheduled: ["assigned", "en_route"],
+  assigned: ["en_route", "arrived", "incomplete"],
+  en_route: ["arrived", "incomplete"],
+  arrived: ["in_progress", "incomplete"],
+  in_progress: ["completed", "paused", "incomplete", "follow_up_required"],
+  paused: ["in_progress", "incomplete"],
+  incomplete: ["follow_up_required"],
+  follow_up_required: ["assigned"],
+};
+
+export default function InstallationsPage() {
+  const [lang, setLang] = useState<"en" | "zh">("zh");
+  const t = lang === "zh" ? zh : en;
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [installers, setInstallers] = useState<Installer[]>([]);
+  const [orders, setOrders] = useState<OrderOption[]>([]);
+  const [view, setView] = useState("all");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [canCreate, setCanCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+  const [busy, setBusy] = useState<number | null>(null);
+  const [form, setForm] = useState({ orderNumber: "", installerUserId: "", scheduledStart: "", scheduledEnd: "", instructions: "" });
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await fetch(`/api/v4/installations?view=${view}`, { cache: "no-store" });
+      if (r.status === 401) {
+        location.href = "/login";
+        return;
+      }
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      setJobs(d.jobs || []);
+      setInstallers(d.installers || []);
+      setCanCreate(Boolean(d.capabilities?.create));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Load failed");
+    } finally {
+      setLoading(false);
+    }
+  }, [view]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (canCreate && orders.length === 0) {
+      fetch("/api/v4/orders?pageSize=100", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (Array.isArray(d?.orders)) setOrders(d.orders);
+        })
+        .catch(() => {});
+    }
+  }, [canCreate, orders.length]);
+
+  async function update(job: Job, status: string) {
+    setBusy(job.id);
+    setError("");
+    try {
+      const r = await fetch(`/api/v4/installations/${job.id}/status`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+        body: JSON.stringify({ status }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Update failed");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function create(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    const r = await fetch("/api/v4/installations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify({ ...form, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      setError(d.error || "Create failed");
+      return;
+    }
+    setShowCreate(false);
+    await load();
+  }
+
+  const contact = (value: string) => {
+    try {
+      return JSON.parse(value) as { name?: string; phone?: string; email?: string };
+    } catch {
+      return { name: value };
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-[#f4f2ed] px-4 py-6 text-[#18352c] sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl space-y-5">
+        <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl bg-[#143e34] p-6 text-white shadow-sm">
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#ecd091]">
+              BRAUN INTERNATIONAL · SOCAL INSTALLATION SCHEDULE
+            </div>
+            <h1 className="mt-1 font-serif text-3xl">{t.title}</h1>
+            <p className="mt-1 text-xs text-[#cde0d8]">{t.subtitle}</p>
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => setLang(lang === "zh" ? "en" : "zh")}
+              className="rounded-lg border border-white/25 px-3 py-2 font-semibold text-white"
+            >
+              {t.language}
+            </button>
+            {canCreate && (
+              <button
+                type="button"
+                onClick={() => setShowCreate(!showCreate)}
+                className="rounded-lg bg-[#d6aa58] px-4 py-2 font-bold text-[#143e34]"
+              >
+                + {t.create}
+              </button>
+            )}
+          </div>
+        </header>
+
+        {/* View Tabs */}
+        <nav className="flex flex-wrap gap-2 text-xs font-bold">
+          {[
+            ["all", t.all],
+            ["today", t.today],
+            ["upcoming", t.upcoming],
+            ["completed", t.completed],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setView(key)}
+              className={`rounded-xl px-4 py-2 transition ${
+                view === key ? "bg-[#143e34] text-white shadow-sm" : "border border-[#d6ddd9] bg-white text-[#29483e] hover:border-[#143e34]"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        {showCreate && (
+          <form onSubmit={create} className="grid gap-3 rounded-2xl border border-[#c9d8d1] bg-white p-5 text-xs shadow-sm sm:grid-cols-3">
+            <select
+              required
+              value={form.orderNumber}
+              onChange={(e) => setForm({ ...form, orderNumber: e.target.value })}
+              className="rounded-xl border border-[#cfd7d2] bg-white px-3 py-2.5"
+            >
+              <option value="">选择云端订单...</option>
+              {orders.map((o) => (
+                <option key={o.id} value={o.orderNumber}>
+                  #{o.orderNumber} · {o.projectName || o.customerCompany}
+                </option>
+              ))}
+            </select>
+            <select
+              required
+              value={form.installerUserId}
+              onChange={(e) => setForm({ ...form, installerUserId: e.target.value })}
+              className="rounded-xl border border-[#cfd7d2] bg-white px-3 py-2.5"
+            >
+              <option value="">选择安装师傅 / Installer</option>
+              {installers.map((i) => (
+                <option value={i.id} key={i.id}>
+                  {i.name || i.email}
+                </option>
+              ))}
+            </select>
+            <input
+              placeholder="施工说明 (梯子/门禁/注意事项)"
+              value={form.instructions}
+              onChange={(e) => setForm({ ...form, instructions: e.target.value })}
+              className="rounded-xl border border-[#cfd7d2] px-3 py-2.5"
+            />
+            <input
+              required
+              type="datetime-local"
+              value={form.scheduledStart}
+              onChange={(e) => setForm({ ...form, scheduledStart: e.target.value })}
+              className="rounded-xl border border-[#cfd7d2] px-3 py-2.5"
+            />
+            <input
+              required
+              type="datetime-local"
+              value={form.scheduledEnd}
+              onChange={(e) => setForm({ ...form, scheduledEnd: e.target.value })}
+              className="rounded-xl border border-[#cfd7d2] px-3 py-2.5"
+            />
+            <button type="submit" className="rounded-xl bg-[#143e34] py-2.5 font-bold text-white hover:bg-[#1e5749]">
+              确认排期并派单
+            </button>
+          </form>
+        )}
+
+        {error && <div className="rounded-xl bg-[#fff0ec] p-3 text-xs font-semibold text-[#963c31]">{error}</div>}
+
+        <section className="grid gap-4">
+          {jobs.map((job) => {
+            const c = contact(job.contact);
+            return (
+              <article key={job.id} className="rounded-2xl border border-[#dedbd3] bg-white p-5 shadow-xs">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <span className="inline-block rounded-full bg-[#e5f1ea] px-2.5 py-0.5 text-[11px] font-bold text-[#17603f]">
+                      {(t.status as Record<string, string>)[job.status] || job.status}
+                    </span>
+                    <h2 className="mt-2 font-serif text-xl text-[#143e34]">
+                      #{job.orderNumber} · {job.projectName}
+                    </h2>
+                  </div>
+                  <div className="text-right text-xs">
+                    <div className="font-bold text-[#143e34]">👷 {job.installerName}</div>
+                    <div className="text-[11px] text-[#687871]">
+                      📅 {new Date(job.scheduledStart).toLocaleString(lang === "zh" ? "zh-CN" : "en-US")}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-3 grid gap-2 border-t border-[#edf1ee] pt-3 text-xs sm:grid-cols-2">
+                  <div>
+                    <span className="text-[#687871]">{t.address}：</span>
+                    <span className="font-semibold">{job.address || "—"}</span>
+                  </div>
+                  <div>
+                    <span className="text-[#687871]">{t.contact}：</span>
+                    <span className="font-semibold">
+                      {c.name || "—"} {c.phone ? `· ${c.phone}` : ""}
+                    </span>
+                  </div>
+                  {job.instructions && (
+                    <div className="sm:col-span-2 rounded-xl bg-[#f8faf8] px-3 py-2 text-[#45564f]">
+                      📝 {job.instructions}
+                    </div>
+                  )}
+                  {job.balanceDue > 0 && (
+                    <div className="sm:col-span-2 rounded-xl border border-[#efd7b6] bg-[#fff9eb] px-3 py-2 font-bold text-[#9b5516]">
+                      💰 {t.balance}：${Number(job.balanceDue).toFixed(2)} USD（完工签收时核实收款）
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-4 flex flex-wrap gap-2 text-xs">
+                  {job.address && (
+                    <>
+                      <a
+                        href={googleMapsUrl(job.address)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-lg bg-[#143e34] px-3.5 py-2 font-bold text-white"
+                      >
+                        🗺 Google 导航 ↗
+                      </a>
+                      <a
+                        href={`https://maps.apple.com/?q=${encodeURIComponent(job.address)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-lg border border-[#d6ddd9] px-3.5 py-2 font-semibold text-[#143e34]"
+                      >
+                        Apple Maps ↗
+                      </a>
+                    </>
+                  )}
+                  {c.phone && (
+                    <a href={`tel:${c.phone}`} className="rounded-lg bg-[#d6aa58] px-3.5 py-2 font-bold text-[#143e34]">
+                      📞 {t.call}
+                    </a>
+                  )}
+                  {(next[job.status] || []).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      disabled={busy === job.id}
+                      onClick={() => void update(job, st)}
+                      className="rounded-lg border border-[#143e34] bg-[#eef5f1] px-3.5 py-2 font-bold text-[#143e34] hover:bg-[#dcebe3] disabled:opacity-45"
+                    >
+                      → {(t.status as Record<string, string>)[st] || st}
+                    </button>
+                  ))}
+                </div>
+              </article>
+            );
+          })}
+          {loading && <div className="rounded-2xl bg-white p-10 text-center text-xs text-[#64736c]">正在加载排期…</div>}
+          {!loading && !jobs.length && <div className="rounded-2xl bg-white p-10 text-center text-xs text-[#64736c]">该筛选下暂无安装任务</div>}
+        </section>
+      </div>
+    </main>
+  );
+}

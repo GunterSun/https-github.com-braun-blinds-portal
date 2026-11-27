@@ -3,25 +3,386 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
-type Customer={id:number;customerNumber:string|null;customerType:string;displayName:string;companyName:string;contactName:string;email:string;phone:string;status:string;archivedAt:string|null};
-type Duplicate={id:number;customerNumber:string|null;displayName:string;companyName:string;contactName:string;email:string;phone:string};
-const emptyForm={displayName:"",companyName:"",contactName:"",email:"",phone:"",customerType:"retail"};
+type Customer = {
+  id: number;
+  customerNumber: string | null;
+  customerType: string;
+  displayName: string;
+  companyName: string;
+  contactName: string;
+  email: string;
+  phone: string;
+  status: string;
+  archivedAt: string | null;
+};
 
-export default function CustomersPage(){
-  const [customers,setCustomers]=useState<Customer[]>([]),[query,setQuery]=useState(""),[submitted,setSubmitted]=useState(""),[type,setType]=useState(""),[status,setStatus]=useState(""),[page,setPage]=useState(1),[total,setTotal]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState("");
-  const [canCreate,setCanCreate]=useState(false),[creating,setCreating]=useState(false),[saving,setSaving]=useState(false),[form,setForm]=useState(emptyForm),[duplicates,setDuplicates]=useState<Duplicate[]>([]),[createError,setCreateError]=useState("");
-  const pageSize=25;
-  const load=useCallback(async()=>{setLoading(true);setError("");try{const params=new URLSearchParams({page:String(page),pageSize:String(pageSize)});if(submitted)params.set("q",submitted);if(type)params.set("type",type);if(status)params.set("status",status);const response=await fetch(`/api/v4/customers?${params}`,{cache:"no-store"});const data=await response.json();if(!response.ok)throw new Error(data.error||"Unable to load customers");setCustomers(data.customers||[]);setTotal(Number(data.total)||0);setCanCreate(Boolean(data.capabilities?.create))}catch(reason){setCustomers([]);setError(reason instanceof Error?reason.message:"Unable to load customers")}finally{setLoading(false)}},[page,status,submitted,type]);
-  // Synchronize filters with the protected Customer 360 API.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(()=>{void load()},[load]);
-  const search=(event:FormEvent)=>{event.preventDefault();setPage(1);setSubmitted(query.trim())};
-  const create=async(event:FormEvent,confirmCreate=false)=>{event.preventDefault();if(saving)return;setSaving(true);setCreateError("");try{const response=await fetch("/api/v4/customers",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...form,confirmCreate})});const data=await response.json();if(response.status===409&&data.requiresConfirmation){setDuplicates(data.duplicateCandidates||[]);return}if(!response.ok)throw new Error(data.error||"Unable to create customer");location.href=`/customers/${data.customer.id}`}catch(reason){setCreateError(reason instanceof Error?reason.message:"Unable to create customer")}finally{setSaving(false)}};
-  return <main className="page"><header><div><small>BRN-003 · CUSTOMER 360</small><h1>客户中心 <span>Customers</span></h1><p>只显示当前账号有权访问的真实客户主档、联系人、地址和订单。</p></div><div className="actions"><Link href="/hub">返回门户</Link><Link href="/orders">订单中心</Link><button onClick={()=>void load()}>刷新</button>{canCreate&&<button onClick={()=>{setCreating(true);setDuplicates([])}}>＋ 新建客户</button>}</div></header>
-    <form className="filters" onSubmit={search}><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="编号、姓名、公司、电话或邮箱"/><select value={type} onChange={e=>{setType(e.target.value);setPage(1)}}><option value="">全部类型</option>{["retail","wholesale","designer","contractor","commercial","other"].map(value=><option key={value}>{value}</option>)}</select><select value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}><option value="">全部状态</option><option>active</option><option>pending</option><option>archived</option></select><button>搜索</button></form>
-    {creating&&<form className="create" onSubmit={event=>void create(event)}><div className="create-head"><div><h2>新建客户 <span>Create Customer</span></h2><p>系统会先检查电话和邮箱重复项；客户编号由服务端生成。</p></div><button type="button" onClick={()=>setCreating(false)}>关闭</button></div><div className="form-grid"><label>显示名称<input required value={form.displayName} onChange={e=>setForm({...form,displayName:e.target.value})}/></label><label>客户类型<select value={form.customerType} onChange={e=>setForm({...form,customerType:e.target.value})}>{["retail","wholesale","designer","contractor","commercial","other"].map(value=><option key={value}>{value}</option>)}</select></label><label>公司<input value={form.companyName} onChange={e=>setForm({...form,companyName:e.target.value})}/></label><label>主要联系人<input value={form.contactName} onChange={e=>setForm({...form,contactName:e.target.value})}/></label><label>邮箱<input required type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></label><label>电话<input value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})}/></label></div>{duplicates.length>0&&<div className="warning"><b>发现潜在重复客户，请先核对：</b>{duplicates.map(item=><Link key={item.id} href={`/customers/${item.id}`}>{item.customerNumber||`#${item.id}`} · {item.displayName||item.companyName||item.contactName} · {item.email||item.phone}</Link>)}<button type="button" disabled={saving} onClick={event=>void create(event,true)}>确认仍创建新客户</button></div>}{createError&&<div className="error">{createError}</div>}<button disabled={saving}>{saving?"正在检查…":"检查并创建"}</button></form>}
-    {error&&<div className="error outer">{error}</div>}<section className="card"><div className="summary"><b>{total}</b> 个当前账号可访问的客户</div><div className="table"><table><thead><tr><th>客户编号</th><th>客户</th><th>类型</th><th>联系方式</th><th>状态</th></tr></thead><tbody>{customers.map(customer=><tr key={customer.id}><td><Link className="customer-link" href={`/customers/${customer.id}`}>{customer.customerNumber||`#${customer.id}`}</Link></td><td><b>{customer.displayName||customer.companyName||customer.contactName}</b><small>{customer.companyName&&customer.companyName!==customer.displayName?customer.companyName:"—"}</small></td><td>{customer.customerType}</td><td>{customer.phone||"—"}<small>{customer.email}</small></td><td><span className="pill">{customer.archivedAt?"archived":customer.status}</span></td></tr>)}</tbody></table>{loading&&<div className="empty">正在读取真实客户…</div>}{!loading&&!customers.length&&<div className="empty">没有符合条件的客户</div>}</div><div className="pagination"><button disabled={page<=1||loading} onClick={()=>setPage(value=>value-1)}>上一页</button><span>第 {page} 页</span><button disabled={page*pageSize>=total||loading} onClick={()=>setPage(value=>value+1)}>下一页</button></div></section>
-    <style jsx>{styles}</style></main>;
+type Duplicate = {
+  id: number;
+  customerNumber: string | null;
+  displayName: string;
+  companyName: string;
+  contactName: string;
+  email: string;
+  phone: string;
+};
+
+const TYPE_LABELS: Record<string, string> = {
+  retail: "零售业主 · Retail",
+  wholesale: "批发经销商 · Wholesale",
+  designer: "室内设计师 · Designer",
+  contractor: "建筑商 · Contractor",
+  commercial: "商业工程 · Commercial",
+  other: "其他 · Other",
+};
+
+const emptyForm = { displayName: "", companyName: "", contactName: "", email: "", phone: "", customerType: "retail" };
+
+export default function CustomersPage() {
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [query, setQuery] = useState("");
+  const [submitted, setSubmitted] = useState("");
+  const [type, setType] = useState("");
+  const [status, setStatus] = useState("");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [canCreate, setCanCreate] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState(emptyForm);
+  const [duplicates, setDuplicates] = useState<Duplicate[]>([]);
+  const [createError, setCreateError] = useState("");
+  const pageSize = 25;
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+      if (submitted) params.set("q", submitted);
+      if (type) params.set("type", type);
+      if (status) params.set("status", status);
+      const response = await fetch(`/api/v4/customers?${params}`, { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to load customers");
+      setCustomers(data.customers || []);
+      setTotal(Number(data.total) || 0);
+      setCanCreate(Boolean(data.capabilities?.create));
+    } catch (reason) {
+      setCustomers([]);
+      setError(reason instanceof Error ? reason.message : "Unable to load customers");
+    } finally {
+      setLoading(false);
+    }
+  }, [page, status, submitted, type]);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(id);
+  }, [load]);
+
+  const search = (event: FormEvent) => {
+    event.preventDefault();
+    setPage(1);
+    setSubmitted(query.trim());
+  };
+
+  const create = async (event: FormEvent, confirmCreate = false) => {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    setCreateError("");
+    try {
+      const response = await fetch("/api/v4/customers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...form, confirmCreate }),
+      });
+      const data = await response.json();
+      if (response.status === 409 && data.requiresConfirmation) {
+        setDuplicates(data.duplicateCandidates || []);
+        return;
+      }
+      if (!response.ok) throw new Error(data.error || "Unable to create customer");
+      location.href = `/customers/${data.customer.id}`;
+    } catch (reason) {
+      setCreateError(reason instanceof Error ? reason.message : "Unable to create customer");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-[#f4f2ed] px-4 py-6 text-[#18352c] sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-5">
+        <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl bg-[#143e34] p-6 text-white shadow-sm">
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#ecd091]">
+              BRAUN INTERNATIONAL · CUSTOMER 360 CRM
+            </div>
+            <h1 className="mt-1 font-serif text-3xl">客户档案中心 · Customers ({total})</h1>
+            <p className="mt-1 text-xs text-[#cde0d8]">
+              统一管理南加州零售业主、B2B 窗帘经销商、室内设计师与商业客户档案、联系人、地址和历史订单。
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="rounded-lg border border-white/25 px-3.5 py-2 font-semibold text-white hover:bg-white/10"
+            >
+              刷新
+            </button>
+            {canCreate && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCreating(true);
+                  setDuplicates([]);
+                }}
+                className="rounded-lg bg-[#d6aa58] px-4 py-2 font-bold text-[#143e34] hover:bg-[#e5bc6f]"
+              >
+                + 新建客户档案
+              </button>
+            )}
+          </div>
+        </header>
+
+        {/* Search & Filters */}
+        <form onSubmit={search} className="grid gap-2.5 rounded-2xl border border-[#dedbd3] bg-white p-4 sm:grid-cols-12">
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜索客户编号、姓名、公司名、电话或邮箱..."
+            className="rounded-xl border border-[#cfd7d2] px-3.5 py-2.5 text-xs outline-none focus:border-[#143e34] sm:col-span-6"
+          />
+          <select
+            value={type}
+            onChange={(e) => {
+              setType(e.target.value);
+              setPage(1);
+            }}
+            className="rounded-xl border border-[#cfd7d2] bg-white px-3 py-2.5 text-xs sm:col-span-2"
+          >
+            <option value="">全部类型</option>
+            {Object.entries(TYPE_LABELS).map(([k, lbl]) => (
+              <option key={k} value={k}>
+                {lbl}
+              </option>
+            ))}
+          </select>
+          <select
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1);
+            }}
+            className="rounded-xl border border-[#cfd7d2] bg-white px-3 py-2.5 text-xs sm:col-span-2"
+          >
+            <option value="">全部状态</option>
+            <option value="active">正常 (active)</option>
+            <option value="pending">待审核 (pending)</option>
+            <option value="archived">已归档 (archived)</option>
+          </select>
+          <button type="submit" className="rounded-xl bg-[#143e34] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#1e5749] sm:col-span-2">
+            搜索客户
+          </button>
+        </form>
+
+        {/* Create Customer Panel */}
+        {creating && (
+          <form onSubmit={(event) => void create(event)} className="rounded-2xl border border-[#c9d8d1] bg-white p-6 shadow-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-serif text-xl text-[#143e34]">新建客户档案 · Create Customer</h2>
+                <p className="text-xs text-[#687871]">系统会自动按电话/邮箱查重，避免同一客户重复建档。</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreating(false)}
+                className="rounded-lg border border-[#d6ddd9] px-3 py-1 text-xs font-semibold text-[#55665f]"
+              >
+                关闭
+              </button>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <label className="text-xs font-bold text-[#2f453d]">
+                显示名称 *
+                <input
+                  required
+                  value={form.displayName}
+                  onChange={(e) => setForm({ ...form, displayName: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
+                />
+              </label>
+              <label className="text-xs font-bold text-[#2f453d]">
+                客户类型
+                <select
+                  value={form.customerType}
+                  onChange={(e) => setForm({ ...form, customerType: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal"
+                >
+                  {Object.entries(TYPE_LABELS).map(([k, lbl]) => (
+                    <option key={k} value={k}>
+                      {lbl}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs font-bold text-[#2f453d]">
+                公司名称
+                <input
+                  value={form.companyName}
+                  onChange={(e) => setForm({ ...form, companyName: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
+                />
+              </label>
+              <label className="text-xs font-bold text-[#2f453d]">
+                主要联系人
+                <input
+                  value={form.contactName}
+                  onChange={(e) => setForm({ ...form, contactName: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
+                />
+              </label>
+              <label className="text-xs font-bold text-[#2f453d]">
+                邮箱 *
+                <input
+                  required
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
+                />
+              </label>
+              <label className="text-xs font-bold text-[#2f453d]">
+                电话
+                <input
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
+                />
+              </label>
+            </div>
+            {duplicates.length > 0 && (
+              <div className="mt-3 space-y-2 rounded-xl border border-[#e7d4a5] bg-[#fff9eb] p-4 text-xs text-[#735821]">
+                <div className="font-bold">发现潜在重复客户，请核对：</div>
+                {duplicates.map((item) => (
+                  <div key={item.id}>
+                    <Link href={`/customers/${item.id}`} className="font-bold text-[#143e34] underline">
+                      {item.customerNumber || `#${item.id}`} · {item.displayName || item.companyName} · {item.email || item.phone}
+                    </Link>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={(event) => void create(event, true)}
+                  className="mt-1 rounded-lg bg-[#143e34] px-3.5 py-1.5 font-bold text-white"
+                >
+                  确认仍创建新客户
+                </button>
+              </div>
+            )}
+            {createError && <div className="mt-3 rounded-xl bg-[#fff0ec] p-3 text-xs font-semibold text-[#95392e]">{createError}</div>}
+            <div className="mt-4 flex justify-end">
+              <button type="submit" disabled={saving} className="rounded-xl bg-[#143e34] px-5 py-2.5 text-xs font-bold text-white">
+                {saving ? "正在检查…" : "查重并创建客户"}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {error && <div className="rounded-2xl bg-[#fff0ec] p-4 text-xs font-semibold text-[#95392e]">{error}</div>}
+
+        {/* Customer Table */}
+        <section className="overflow-hidden rounded-2xl border border-[#dedbd3] bg-white shadow-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[860px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#e8e5de] bg-[#f8faf8] text-[10px] uppercase text-[#6b7a74]">
+                  <th className="px-4 py-3">客户编号</th>
+                  <th className="px-4 py-3">客户 / 公司</th>
+                  <th className="px-4 py-3">客户类型</th>
+                  <th className="px-4 py-3">电话 / 邮箱</th>
+                  <th className="px-4 py-3">状态</th>
+                  <th className="px-4 py-3 text-right">操作</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#edf1ee]">
+                {customers.map((customer) => (
+                  <tr key={customer.id} className="hover:bg-[#f6faf7]">
+                    <td className="px-4 py-3 font-mono font-bold text-[#143e34]">
+                      <Link href={`/customers/${customer.id}`} className="hover:underline">
+                        {customer.customerNumber || `#${customer.id}`}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="font-bold text-[#143e34]">{customer.displayName || customer.companyName || customer.contactName}</div>
+                      {customer.companyName && customer.companyName !== customer.displayName && (
+                        <div className="text-[11px] text-[#6b7a74]">{customer.companyName}</div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="rounded-full bg-[#eef5f1] px-2.5 py-0.5 text-[10px] font-bold text-[#1b5a47]">
+                        {TYPE_LABELS[customer.customerType] || customer.customerType}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      {customer.phone ? (
+                        <a href={`tel:${customer.phone}`} className="font-semibold text-[#143e34] hover:underline">
+                          {customer.phone}
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                      <div className="text-[11px] text-[#6b7a74]">{customer.email}</div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="rounded-full bg-[#e4f3eb] px-2.5 py-0.5 text-[10px] font-bold text-[#1a6244]">
+                        {customer.archivedAt ? "archived" : customer.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <Link
+                        href={`/customers/${customer.id}`}
+                        className="rounded-lg border border-[#d6ddd9] px-3 py-1 text-[11px] font-bold text-[#143e34] hover:bg-[#eef5f1]"
+                      >
+                        全景档案 →
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {loading && <div className="p-10 text-center text-xs text-[#74817b]">正在读取云端客户…</div>}
+            {!loading && !customers.length && <div className="p-10 text-center text-xs text-[#74817b]">暂无符合条件的客户</div>}
+          </div>
+
+          <div className="flex items-center justify-center gap-3 border-t border-[#edf1ee] p-3 text-xs">
+            <button
+              type="button"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((value) => value - 1)}
+              className="rounded-lg border border-[#d6ddd9] px-3 py-1.5 font-semibold text-[#143e34] disabled:opacity-40"
+            >
+              上一页
+            </button>
+            <span className="text-[#64736c]">第 {page} 页</span>
+            <button
+              type="button"
+              disabled={page * pageSize >= total || loading}
+              onClick={() => setPage((value) => value + 1)}
+              className="rounded-lg border border-[#d6ddd9] px-3 py-1.5 font-semibold text-[#143e34] disabled:opacity-40"
+            >
+              下一页
+            </button>
+          </div>
+        </section>
+      </div>
+    </main>
+  );
 }
-
-const styles=`.page{min-height:100vh;background:#f4f2ed;color:#18352c;padding:30px;font-family:Arial,"PingFang SC",sans-serif}header,.filters,.create,.card,.outer{max-width:1450px;margin-left:auto;margin-right:auto}header{display:flex;justify-content:space-between;gap:20px}h1{font-size:36px;margin:7px 0}h1 span,h2 span{font-weight:400;color:#687871}small{display:block;color:#6b7a74;margin-top:5px}.actions{display:flex;gap:9px;align-items:flex-start;flex-wrap:wrap}a,button{border:0;border-radius:9px;padding:10px 14px;background:#1f5b49;color:white;text-decoration:none;font-weight:800}.filters{display:grid;grid-template-columns:1fr 180px 180px auto;gap:10px;margin-top:22px}.filters input,.filters select,.form-grid input,.form-grid select{box-sizing:border-box;width:100%;border:1px solid #cfd7d2;border-radius:10px;padding:12px;background:white}.create,.card{background:white;border:1px solid #dedbd3;border-radius:18px;padding:20px;margin-top:16px}.create-head{display:flex;justify-content:space-between;gap:15px}.create-head h2{margin:0}.form-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}.form-grid label{display:grid;gap:6px;font-size:13px;font-weight:700}.warning,.error{display:grid;gap:8px;background:#fff7df;color:#735821;padding:13px;border-radius:10px;margin:12px 0}.warning a{background:none;color:#174f3e;padding:2px}.error{background:#fff0ec;color:#95392e}.summary{margin-bottom:12px}.table{overflow:auto}table{border-collapse:collapse;width:100%;min-width:900px}th,td{padding:13px;border-bottom:1px solid #e8e5de;text-align:left;font-size:13px}.customer-link{background:none;color:#174f3e;padding:0}.pill{background:#e8f0eb;border-radius:999px;padding:6px 9px}.empty{text-align:center;padding:35px;color:#74817b}.pagination{display:flex;justify-content:center;align-items:center;gap:13px;margin-top:17px}button:disabled{opacity:.45}@media(max-width:760px){.page{padding:15px}header{display:block}.actions{margin-top:12px}.filters,.form-grid{grid-template-columns:1fr}.card,.create{padding:13px}}`;

@@ -745,17 +745,45 @@ export default function TradeWholesalePortalPage() {
                     <div className="text-xs font-bold text-[#143e34]">
                       ⚡ {t("Paste client SMS, WeChat, or email specs — auto-detects W×H, fractions (32 1/2), ft/m, IM/OM, blackout & motorization", "直接粘贴客户短信/微信/邮件原文 — 自动识别宽高、分数英寸(32 1/2)、英尺/米、内外装、遮光与电动")}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPasteText(
-                          "Living Room 250 x 104 no liner, Master 150 x 104 blackout motorized, Bay window 32 1/2 x 73 1/2 IM roller shade JL2606",
-                        )
-                      }
-                      className="text-[11px] font-semibold text-[#9b7630] underline"
-                    >
-                      {t("Try Sample Message", "填入示例文本试试")}
-                    </button>
+                    <div className="flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPasteText(
+                            "Living Room 250 x 104 no liner, Master 150 x 104 blackout motorized, Bay window 32 1/2 x 73 1/2 IM roller shade JL2606",
+                          )
+                        }
+                        className="text-[11px] font-semibold text-[#9b7630] underline"
+                      >
+                        {t("English SMS Sample", "英文短信示例")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPasteText(
+                            "客厅 落地窗帘 双层布纱 电动 144x108 2个，主卧 斑马帘 FWB06 内装 72x84 1个，书房 蜂巢帘 遮光 内装 48 1/2 x 64 2个",
+                          )
+                        }
+                        className="text-[11px] font-semibold text-[#1f5b49] underline"
+                      >
+                        {t("Chinese WeChat Sample", "中文微信示例")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRows([makeBlankRow(1), makeBlankRow(2)]);
+                          try {
+                            localStorage.removeItem("braun-trade-draft-v1");
+                          } catch {
+                            // ignore
+                          }
+                          notify(t("Grid reset to default 2 rows", "表格已恢复默认 2 行"));
+                        }}
+                        className="text-[11px] font-semibold text-[#8c4333] underline"
+                      >
+                        {t("Reset Draft Grid", "重置草稿")}
+                      </button>
+                    </div>
                   </div>
                   <textarea
                     rows={3}

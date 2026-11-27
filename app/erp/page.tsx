@@ -1366,6 +1366,26 @@ ${
                     );
                   })}
                 </div>
+                {(() => {
+                  const collected = Math.max(0, kpis.totalRevenue - kpis.totalBalance);
+                  const pct = kpis.totalRevenue > 0 ? Math.min(100, (collected / kpis.totalRevenue) * 100) : 0;
+                  return (
+                    <div className="mt-4 border-t border-[#edf1ee] pt-3">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-semibold text-[#45564f]">
+                          {t("全公司已收款进度（现金流回款率）", "Company Cash Collection Rate")}
+                        </span>
+                        <span className="font-mono font-bold text-[#143e34]">
+                          ${collected.toLocaleString(undefined, { maximumFractionDigits: 0 })} / $
+                          {kpis.totalRevenue.toLocaleString(undefined, { maximumFractionDigits: 0 })} ({pct.toFixed(1)}%)
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#e9eeeb]">
+                        <div className="h-full rounded-full bg-[#1c6b4e] transition-all" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
@@ -1581,6 +1601,40 @@ ${
                   className="rounded-lg border border-[#143e34] bg-white px-3.5 py-2 text-xs font-bold text-[#143e34] hover:bg-[#eef5f1]"
                 >
                   + {t("新建客户", "New Customer")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const header = ["Order#", "Customer", "Project", "Address", "Stage", "PaymentStatus", "TotalUSD", "PaidUSD", "BalanceDueUSD"];
+                    const csvLines = [
+                      header.join(","),
+                      ...filteredOrders.map((o) =>
+                        [
+                          `${o.externalPrefix ? `${o.externalPrefix}-` : ""}${o.orderNumber}`,
+                          o.customerCompany || o.customerName || "",
+                          o.projectName || "",
+                          o.projectAddress || "",
+                          o.status,
+                          o.paymentStatus,
+                          Number(o.grandTotal || 0).toFixed(2),
+                          Number(o.amountPaid || 0).toFixed(2),
+                          Number(o.balanceDue || 0).toFixed(2),
+                        ]
+                          .map((v) => `"${String(v).replaceAll('"', '""')}"`)
+                          .join(","),
+                      ),
+                    ];
+                    const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(blob);
+                    a.download = `Braun-Orders-${new Date().toISOString().slice(0, 10)}.csv`;
+                    a.click();
+                    URL.revokeObjectURL(a.href);
+                    notify(t(`已导出 ${filteredOrders.length} 条订单 CSV`, `Exported ${filteredOrders.length} orders to CSV`));
+                  }}
+                  className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2 text-xs font-semibold text-[#143e34] hover:bg-[#f2f6f4]"
+                >
+                  ⬇ {t("导出订单 CSV", "Export CSV")}
                 </button>
                 <button
                   type="button"
@@ -2475,6 +2529,29 @@ ${
                 <a href="/data-import" className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2 font-semibold text-[#143e34]">
                   {t("Excel 财务导入", "Import Excel")}
                 </a>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const unpaid = orders.filter((o) => Number(o.balanceDue || 0) > 0.01);
+                    if (!unpaid.length) {
+                      notify(t("太棒了！目前没有未收尾款订单", "All orders are paid in full!"));
+                      return;
+                    }
+                    const lines = [
+                      `Braun International LLC — Unpaid Receivables (${new Date().toISOString().slice(0, 10)})`,
+                      ...unpaid.map(
+                        (o, i) =>
+                          `${i + 1}. #${o.orderNumber} | ${o.customerCompany || o.customerName} | ${o.projectName || "—"} | Balance: $${Number(o.balanceDue).toFixed(2)} (${o.status})`,
+                      ),
+                      `Total AR Due: $${unpaid.reduce((s, o) => s + Number(o.balanceDue || 0), 0).toFixed(2)} USD`,
+                    ];
+                    await navigator.clipboard.writeText(lines.join("\n"));
+                    notify(t(`已复制 ${unpaid.length} 笔待催款清单`, `Copied ${unpaid.length} unpaid orders summary`));
+                  }}
+                  className="rounded-lg border border-[#c99d46] bg-[#fdf8ec] px-3 py-2 font-bold text-[#8c6419] hover:bg-[#f6ead0]"
+                >
+                  📋 {t("复制待催款汇总", "Copy AR Watchlist")}
+                </button>
                 <button
                   type="button"
                   onClick={exportQuickBooks}

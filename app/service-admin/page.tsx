@@ -1,1 +1,190 @@
-"use client";import Link from"next/link";import{FormEvent,useEffect,useState}from"react";type C={id:number;windowCode:string;roomName:string;category:string;description:string;status:string;messages:{id:number;body:string;internalOnly:boolean;createdAt:string}[]};export default function Page(){const[cases,setCases]=useState<C[]>([]),[msg,setMsg]=useState(""),[reply,setReply]=useState<Record<number,string>>({}),[status,setStatus]=useState<Record<number,string>>({}),[internal,setInternal]=useState<Record<number,boolean>>({}),[appointment,setAppointment]=useState<Record<number,string>>({}),[selected,setSelected]=useState(0),[loading,setLoading]=useState(true),[lang,setLang]=useState<"zh"|"en">("zh");const t=(zh:string,en:string)=>lang==="zh"?zh:en,labels:Record<string,[string,string]>={submitted:["已提交","Submitted"],under_review:["审核中","Under review"],appointment_needed:["需要预约","Appointment needed"],parts_ordered:["配件已订购","Parts ordered"],scheduled:["已排期","Scheduled"],resolved:["已解决","Resolved"],closed:["已关闭","Closed"],not_covered_needs_approval:["不在保修范围，待批准","Not covered — approval needed"],operation:["操作问题","Operation"],fabric:["面料","Fabric"],hardware:["五金","Hardware"],motor_remote:["电机或遥控器","Motor or remote"],installation:["安装","Installation"],damage:["损坏","Damage"],other:["其他","Other"]},label=(value:string)=>labels[value]?t(...labels[value]):t("未知状态","Unknown status");const load=()=>fetch("/api/v4/customer-service",{cache:"no-store"}).then(r=>r.json()).then(d=>{setCases(d.cases||[]);setLoading(false)});useEffect(()=>{const frame=requestAnimationFrame(()=>setSelected(Number(new URLSearchParams(location.search).get("case"))||0));void load();return()=>cancelAnimationFrame(frame)},[]);const send=async(e:FormEvent,body:Record<string,unknown>)=>{e.preventDefault();const r=await fetch("/api/v4/customer-service",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});setMsg(r.ok?t("已保存","Saved"):t("保存失败，请重试","Save failed. Please try again."));if(r.ok)await load()};return <main><header><div><small>BRAUN INTERNATIONAL · AFTERCARE ADMIN</small><h1>{t("客户服务管理","Service Admin")}</h1><p>{t("客户可见回复与内部备注明确分离；不得在回复中臆断保修覆盖。","Customer-visible replies stay separate from internal notes. Never assume warranty coverage.")}</p></div><nav><button onClick={()=>setLang(lang==="zh"?"en":"zh")}>{lang==="zh"?"English":"中文"}</button><Link href="/hub">{t("工作台","Hub")}</Link></nav></header>{msg&&<p className="notice">{msg}</p>}{selected&&!loading&&!cases.some(c=>c.id===selected)&&<p className="notice error">{t("工单不存在或无权限","Case unavailable or not authorized")}</p>}{selected&&cases.some(c=>c.id===selected)&&<p className="notice"><Link href="/service-admin">{t("查看全部工单","View all cases")}</Link></p>}<section>{cases.filter(c=>!selected||c.id===selected).map(c=><article key={c.id}><div className="title"><h2>#{c.id} · {c.roomName}/{c.windowCode}</h2><b>{label(c.status)}</b></div><p>{label(c.category)} · {c.description}</p><div>{c.messages.map(m=><p className={m.internalOnly?"internal":"customer"} key={m.id}>{m.internalOnly?t("内部备注 · ","INTERNAL · "):t("客户可见 · ","CUSTOMER · ")}{m.body}</p>)}</div><form onSubmit={e=>send(e,{action:"message",caseId:c.id,body:reply[c.id],internalOnly:internal[c.id]})}><input required placeholder={t("回复或内部备注","Reply or internal note")} value={reply[c.id]||""} onChange={e=>setReply({...reply,[c.id]:e.target.value})}/><label><input type="checkbox" checked={internal[c.id]||false} onChange={e=>setInternal({...internal,[c.id]:e.target.checked})}/>{t("仅内部可见","Internal only")}</label><button>{t("发送","Send")}</button></form><form onSubmit={e=>send(e,{action:"update_case",caseId:c.id,status:status[c.id]||c.status,appointmentStart:appointment[c.id],appointmentEnd:appointment[c.id]?new Date(new Date(appointment[c.id]).getTime()+7200000).toISOString():null})}><select value={status[c.id]||c.status} onChange={e=>setStatus({...status,[c.id]:e.target.value})}>{["submitted","under_review","appointment_needed","parts_ordered","scheduled","resolved","closed","not_covered_needs_approval"].map(x=><option key={x} value={x}>{label(x)}</option>)}</select><input type="datetime-local" value={appointment[c.id]||""} onChange={e=>setAppointment({...appointment,[c.id]:e.target.value})}/><button>{t("更新状态","Update status")}</button></form></article>)}</section><style jsx>{`main{min-height:100vh;background:#f3f0e9;color:#173c31;padding:20px;font-family:Arial,"PingFang SC",sans-serif}header,section,.notice{max-width:1100px;margin:auto;box-sizing:border-box}header{background:#153f34;color:white;padding:24px;border-radius:20px;display:flex;justify-content:space-between;gap:12px}nav{display:flex;gap:8px;align-items:flex-start}a,button{border:0;border-radius:9px;padding:9px 12px;background:#dfb45c;color:#173f35;text-decoration:none;font-weight:800}.notice{margin-top:12px;background:#e5f1ea;padding:10px}.notice.error{background:#fde9e4;color:#943b2e}section{display:grid;gap:12px;margin-top:14px}article{background:white;border:1px solid #ddd8cd;border-radius:16px;padding:18px}.title{display:flex;justify-content:space-between}.customer{background:#edf3ef;padding:9px}.internal{background:#fff1db;padding:9px}form{display:grid;grid-template-columns:2fr 1fr auto;gap:8px;margin-top:9px}input,select{padding:10px}@media(max-width:650px){main{padding:10px}header{display:block}form{grid-template-columns:1fr}}`}</style></main>}
+"use client";
+
+import Link from "next/link";
+import { FormEvent, useEffect, useState } from "react";
+
+type ServiceCase = {
+  id: number;
+  windowCode: string;
+  roomName: string;
+  category: string;
+  description: string;
+  status: string;
+  messages: { id: number; body: string; internalOnly: boolean; createdAt: string }[];
+};
+
+const labels: Record<string, [string, string]> = {
+  submitted: ["已提交", "Submitted"],
+  under_review: ["审核中", "Under Review"],
+  in_progress: ["处理中", "In Progress"],
+  appointment_needed: ["需要预约上门", "Appointment Needed"],
+  parts_ordered: ["补件已订购", "Parts Ordered"],
+  scheduled: ["已排期维修", "Scheduled"],
+  resolved: ["已解决", "Resolved"],
+  closed: ["已关闭", "Closed"],
+  not_covered_needs_approval: ["非保修范围待批", "Needs Approval"],
+  missing_part: ["补发配件", "Missing Part"],
+  operation: ["操作问题", "Operation"],
+  fabric: ["面料问题", "Fabric"],
+  hardware: ["五金问题", "Hardware"],
+  motor_remote: ["电机/遥控器", "Motor / Remote"],
+  installation: ["安装调整", "Installation"],
+  damage: ["破损", "Damage"],
+  other: ["其他", "Other"],
+};
+
+export default function ServiceAdminPage() {
+  const [cases, setCases] = useState<ServiceCase[]>([]);
+  const [msg, setMsg] = useState("");
+  const [reply, setReply] = useState<Record<number, string>>({});
+  const [status, setStatus] = useState<Record<number, string>>({});
+  const [internal, setInternal] = useState<Record<number, boolean>>({});
+  const [appointment, setAppointment] = useState<Record<number, string>>({});
+  const [selected, setSelected] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [lang, setLang] = useState<"zh" | "en">("zh");
+
+  const t = (zh: string, en: string) => (lang === "zh" ? zh : en);
+  const label = (value: string) => (labels[value] ? t(...labels[value]) : value);
+
+  const load = () =>
+    fetch("/api/v4/customer-service", { cache: "no-store" })
+      .then((r) => {
+        if (r.status === 401) {
+          location.href = "/login";
+          return null;
+        }
+        return r.json();
+      })
+      .then((d) => {
+        if (!d) return;
+        setCases(d.cases || []);
+        setLoading(false);
+      });
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setSelected(Number(new URLSearchParams(location.search).get("case")) || 0));
+    void load();
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  const send = async (e: FormEvent, body: Record<string, unknown>, caseId?: number) => {
+    e.preventDefault();
+    const r = await fetch("/api/v4/customer-service", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    setMsg(r.ok ? t("✓ 已保存至售后工单", "Saved.") : t("保存失败，请重试", "Save failed."));
+    if (r.ok) {
+      if (caseId) setReply((prev) => ({ ...prev, [caseId]: "" }));
+      await load();
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-[#f3f0e9] px-4 py-6 text-[#173c31] sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl space-y-5">
+        <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl bg-[#143e34] p-6 text-white shadow-sm">
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#ecd091]">
+              BRAUN INTERNATIONAL · AFTERCARE &amp; WARRANTY ADMIN
+            </div>
+            <h1 className="mt-1 font-serif text-3xl">{t("售后补件与保修工单中心", "Aftercare & Warranty Admin")} ({cases.length})</h1>
+            <p className="mt-1 text-xs text-[#cde0d8]">
+              {t("管理补发下拉手柄、电机换新与上门微调；客户可见回复与团队内部备注严格隔离。", "Manage replacement parts, motor warranty & service visits with separate client vs. internal notes.")}
+            </p>
+          </div>
+          <button type="button" onClick={() => setLang(lang === "zh" ? "en" : "zh")} className="rounded-lg border border-white/25 px-3.5 py-2 text-xs font-semibold text-white">
+            {lang === "zh" ? "English" : "中文"}
+          </button>
+        </header>
+
+        {msg && <div className="rounded-xl border border-[#b9dcc9] bg-[#e5f1ea] px-4 py-3 text-xs font-semibold text-[#17603f]">{msg}</div>}
+        {selected > 0 && !loading && (
+          <div className="text-xs">
+            <Link href="/service-admin" className="font-bold text-[#143e34] underline">
+              ← {t("查看全部工单", "View all cases")}
+            </Link>
+          </div>
+        )}
+
+        <section className="space-y-4">
+          {cases
+            .filter((c) => !selected || c.id === selected)
+            .map((c) => (
+              <article key={c.id} className="rounded-2xl border border-[#ddd8cd] bg-white p-6 shadow-xs">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <span className="rounded-full bg-[#fdf4df] px-2.5 py-0.5 text-[10px] font-bold text-[#8c6115]">{label(c.category)}</span>
+                    <h2 className="mt-1 font-serif text-xl text-[#143e34]">
+                      工单 #{c.id} · {c.roomName} / {c.windowCode}
+                    </h2>
+                  </div>
+                  <span className="rounded-full bg-[#e8f2ee] px-3 py-1 text-xs font-bold text-[#143e34]">{label(c.status)}</span>
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-[#45564f]">{c.description}</p>
+
+                {c.messages.length > 0 && (
+                  <div className="mt-4 space-y-2 text-xs">
+                    {c.messages.map((m) => (
+                      <div
+                        key={m.id}
+                        className={`rounded-xl px-3.5 py-2.5 ${
+                          m.internalOnly ? "border border-[#efd7b6] bg-[#fff8eb] text-[#7a5415]" : "border border-[#dce8e1] bg-[#eef5f1] text-[#174636]"
+                        }`}
+                      >
+                        <strong className="mr-1.5">{m.internalOnly ? t("🔒 内部备注:", "🔒 INTERNAL:") : t("💬 客户可见:", "💬 CLIENT:")}</strong>
+                        {m.body}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="mt-4 grid gap-3 border-t border-[#edf1ee] pt-4 text-xs lg:grid-cols-2">
+                  <form onSubmit={(e) => void send(e, { action: "message", caseId: c.id, body: reply[c.id], internalOnly: internal[c.id] }, c.id)} className="flex flex-wrap gap-2">
+                    <input
+                      required
+                      placeholder={t("输入回复给客户或内部备注...", "Write reply or internal note...")}
+                      value={reply[c.id] || ""}
+                      onChange={(e) => setReply({ ...reply, [c.id]: e.target.value })}
+                      className="flex-1 rounded-xl border border-[#cfd7d2] px-3 py-2"
+                    />
+                    <label className="flex items-center gap-1 font-semibold">
+                      <input type="checkbox" checked={internal[c.id] || false} onChange={(e) => setInternal({ ...internal, [c.id]: e.target.checked })} />
+                      {t("仅内部", "Internal")}
+                    </label>
+                    <button className="rounded-xl bg-[#143e34] px-4 py-2 font-bold text-white">{t("发送", "Send")}</button>
+                  </form>
+
+                  <form
+                    onSubmit={(e) =>
+                      void send(e, {
+                        action: "update_case",
+                        caseId: c.id,
+                        status: status[c.id] || c.status,
+                        appointmentStart: appointment[c.id],
+                        appointmentEnd: appointment[c.id] ? new Date(new Date(appointment[c.id]).getTime() + 7200000).toISOString() : null,
+                      })
+                    }
+                    className="flex flex-wrap gap-2"
+                  >
+                    <select value={status[c.id] || c.status} onChange={(e) => setStatus({ ...status, [c.id]: e.target.value })} className="flex-1 rounded-xl border border-[#cfd7d2] bg-white px-2.5 py-2">
+                      {["submitted", "under_review", "appointment_needed", "parts_ordered", "scheduled", "resolved", "closed", "not_covered_needs_approval"].map((x) => (
+                        <option key={x} value={x}>
+                          {label(x)}
+                        </option>
+                      ))}
+                    </select>
+                    <input type="datetime-local" value={appointment[c.id] || ""} onChange={(e) => setAppointment({ ...appointment, [c.id]: e.target.value })} className="rounded-xl border border-[#cfd7d2] px-2.5 py-2" />
+                    <button className="rounded-xl bg-[#d6aa58] px-4 py-2 font-bold text-[#143e34]">{t("更新状态", "Update")}</button>
+                  </form>
+                </div>
+              </article>
+            ))}
+          {!loading && !cases.length && <div className="rounded-2xl bg-white p-10 text-center text-xs text-[#7c8a84]">{t("暂无售后工单", "No service cases yet.")}</div>}
+        </section>
+      </div>
+    </main>
+  );
+}
