@@ -1,0 +1,855 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  calculateConfiguredWindow,
+  findCategory,
+  STOREFRONT_CATEGORIES,
+  type PortalLocale,
+  type ProductCategoryKey,
+} from "@/lib/us-storefront-catalog";
+
+export type ProjectCartItem = {
+  id: string;
+  room: string;
+  categoryKey: ProductCategoryKey;
+  categoryLabel: string;
+  swatchCode: string;
+  swatchName: string;
+  styleLabel: string;
+  controlLabel: string;
+  liningLabel: string;
+  width: number;
+  height: number;
+  mount: "Inside" | "Outside";
+  quantity: number;
+  lineRetail: number;
+};
+
+type SwatchRequestItem = {
+  code: string;
+  name: string;
+  category: string;
+  colorHex: string;
+};
+
+const FRACTIONS = [
+  { label: "0\"", val: 0 },
+  { label: "1/8\"", val: 0.125 },
+  { label: "1/4\"", val: 0.25 },
+  { label: "3/8\"", val: 0.375 },
+  { label: "1/2\"", val: 0.5 },
+  { label: "5/8\"", val: 0.625 },
+  { label: "3/4\"", val: 0.75 },
+  { label: "7/8\"", val: 0.875 },
+];
+
+export function StorefrontConfigurator({
+  lang,
+  onOpenMeasureModal,
+}: {
+  lang: PortalLocale;
+  onOpenMeasureModal: (prefillSummary?: string) => void;
+}) {
+  const isZh = lang === "zh-CN";
+  const t = (en: string, zh: string) => (isZh ? zh : en);
+
+  const [categoryKey, setCategoryKey] = useState<ProductCategoryKey>("drapery");
+  const cat = useMemo(() => findCategory(categoryKey), [categoryKey]);
+
+  const [swatchCode, setSwatchCode] = useState(cat.swatches[0].code);
+  const [styleId, setStyleId] = useState(cat.styles[0].id);
+  const [controlId, setControlId] = useState(cat.controls[0].id);
+  const [liningId, setLiningId] = useState(cat.linings[0].id);
+
+  const [room, setRoom] = useState("Living Room");
+  const [mount, setMount] = useState<"Inside" | "Outside">("Outside");
+  const [widthWhole, setWidthWhole] = useState(96);
+  const [widthFrac, setWidthFrac] = useState(0);
+  const [heightWhole, setHeightWhole] = useState(96);
+  const [heightFrac, setHeightFrac] = useState(0);
+  const [depth, setDepth] = useState(3);
+  const [quantity, setQuantity] = useState(1);
+  const [includeAlexaHub, setIncludeAlexaHub] = useState(false);
+  const [includeSolarPanel, setIncludeSolarPanel] = useState(false);
+  const [includeRemote, setIncludeRemote] = useState(false);
+  const [shippingMode, setShippingMode] = useState<"air" | "ocean">("air");
+
+  const [cart, setCart] = useState<ProjectCartItem[]>([]);
+  const [swatches, setSwatches] = useState<SwatchRequestItem[]>([]);
+  const [swatchSubmitted, setSwatchSubmitted] = useState(false);
+  const [swatchAddress, setSwatchAddress] = useState({ name: "", email: "", phone: "", address: "" });
+  const [toast, setToast] = useState("");
+
+  const selectCategory = (nextKey: ProductCategoryKey) => {
+    const nextCat = findCategory(nextKey);
+    setCategoryKey(nextKey);
+    setSwatchCode(nextCat.swatches[0].code);
+    setStyleId(nextCat.styles[0].id);
+    setControlId(nextCat.controls[0].id);
+    setLiningId(nextCat.linings[0].id);
+    setMount(nextKey === "drapery" || nextKey === "cornice" ? "Outside" : "Inside");
+    setWidthWhole(nextKey === "cornice" ? 96 : nextKey === "z-series" ? 48 : 84);
+    setHeightWhole(nextKey === "cornice" ? 12 : nextKey === "z-series" ? 64 : 96);
+  };
+
+  const activeSwatch = cat.swatches.find((s) => s.code === swatchCode) || cat.swatches[0];
+  const activeStyle = cat.styles.find((s) => s.id === styleId) || cat.styles[0];
+  const activeControl = cat.controls.find((c) => c.id === controlId) || cat.controls[0];
+  const activeLining = cat.linings.find((l) => l.id === liningId) || cat.linings[0];
+
+  const totalWidth = widthWhole + widthFrac;
+  const totalHeight = heightWhole + heightFrac;
+
+  const pricing = useMemo(
+    () =>
+      calculateConfiguredWindow({
+        categoryKey,
+        swatchCode: activeSwatch.code,
+        styleId: activeStyle.id,
+        controlId: activeControl.id,
+        liningId: activeLining.id,
+        width: totalWidth,
+        height: totalHeight,
+        depth,
+        mount,
+        quantity,
+        includeAlexaHub,
+        includeSolarPanel,
+        includeRemote,
+        shippingMode,
+      }),
+    [
+      categoryKey,
+      activeSwatch.code,
+      activeStyle.id,
+      activeControl.id,
+      activeLining.id,
+      totalWidth,
+      totalHeight,
+      depth,
+      mount,
+      quantity,
+      includeAlexaHub,
+      includeSolarPanel,
+      includeRemote,
+      shippingMode,
+    ],
+  );
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(""), 2600);
+  };
+
+  const addSwatch = () => {
+    if (swatches.some((s) => s.code === activeSwatch.code)) {
+      showToast(t("Swatch already in your free sample kit", "该色卡已在免费样品袋中"));
+      return;
+    }
+    if (swatches.length >= 6) {
+      showToast(t("Up to 6 free swatches per kit", "每次最多申领 6 块免费色卡"));
+      return;
+    }
+    setSwatches((prev) => [
+      ...prev,
+      {
+        code: activeSwatch.code,
+        name: isZh ? activeSwatch.nameZh : activeSwatch.nameEn,
+        category: isZh ? cat.titleZh : cat.titleEn,
+        colorHex: activeSwatch.colorHex,
+      },
+    ]);
+    setSwatchSubmitted(false);
+    showToast(t(`Added ${activeSwatch.code} to Free Swatch Kit`, `已添加 ${activeSwatch.code} 到免费色卡袋`));
+  };
+
+  const addToProject = () => {
+    if (pricing.hasErrors) {
+      showToast(t("Please adjust dimensions within valid limits first", "请先调整尺寸至可制作范围内"));
+      return;
+    }
+    const item: ProjectCartItem = {
+      id: `WIN-${Date.now().toString().slice(-5)}`,
+      room: room.trim() || t("Window", "窗位"),
+      categoryKey,
+      categoryLabel: isZh ? cat.titleZh : cat.titleEn,
+      swatchCode: activeSwatch.code,
+      swatchName: isZh ? activeSwatch.nameZh : activeSwatch.nameEn,
+      styleLabel: isZh ? activeStyle.labelZh : activeStyle.labelEn,
+      controlLabel: isZh ? activeControl.labelZh : activeControl.labelEn,
+      liningLabel: isZh ? activeLining.labelZh : activeLining.labelEn,
+      width: totalWidth,
+      height: totalHeight,
+      mount,
+      quantity,
+      lineRetail: pricing.lineRetail,
+    };
+    setCart((prev) => [...prev, item]);
+    showToast(t("Added window to your Project Quote", "已加入您的项目清单"));
+  };
+
+  const cartTotal = cart.reduce((sum, item) => sum + item.lineRetail, 0);
+
+  const buildSummaryText = () => {
+    const list = cart.length
+      ? cart
+      : [
+          {
+            id: "EST",
+            room,
+            categoryKey,
+            categoryLabel: isZh ? cat.titleZh : cat.titleEn,
+            swatchCode: activeSwatch.code,
+            swatchName: isZh ? activeSwatch.nameZh : activeSwatch.nameEn,
+            styleLabel: isZh ? activeStyle.labelZh : activeStyle.labelEn,
+            controlLabel: isZh ? activeControl.labelZh : activeControl.labelEn,
+            liningLabel: isZh ? activeLining.labelZh : activeLining.labelEn,
+            width: totalWidth,
+            height: totalHeight,
+            mount,
+            quantity,
+            lineRetail: pricing.lineRetail,
+          },
+        ];
+    const total = list.reduce((s, x) => s + x.lineRetail, 0);
+    return [
+      `Braun International LLC — Custom Window Estimate`,
+      ...list.map(
+        (x, i) =>
+          `${i + 1}. ${x.room} | ${x.categoryLabel} | ${x.swatchCode} (${x.swatchName}) | ${x.width}"W x ${x.height}"H (${x.mount}) | ${x.styleLabel} | ${x.controlLabel} | Qty ${x.quantity} = $${x.lineRetail.toFixed(2)}`,
+      ),
+      `Estimated Product Total: $${total.toFixed(2)} USD`,
+    ].join("\n");
+  };
+
+  return (
+    <section id="configure" className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+      <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
+        <div>
+          <span className="text-xs font-bold uppercase tracking-[0.22em] text-[#9b7630]">
+            {t("STEP-BY-STEP CUSTOM BUILDER", "5 步美式防呆选品与实时报价")}
+          </span>
+          <h2 className="mt-2 font-serif text-3xl text-[#143e34] sm:text-4xl">
+            {t("Configure Your Custom Shades & Drapery", "在线选品 · 自动校验尺寸 · 实时出价")}
+          </h2>
+          <p className="mt-2 max-w-2xl text-sm text-[#586761]">
+            {t(
+              "Inspired by Everhem, TwoPages & Blinds.com — pick a style, preview opacity, verify dimensions with built-in error prevention, and order free swatches or book a SoCal measure.",
+              "借鉴美国 Everhem / TwoPages / Blinds.com 极简体验：按步选品类、看透光面料、自动校验最大宽度与内装深度，一键领免费色卡或预约南加州上门复尺。",
+            )}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <a
+            href="/trade"
+            className="rounded-lg border border-[#143e34] px-4 py-2.5 text-xs font-semibold text-[#143e34] transition hover:bg-[#143e34] hover:text-white"
+          >
+            {t("Wholesale / Multi-Window Grid →", "批发商？进入极速网格批单 →")}
+          </a>
+        </div>
+      </div>
+
+      {/* Step 1: Product Category Picker */}
+      <div className="mb-8">
+        <div className="mb-3 text-xs font-bold uppercase tracking-wider text-[#586761]">
+          {t("1. Select Product Category", "第 1 步 · 选择窗帘品类")}
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {STOREFRONT_CATEGORIES.map((item) => {
+            const active = item.key === categoryKey;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => selectCategory(item.key)}
+                className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition ${
+                  active
+                    ? "border-[#143e34] bg-[#143e34] text-white shadow-lg"
+                    : "border-[#e3ded3] bg-white text-[#172420] hover:border-[#8eab9e]"
+                }`}
+              >
+                <div>
+                  <div className={`text-sm font-bold ${active ? "text-white" : "text-[#143e34]"}`}>
+                    {isZh ? item.titleZh : item.titleEn}
+                  </div>
+                  <div className={`mt-1 text-[11px] leading-snug ${active ? "text-[#cde0d7]" : "text-[#6b7872]"}`}>
+                    {isZh ? item.leadTimeZh : item.leadTimeEn}
+                  </div>
+                </div>
+                <div className={`mt-3 text-xs font-semibold ${active ? "text-[#e9c87b]" : "text-[#9b7630]"}`}>
+                  {t(`From $${item.startingPrice}`, `参考 $${item.startingPrice} 起`)}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Main 2-column Configurator */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Left 7 cols: Steps 2, 3, 4 */}
+        <div className="space-y-6 lg:col-span-7">
+          {/* Step 2: Swatch & Opacity */}
+          <div className="rounded-2xl border border-[#e3ded3] bg-white p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-bold uppercase tracking-wider text-[#9b7630]">
+                  {t("2. Choose Fabric & Opacity", "第 2 步 · 选择面料与遮光等级")}
+                </div>
+                <p className="mt-1 text-xs text-[#64736c]">{isZh ? cat.taglineZh : cat.taglineEn}</p>
+              </div>
+              <button
+                type="button"
+                onClick={addSwatch}
+                className="rounded-full border border-[#c99d46] bg-[#fdf8ec] px-3.5 py-1.5 text-xs font-semibold text-[#8c6419] hover:bg-[#f6ead0]"
+              >
+                {t("+ Order Free Swatch", "+ 免费领这块色卡")}
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {cat.swatches.map((sw) => {
+                const selected = sw.code === activeSwatch.code;
+                return (
+                  <button
+                    key={sw.code}
+                    type="button"
+                    onClick={() => setSwatchCode(sw.code)}
+                    className={`flex items-center gap-3 rounded-xl border p-3 text-left transition ${
+                      selected
+                        ? "border-[#143e34] bg-[#f2f7f4] ring-1 ring-[#143e34]"
+                        : "border-[#e6e2d9] bg-[#fcfbf9] hover:border-[#a7beb3]"
+                    }`}
+                  >
+                    <span
+                      className="h-11 w-11 shrink-0 rounded-lg border border-black/15 shadow-inner"
+                      style={{ backgroundColor: sw.colorHex }}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-bold text-[#143e34]">
+                        {isZh ? sw.nameZh : sw.nameEn}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-2 text-[11px] text-[#6a7872]">
+                        <span className="font-mono">{sw.code}</span>
+                        <span>·</span>
+                        <span className="rounded bg-[#e8f0ec] px-1.5 py-0.5 text-[10px] font-medium text-[#1b5244]">
+                          {isZh ? sw.opacityZh : sw.opacity}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Step 3: Dimensions & Mount */}
+          <div className="rounded-2xl border border-[#e3ded3] bg-white p-6 shadow-sm">
+            <div className="text-xs font-bold uppercase tracking-wider text-[#9b7630]">
+              {t("3. Enter Window Size & Mount Type (Error-Proofed)", "第 3 步 · 输入尺寸与安装方式（自动防呆校验）")}
+            </div>
+
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold text-[#31453e]">
+                  {t("Room / Window Label", "房间 / 窗位名称")}
+                </label>
+                <input
+                  value={room}
+                  onChange={(e) => setRoom(e.target.value)}
+                  placeholder={t("e.g., Master Bedroom, Living Sliding Door", "例如：主卧、客厅推拉门")}
+                  className="mt-1.5 w-full rounded-lg border border-[#d6ddd9] bg-[#fbfcfb] px-3 py-2 text-sm outline-none focus:border-[#143e34]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#31453e]">
+                  {t("Mount Type", "安装方式")}
+                </label>
+                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  {(["Inside", "Outside"] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setMount(m)}
+                      className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                        mount === m
+                          ? "border-[#143e34] bg-[#143e34] text-white"
+                          : "border-[#d6ddd9] bg-white text-[#31453e]"
+                      }`}
+                    >
+                      {m === "Inside" ? t("Inside Mount (IM)", "窗框内装 (IM)") : t("Outside Mount (OM)", "墙面外装 (OM)")}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4 grid gap-4 sm:grid-cols-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#31453e]">
+                  {t("Width (Inches)", "宽度（英寸）")}
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={400}
+                  value={widthWhole}
+                  onChange={(e) => setWidthWhole(Number(e.target.value) || 0)}
+                  className="mt-1.5 w-full rounded-lg border border-[#d6ddd9] bg-[#fbfcfb] px-3 py-2 text-sm outline-none focus:border-[#143e34]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#31453e]">
+                  {t("Width Fraction", "宽度分数")}
+                </label>
+                <select
+                  value={widthFrac}
+                  onChange={(e) => setWidthFrac(Number(e.target.value))}
+                  className="mt-1.5 w-full rounded-lg border border-[#d6ddd9] bg-[#fbfcfb] px-3 py-2 text-sm outline-none focus:border-[#143e34]"
+                >
+                  {FRACTIONS.map((f) => (
+                    <option key={f.label} value={f.val}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#31453e]">
+                  {t("Height (Inches)", "高度（英寸）")}
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={300}
+                  value={heightWhole}
+                  onChange={(e) => setHeightWhole(Number(e.target.value) || 0)}
+                  className="mt-1.5 w-full rounded-lg border border-[#d6ddd9] bg-[#fbfcfb] px-3 py-2 text-sm outline-none focus:border-[#143e34]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#31453e]">
+                  {t("Height Fraction", "高度分数")}
+                </label>
+                <select
+                  value={heightFrac}
+                  onChange={(e) => setHeightFrac(Number(e.target.value))}
+                  className="mt-1.5 w-full rounded-lg border border-[#d6ddd9] bg-[#fbfcfb] px-3 py-2 text-sm outline-none focus:border-[#143e34]"
+                >
+                  {FRACTIONS.map((f) => (
+                    <option key={f.label} value={f.val}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              {mount === "Inside" && (
+                <div>
+                  <label className="block text-xs font-semibold text-[#31453e]">
+                    {t(`Window Depth (Min ${cat.minInsideDepth}")`, `窗框深度（内装建议 ≥ ${cat.minInsideDepth}"）`)}
+                  </label>
+                  <input
+                    type="number"
+                    step="0.25"
+                    min={0.5}
+                    max={12}
+                    value={depth}
+                    onChange={(e) => setDepth(Number(e.target.value) || 0)}
+                    className="mt-1.5 w-full rounded-lg border border-[#d6ddd9] bg-[#fbfcfb] px-3 py-2 text-sm outline-none focus:border-[#143e34]"
+                  />
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-semibold text-[#31453e]">
+                  {t("Quantity", "套数 / 数量")}
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={quantity}
+                  onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))}
+                  className="mt-1.5 w-full rounded-lg border border-[#d6ddd9] bg-[#fbfcfb] px-3 py-2 text-sm outline-none focus:border-[#143e34]"
+                />
+              </div>
+            </div>
+
+            {/* Built-in US Error-Proofing Messages */}
+            {pricing.issues.length > 0 && (
+              <div className="mt-4 space-y-2">
+                {pricing.issues.map((issue, idx) => (
+                  <div
+                    key={idx}
+                    className={`rounded-xl px-3.5 py-2.5 text-xs ${
+                      issue.level === "error"
+                        ? "border border-[#e7b7ab] bg-[#fdf0ec] font-semibold text-[#9d351d]"
+                        : issue.level === "warning"
+                          ? "border border-[#e9d5a1] bg-[#fdf8e8] text-[#845a10]"
+                          : "border border-[#cfe2d8] bg-[#f1f7f4] text-[#1c5243]"
+                    }`}
+                  >
+                    {issue.level === "error" ? "⛔ " : issue.level === "warning" ? "⚠️ " : "💡 "}
+                    {isZh ? issue.zh : issue.en}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Step 4: Style, Lining & Motorization */}
+          <div className="rounded-2xl border border-[#e3ded3] bg-white p-6 shadow-sm">
+            <div className="text-xs font-bold uppercase tracking-wider text-[#9b7630]">
+              {t("4. Style, Control & Smart Motorization", "第 4 步 · 选择工艺款式、衬里与智能电机")}
+            </div>
+
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold text-[#31453e]">
+                  {t("Header / Pleat / System Style", "工艺 / 褶皱 / 系统款式")}
+                </label>
+                <select
+                  value={activeStyle.id}
+                  onChange={(e) => setStyleId(e.target.value)}
+                  className="mt-1.5 w-full rounded-lg border border-[#d6ddd9] bg-[#fbfcfb] px-3 py-2.5 text-sm outline-none focus:border-[#143e34]"
+                >
+                  {cat.styles.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {isZh ? st.labelZh : st.labelEn}
+                      {st.addPerUnit > 0 ? ` (+$${st.addPerUnit})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#31453e]">
+                  {t("Liner / Hardware Finish", "衬里 / 轨道配置")}
+                </label>
+                <select
+                  value={activeLining.id}
+                  onChange={(e) => setLiningId(e.target.value)}
+                  className="mt-1.5 w-full rounded-lg border border-[#d6ddd9] bg-[#fbfcfb] px-3 py-2.5 text-sm outline-none focus:border-[#143e34]"
+                >
+                  {cat.linings.map((ln) => (
+                    <option key={ln.id} value={ln.id}>
+                      {isZh ? ln.labelZh : ln.labelEn}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="mt-4">
+              <label className="block text-xs font-semibold text-[#31453e]">
+                {t("Lift / Control System", "升降与操控方式")}
+              </label>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {cat.controls.map((ctrl) => {
+                  const selected = ctrl.id === activeControl.id;
+                  return (
+                    <button
+                      key={ctrl.id}
+                      type="button"
+                      onClick={() => setControlId(ctrl.id)}
+                      className={`rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
+                        selected
+                          ? "border-[#143e34] bg-[#eef5f1] font-bold text-[#143e34]"
+                          : "border-[#e0ddd5] bg-white text-[#46564f]"
+                      }`}
+                    >
+                      <div>{isZh ? ctrl.labelZh : ctrl.labelEn}</div>
+                      <div className="mt-0.5 text-[11px] font-normal text-[#798881]">
+                        {ctrl.addPerUnit > 0 ? `+$${ctrl.addPerUnit} / unit` : t("Included", "已包含")}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Smart Accessories & Ocean Savings */}
+            <div className="mt-4 flex flex-wrap gap-3 border-t border-[#edf0ec] pt-4 text-xs text-[#31453e]">
+              {activeControl.isMotorized && (
+                <>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#dfe6e1] px-3 py-2">
+                    <input
+                      type="checkbox"
+                      checked={includeRemote}
+                      onChange={(e) => setIncludeRemote(e.target.checked)}
+                    />
+                    <span>{t("Multi-Channel Remote (+$15)", "多通道遥控器 (+$15)")}</span>
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#dfe6e1] px-3 py-2">
+                    <input
+                      type="checkbox"
+                      checked={includeSolarPanel}
+                      onChange={(e) => setIncludeSolarPanel(e.target.checked)}
+                    />
+                    <span>{t("Solar Charging Panel (+$25)", "太阳能充电板 (+$25)")}</span>
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#dfe6e1] px-3 py-2">
+                    <input
+                      type="checkbox"
+                      checked={includeAlexaHub}
+                      onChange={(e) => setIncludeAlexaHub(e.target.checked)}
+                    />
+                    <span>{t("Alexa / Wi-Fi Bridge Hub (+$35)", "Alexa Wi-Fi 网关 (+$35)")}</span>
+                  </label>
+                </>
+              )}
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#dfe6e1] px-3 py-2">
+                <input
+                  type="checkbox"
+                  checked={shippingMode === "ocean"}
+                  onChange={(e) => setShippingMode(e.target.checked ? "ocean" : "air")}
+                />
+                <span>{t("Economy Ocean Freight (-$50/unit, 6–8 wks)", "海运省钱方案（每套减 $50，6–8 周）")}</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        {/* Right 5 cols: Live Summary Card + Project Cart + Free Swatch Kit */}
+        <div className="space-y-6 lg:col-span-5">
+          {/* Live Instant Price Card */}
+          <div className="sticky top-20 space-y-5">
+            <div className="overflow-hidden rounded-2xl border border-[#1c4e41] bg-[#143e34] text-white shadow-xl">
+              <div className="border-b border-white/10 p-6">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#e1c073]">
+                    {t("5. INSTANT CUSTOM ESTIMATE", "第 5 步 · 实时估算价格")}
+                  </span>
+                  <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px]">
+                    {pricing.areaSqFt.toFixed(1)} sq ft
+                  </span>
+                </div>
+                <div className="mt-3 flex items-baseline gap-2">
+                  <span className="font-serif text-4xl font-semibold text-white">
+                    ${pricing.lineRetail.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                  <span className="text-xs text-[#bcd3c9]">
+                    USD ({quantity} × ${pricing.unitRetail.toFixed(2)})
+                  </span>
+                </div>
+                <div className="mt-2 text-xs text-[#cde0d8]">
+                  {isZh ? cat.titleZh : cat.titleEn} · {activeSwatch.code} · {totalWidth}&quot; W × {totalHeight}&quot; H ·{" "}
+                  {mount}
+                </div>
+              </div>
+
+              <div className="space-y-2.5 p-6">
+                <button
+                  type="button"
+                  disabled={pricing.hasErrors}
+                  onClick={addToProject}
+                  className="w-full rounded-xl bg-[#d6aa58] px-4 py-3 text-sm font-bold text-[#143e34] transition hover:bg-[#e3ba6c] disabled:opacity-45"
+                >
+                  {t("+ Add Window to Project Estimate", "+ 加入我的窗帘项目清单")}
+                </button>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onOpenMeasureModal(buildSummaryText())}
+                    className="rounded-xl border border-white/25 bg-white/10 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
+                  >
+                    {t("Book SoCal Measure", "预约免费上门复尺")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(buildSummaryText());
+                      showToast(t("Estimate copied! Paste to SMS or Email.", "报价明细已复制，可直接发微信/短信"));
+                    }}
+                    className="rounded-xl border border-white/25 bg-white/10 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
+                  >
+                    {t("Copy Estimate", "一键复制报价")}
+                  </button>
+                </div>
+                <div className="pt-2 text-center text-[11px] text-[#a9c4b8]">
+                  {t(
+                    "Need dealer pricing or tax-exempt checkout? Sign into our Trade Portal.",
+                    "窗帘公司 / 设计师？进入批发门户享专属折扣与免税下单。",
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Project Cart */}
+            {cart.length > 0 && (
+              <div className="rounded-2xl border border-[#e3ded3] bg-white p-5 shadow-sm">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-serif text-lg text-[#143e34]">
+                    {t(`Project Estimate (${cart.length} windows)`, `当前项目清单（${cart.length} 扇窗）`)}
+                  </h3>
+                  <strong className="text-base text-[#143e34]">${cartTotal.toFixed(2)}</strong>
+                </div>
+                <div className="mt-3 divide-y divide-[#edf1ee]">
+                  {cart.map((item) => (
+                    <div key={item.id} className="flex items-start justify-between gap-3 py-2.5 text-xs">
+                      <div>
+                        <div className="font-bold text-[#143e34]">
+                          {item.room} · {item.categoryLabel}
+                        </div>
+                        <div className="text-[#66756f]">
+                          {item.swatchCode} · {item.width}&quot;×{item.height}&quot; ({item.mount}) · {item.styleLabel} ·{" "}
+                          {item.controlLabel} ×{item.quantity}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-[#143e34]">${item.lineRetail.toFixed(2)}</span>
+                        <button
+                          type="button"
+                          onClick={() => setCart((prev) => prev.filter((x) => x.id !== item.id))}
+                          className="text-[#a54c38] hover:underline"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-4 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onOpenMeasureModal(buildSummaryText())}
+                    className="flex-1 rounded-xl bg-[#143e34] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#1e5749]"
+                  >
+                    {t("Submit Project & Book Measure", "提交清单并预约复尺/下单")}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Free Swatch Kit (Everhem Pattern) */}
+            <div id="swatches" className="rounded-2xl border border-[#e3ded3] bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#9b7630]">
+                    {t("SWATCH-FIRST GUARANTEE", "先看实物再下单")}
+                  </div>
+                  <h3 className="font-serif text-lg text-[#143e34]">
+                    {t(`Free Fabric Swatch Kit (${swatches.length}/6)`, `免费面料色卡袋（${swatches.length}/6）`)}
+                  </h3>
+                </div>
+              </div>
+
+              {swatches.length === 0 ? (
+                <p className="mt-2 text-xs text-[#64736c]">
+                  {t(
+                    "Click '+ Order Free Swatch' on any fabric above — we mail up to 6 complimentary swatches across Southern California & the US.",
+                    "点击上方任意面料的“+ 免费领这块色卡”，即可免费邮寄最多 6 块真实面料小样。",
+                  )}
+                </p>
+              ) : (
+                <div className="mt-3 space-y-3">
+                  <div className="flex flex-wrap gap-2">
+                    {swatches.map((s) => (
+                      <span
+                        key={s.code}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#dfe6e1] bg-[#f8faf8] px-2.5 py-1 text-xs"
+                      >
+                        <span className="h-3 w-3 rounded-full border border-black/15" style={{ background: s.colorHex }} />
+                        <span>{s.code}</span>
+                        <button
+                          type="button"
+                          onClick={() => setSwatches((p) => p.filter((x) => x.code !== s.code))}
+                          className="ml-1 text-[#994331]"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  {swatchSubmitted ? (
+                    <div className="rounded-xl bg-[#e7f3ec] p-3 text-xs font-medium text-[#1b5743]">
+                      ✓{" "}
+                      {t(
+                        "Swatch request saved! Our Ontario, CA showroom will mail your samples within 1 business day.",
+                        "色卡申请已记录！我们加州安大略展厅将在 1 个工作日内寄出。",
+                      )}
+                    </div>
+                  ) : (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        try {
+                          const prev = JSON.parse(localStorage.getItem("braun-swatch-requests-v1") || "[]");
+                          localStorage.setItem(
+                            "braun-swatch-requests-v1",
+                            JSON.stringify([
+                              {
+                                id: `SW-${Date.now().toString().slice(-6)}`,
+                                ...swatchAddress,
+                                swatches,
+                                createdAt: new Date().toISOString(),
+                              },
+                              ...prev,
+                            ]),
+                          );
+                        } catch {
+                          // ignore storage quota errors
+                        }
+                        setSwatchSubmitted(true);
+                      }}
+                      className="grid gap-2"
+                    >
+                      <input
+                        required
+                        value={swatchAddress.name}
+                        onChange={(e) => setSwatchAddress({ ...swatchAddress, name: e.target.value })}
+                        placeholder={t("Your Name / Company", "您的姓名 / 公司名")}
+                        className="rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs"
+                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          required
+                          value={swatchAddress.phone}
+                          onChange={(e) => setSwatchAddress({ ...swatchAddress, phone: e.target.value })}
+                          placeholder={t("Phone", "联系电话")}
+                          className="rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs"
+                        />
+                        <input
+                          required
+                          type="email"
+                          value={swatchAddress.email}
+                          onChange={(e) => setSwatchAddress({ ...swatchAddress, email: e.target.value })}
+                          placeholder={t("Email", "邮箱")}
+                          className="rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <input
+                        required
+                        value={swatchAddress.address}
+                        onChange={(e) => setSwatchAddress({ ...swatchAddress, address: e.target.value })}
+                        placeholder={t("Mailing Address (City, CA ZIP)", "邮寄地址（城市、邮编）")}
+                        className="rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs"
+                      />
+                      <button
+                        type="submit"
+                        className="rounded-xl bg-[#143e34] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#1e5749]"
+                      >
+                        {t("Mail My Free Swatches", "免费邮寄色卡给我")}
+                      </button>
+                    </form>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-50 rounded-xl bg-[#143e34] px-5 py-3 text-xs font-semibold text-white shadow-2xl">
+          ✓ {toast}
+        </div>
+      )}
+    </section>
+  );
+}
+

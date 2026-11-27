@@ -1,0 +1,544 @@
+import { Z_SERIES_CATALOG, type ZSeriesCatalogItem } from "@/app/z-series-data";
+
+export type PortalLocale = "en" | "zh-CN";
+
+export type ProductCategoryKey =
+  | "drapery"
+  | "z-series"
+  | "roller-zebra"
+  | "sheer-vertical"
+  | "woven-roman"
+  | "cornice";
+
+export type SwatchOption = {
+  code: string;
+  nameEn: string;
+  nameZh: string;
+  colorHex: string;
+  opacity: "Sheer" | "Light Filtering" | "Room Darkening" | "Blackout";
+  opacityZh: string;
+  rateSqFt?: number;
+  ratePerPanelInch?: number;
+};
+
+export type CategorySpec = {
+  key: ProductCategoryKey;
+  titleEn: string;
+  titleZh: string;
+  taglineEn: string;
+  taglineZh: string;
+  leadTimeEn: string;
+  leadTimeZh: string;
+  startingPrice: number;
+  minWidth: number;
+  maxWidth: number;
+  minHeight: number;
+  maxHeight: number;
+  minInsideDepth: number;
+  swatches: SwatchOption[];
+  styles: Array<{ id: string; labelEn: string; labelZh: string; addPerUnit: number }>;
+  controls: Array<{
+    id: string;
+    labelEn: string;
+    labelZh: string;
+    addPerUnit: number;
+    requiresHandleCheck?: boolean;
+    isMotorized?: boolean;
+  }>;
+  linings: Array<{ id: string; labelEn: string; labelZh: string; multiplier: number }>;
+};
+
+export const STOREFRONT_CATEGORIES: CategorySpec[] = [
+  {
+    key: "drapery",
+    titleEn: "Custom Drapery",
+    titleZh: "高端布艺窗帘",
+    taglineEn: "Tailored pinch pleat, ripplefold & two-layer sheer drapery with manual or Alexa-ready AOK tracks.",
+    taglineZh: "韩折、S 折（Ripplefold）与双层布纱定制，可选手动轨道、艺术杆或 AOK 智能电动轨道。",
+    leadTimeEn: "2–3 weeks (Air) / 6–8 weeks (Ocean)",
+    leadTimeZh: "空运 2–3 周 / 海运 6–8 周",
+    startingPrice: 280,
+    minWidth: 24,
+    maxWidth: 360,
+    minHeight: 36,
+    maxHeight: 240,
+    minInsideDepth: 2.5,
+    swatches: [
+      { code: "S8302-22", nameEn: "Belgian Linen Warm Sand", nameZh: "比利时暖沙麻布", colorHex: "#D8CCBA", opacity: "Room Darkening", opacityZh: "半遮光", ratePerPanelInch: 2.7 },
+      { code: "DRP-LIN-01", nameEn: "Alabaster Sheer Voile", nameZh: "雪花白高密纱", colorHex: "#F4F2EC", opacity: "Sheer", opacityZh: "透光纱", ratePerPanelInch: 1.9 },
+      { code: "DRP-BO-08", nameEn: "Architectural Slate Blackout", nameZh: "建筑灰全遮光布", colorHex: "#6D7472", opacity: "Blackout", opacityZh: "全遮光", ratePerPanelInch: 3.1 },
+      { code: "DRP-BGE-12", nameEn: "Champagne Linen Blend", nameZh: "香槟米混纺麻", colorHex: "#E3D6C3", opacity: "Light Filtering", opacityZh: "柔光麻", ratePerPanelInch: 2.85 },
+      { code: "DRP-ESP-19", nameEn: "Espresso Velvet Drape", nameZh: "深咖丝绒遮光", colorHex: "#55453C", opacity: "Blackout", opacityZh: "全遮光", ratePerPanelInch: 3.4 },
+    ],
+    styles: [
+      { id: "ripplefold", labelEn: "Ripplefold (S-Wave)", labelZh: "蛇形帘 / S 折 (Ripplefold)", addPerUnit: 35 },
+      { id: "double-pinch", labelEn: "Double Pinch Pleat", labelZh: "双褶 / 捏褶 (Double Pinch)", addPerUnit: 25 },
+      { id: "korean-pleat", labelEn: "Korean Pleat (2x Fullness)", labelZh: "韩折（2 倍褶）", addPerUnit: 20 },
+      { id: "two-layer", labelEn: "2-Layer (Drape + Sheer)", labelZh: "双层（布帘 + 纱帘）", addPerUnit: 185 },
+    ],
+    controls: [
+      { id: "manual-track", labelEn: "Manual Heavy-Duty Track", labelZh: "静音手动轨道", addPerUnit: 70 },
+      { id: "black-rod", labelEn: "Matte Black Decorative Rod", labelZh: "哑光黑艺术杆", addPerUnit: 95 },
+      { id: "gold-rod", labelEn: "Brushed Brass Rod", labelZh: "拉丝金艺术杆", addPerUnit: 135 },
+      { id: "motor-aok", labelEn: "AOK Motorized Track (Alexa Ready)", labelZh: "AOK 电动轨道（支持 Alexa）", addPerUnit: 210, isMotorized: true },
+    ],
+    linings: [
+      { id: "unlined", labelEn: "Unlined", labelZh: "无衬里", multiplier: 1.0 },
+      { id: "privacy", labelEn: "Privacy Liner", labelZh: "透光隐私衬", multiplier: 1.15 },
+      { id: "blackout", labelEn: "100% Blackout Liner", labelZh: "100% 全遮光衬", multiplier: 1.25 },
+    ],
+  },
+  {
+    key: "z-series",
+    titleEn: "Z-Series Roman & Linen",
+    titleZh: "Z 系列罗马帘（800 规格）",
+    taglineEn: "Direct from Braun's approved 800-SKU USD Z-Series catalog with exact 1/16\" validation & cordless/TDBU systems.",
+    taglineZh: "直连博朗官方 800 个 Z 系列 USD 价格库，支持 1/16 英寸精度校验、无绳与上下合系统。",
+    leadTimeEn: "2–3 weeks (Air Express)",
+    leadTimeZh: "空运直发 2–3 周",
+    startingPrice: 220,
+    minWidth: 12,
+    maxWidth: 96,
+    minHeight: 20,
+    maxHeight: 118,
+    minInsideDepth: 1.5,
+    swatches: [
+      { code: "BZM22", nameEn: "Textured Linen · Off-White Gray", nameZh: "众麻 · 遮光灰白", colorHex: "#E7E4DD", opacity: "Blackout", opacityZh: "全遮光" },
+      { code: "BTM06", nameEn: "Coated Linen · Beige", nameZh: "涂麻 · 遮光米色", colorHex: "#D9CBB8", opacity: "Blackout", opacityZh: "全遮光" },
+      { code: "BSM01", nameEn: "Plain Linen · White", nameZh: "素麻 · 遮光白色", colorHex: "#F5F4F0", opacity: "Blackout", opacityZh: "全遮光" },
+      { code: "LJYM06", nameEn: "Flax Linen · Light Filtering Beige", nameZh: "亚麻 · 滤景米色", colorHex: "#DFD4C2", opacity: "Light Filtering", opacityZh: "滤景柔光" },
+      { code: "BMY03", nameEn: "Moonlight · Light Gray", nameZh: "明月 · 遮光浅灰", colorHex: "#C5C8C6", opacity: "Blackout", opacityZh: "全遮光" },
+      { code: "BSY07", nameEn: "Elegant Plain · Sage Green", nameZh: "素雅 · 遮光绿色", colorHex: "#9EB2A3", opacity: "Blackout", opacityZh: "全遮光" },
+    ],
+    styles: [
+      { id: "LM0002", labelEn: "Cordless Square Standard", labelZh: "无绳 · 方形标准 (LM0002)", addPerUnit: 0 },
+      { id: "LM0001", labelEn: "Cordless Top-Down Bottom-Up", labelZh: "无绳 · 上下合 (LM0001)", addPerUnit: 0 },
+      { id: "LM0003", labelEn: "Beaded Chain Classic", labelZh: "拉珠 · 经典款 (LM0003)", addPerUnit: 0 },
+      { id: "LM0022", labelEn: "No-Drill Square Wrapped Mid-Rail", labelZh: "免打孔 · 方形包中梁 (LM0022)", addPerUnit: 0 },
+      { id: "LML0005", labelEn: "Cordless Dual-Layer Cube", labelZh: "无绳 · 魔方双层 (LML0005)", addPerUnit: 0 },
+    ],
+    controls: [
+      { id: "standard-manual", labelEn: "Manual / Cordless Included", labelZh: "含所选手动/无绳系统", addPerUnit: 0, requiresHandleCheck: true },
+      { id: "motor-aok", labelEn: "AOK Motor Upgrade (+$50)", labelZh: "升级 AOK 电机 (+$50)", addPerUnit: 50, isMotorized: true },
+    ],
+    linings: [
+      { id: "factory", labelEn: "Factory Integrated Backing", labelZh: "原厂一体面料", multiplier: 1.0 },
+    ],
+  },
+  {
+    key: "roller-zebra",
+    titleEn: "Roller & Zebra Shades",
+    titleZh: "卷帘与斑马帘",
+    taglineEn: "Clean architectural solar screens (1%/3%), blackout rollers & dual-sheer zebra shades with curved fabric-wrapped cassettes.",
+    taglineZh: "极简阳光卷帘（1%/3%）、全遮光卷帘与斑马帘，支持弧形包布罩壳、无绳及太阳能锂电。",
+    leadTimeEn: "2–3 weeks",
+    leadTimeZh: "2–3 周",
+    startingPrice: 115,
+    minWidth: 16,
+    maxWidth: 118,
+    minHeight: 20,
+    maxHeight: 132,
+    minInsideDepth: 2.0,
+    swatches: [
+      { code: "OMG-1-WHT", nameEn: "Omega 1% White Linen Solar", nameZh: "Omega 1% 白色阳光布", colorHex: "#F0EEE9", opacity: "Light Filtering", opacityZh: "1% 柔光", rateSqFt: 8.5 },
+      { code: "OMG-3-BLK", nameEn: "Omega 3% Architectural Black", nameZh: "Omega 3% 黑色阳光布", colorHex: "#2F3231", opacity: "Light Filtering", opacityZh: "3% 透景", rateSqFt: 8.5 },
+      { code: "JL2606", nameEn: "JL2606 Beige Blackout", nameZh: "JL2606 米色全遮光", colorHex: "#D9CEBD", opacity: "Blackout", opacityZh: "全遮光", rateSqFt: 9.2 },
+      { code: "ZBR-IVR-01", nameEn: "Zebra Dual-Sheer Ivory", nameZh: "斑马帘 · 象牙白", colorHex: "#ECE7DD", opacity: "Room Darkening", opacityZh: "调光遮光", rateSqFt: 10.5 },
+      { code: "ZBR-GRY-05", nameEn: "Zebra Blackout Graphite", nameZh: "斑马帘 · 遮光石墨灰", colorHex: "#5B6062", opacity: "Blackout", opacityZh: "全遮光", rateSqFt: 10.8 },
+    ],
+    styles: [
+      { id: "curved-wrapped", labelEn: "Curved Fabric-Wrapped Cassette", labelZh: "弧形罩壳包同色布", addPerUnit: 28 },
+      { id: "open-roll", labelEn: "Minimalist Open Roll", labelZh: "极简露卷款", addPerUnit: 0 },
+      { id: "side-channels", labelEn: "Blackout Side Channels (Zero Light Gap)", labelZh: "加装全遮光防漏光边槽", addPerUnit: 55 },
+    ],
+    controls: [
+      { id: "cordless", labelEn: "Cordless (Includes Pull-Down Handle)", labelZh: "无绳系统（标配下拉透明手柄）", addPerUnit: 15, requiresHandleCheck: true },
+      { id: "chain", labelEn: "Continuous Beaded Chain", labelZh: "循环拉珠（左/右控）", addPerUnit: 0 },
+      { id: "motor-aok", labelEn: "AOK Rechargeable Motor (Alexa Ready)", labelZh: "AOK 锂电电机（支持 Alexa）", addPerUnit: 85, isMotorized: true },
+    ],
+    linings: [
+      { id: "standard", labelEn: "Standard Bottom Bar", labelZh: "标准下梁", multiplier: 1.0 },
+      { id: "wrapped-bar", labelEn: "Fabric-Wrapped Bottom Bar", labelZh: "下梁包布", multiplier: 1.06 },
+    ],
+  },
+  {
+    key: "sheer-vertical",
+    titleEn: "Sheer Vertical / Dream Curtains",
+    titleZh: "梦幻帘（竖百叶柔纱）",
+    taglineEn: "Walk-through sheer vertical vanes for wide patio & sliding doors — manual wand or NOVO motorized.",
+    taglineZh: "推拉门与落地窗爆款，可自由穿行并 180° 调光，支持拉棒手动或 NOVO 2200mAh 锂电电机。",
+    leadTimeEn: "3 weeks",
+    leadTimeZh: "约 3 周",
+    startingPrice: 290,
+    minWidth: 36,
+    maxWidth: 260,
+    minHeight: 48,
+    maxHeight: 132,
+    minInsideDepth: 3.5,
+    swatches: [
+      { code: "DRM-LG-01", nameEn: "Veilette Light Gray LF", nameZh: "柔光浅灰梦幻纱", colorHex: "#CFD3D2", opacity: "Light Filtering", opacityZh: "柔光调光", rateSqFt: 9.8 },
+      { code: "DRM-WHT-02", nameEn: "Pure White Sheer Vertical", nameZh: "纯白高密梦幻纱", colorHex: "#F6F6F4", opacity: "Sheer", opacityZh: "柔纱透光", rateSqFt: 9.5 },
+      { code: "DRM-BGE-03", nameEn: "Warm Cream Blackout Vane", nameZh: "暖奶白遮光叶片", colorHex: "#E6DEC8", opacity: "Blackout", opacityZh: "遮光叶片", rateSqFt: 11.2 },
+    ],
+    styles: [
+      { id: "center-split", labelEn: "Center Split (Opens Both Sides)", labelZh: "对开（向两侧收拢）", addPerUnit: 0 },
+      { id: "one-way-left", labelEn: "One-Way Stack Left", labelZh: "单开（向左收拢）", addPerUnit: 0 },
+      { id: "one-way-right", labelEn: "One-Way Stack Right", labelZh: "单开（向右收拢）", addPerUnit: 0 },
+    ],
+    controls: [
+      { id: "wand", labelEn: "Manual Rotating Wand", labelZh: "手动调光拉棒", addPerUnit: 0 },
+      { id: "motor-novo", labelEn: "NOVO Q1-4E Lithium Motor + Track", labelZh: "NOVO 锂电梦幻帘电机 + 轨道", addPerUnit: 175, isMotorized: true },
+    ],
+    linings: [
+      { id: "standard", labelEn: "Standard Spliced Track Included", labelZh: "含超长拼接轨道配件", multiplier: 1.0 },
+    ],
+  },
+  {
+    key: "woven-roman",
+    titleEn: "Woven Wood & Natural Shades",
+    titleZh: "天然编织帘与木竹帘",
+    taglineEn: "Organic bamboo, jute & reed textures with optional light-filtering or blackout liners. Max width 96\".",
+    taglineZh: "天然竹木草编质感，标配薄透光衬与无绳系统，支持加遮光衬与 AOK 电动（最大单幅宽 96 英寸）。",
+    leadTimeEn: "3–4 weeks",
+    leadTimeZh: "3–4 周",
+    startingPrice: 165,
+    minWidth: 18,
+    maxWidth: 96,
+    minHeight: 24,
+    maxHeight: 108,
+    minInsideDepth: 2.0,
+    swatches: [
+      { code: "WVN-TAN-01", nameEn: "Malibu Warm Tan Reed", nameZh: "马里布暖棕草编", colorHex: "#BFA280", opacity: "Light Filtering", opacityZh: "自然滤光", rateSqFt: 10.0 },
+      { code: "WVN-SND-04", nameEn: "Coastal Sand Grassweave", nameZh: "海岸沙色竹编", colorHex: "#D6C5AA", opacity: "Light Filtering", opacityZh: "自然滤光", rateSqFt: 10.0 },
+      { code: "WVN-WAL-08", nameEn: "Smoked Walnut Bamboo", nameZh: "烟熏胡桃木竹帘", colorHex: "#6E5440", opacity: "Room Darkening", opacityZh: "深色遮光", rateSqFt: 11.0 },
+    ],
+    styles: [
+      { id: "flat-fold", labelEn: "Classic Flat Roman Fold", labelZh: "经典平折罗马式", addPerUnit: 0 },
+      { id: "hobbled", labelEn: "Soft Hobbled Waterfall Fold", labelZh: "柔美水波折", addPerUnit: 25 },
+      { id: "tdbu", labelEn: "Top-Down Bottom-Up (Confirm Width)", labelZh: "上下开合款（需工厂复核）", addPerUnit: 45 },
+    ],
+    controls: [
+      { id: "cordless", labelEn: "Cordless Lift Included", labelZh: "标配无绳升降", addPerUnit: 0, requiresHandleCheck: true },
+      { id: "motor-aok", labelEn: "AOK Smart Motor (Alexa Ready)", labelZh: "AOK 智能电机（支持 Alexa）", addPerUnit: 75, isMotorized: true },
+    ],
+    linings: [
+      { id: "lf-liner", labelEn: "Light-Filtering Liner (Included)", labelZh: "含薄透光衬", multiplier: 1.0 },
+      { id: "bo-liner", labelEn: "Blackout Liner Upgrade", labelZh: "升级全遮光衬", multiplier: 1.18 },
+    ],
+  },
+  {
+    key: "cornice",
+    titleEn: "Custom Upholstered Cornice",
+    titleZh: "定制包布窗帘盒",
+    taglineEn: "Architectural upholstered valances & cornice boxes with precision depth & return customization.",
+    taglineZh: "精准定制宽度、高度与回转深度，完美遮挡电动轨道与帘头，支持在线出图报价。",
+    leadTimeEn: "2–3 weeks",
+    leadTimeZh: "2–3 周",
+    startingPrice: 195,
+    minWidth: 24,
+    maxWidth: 220,
+    minHeight: 6,
+    maxHeight: 24,
+    minInsideDepth: 4.0,
+    swatches: [
+      { code: "CRN-IVR-01", nameEn: "Ivory Textured Weave", nameZh: "象牙白肌理布", colorHex: "#EFECE4", opacity: "Blackout", opacityZh: "全包覆", ratePerPanelInch: 3.2 },
+      { code: "CRN-GRY-02", nameEn: "Dove Gray Linen", nameZh: "鸽子灰麻布", colorHex: "#B8BCB8", opacity: "Blackout", opacityZh: "全包覆", ratePerPanelInch: 3.2 },
+      { code: "CRN-CHR-03", nameEn: "Charcoal Performance Fabric", nameZh: "炭灰耐磨面料", colorHex: "#444947", opacity: "Blackout", opacityZh: "全包覆", ratePerPanelInch: 3.5 },
+    ],
+    styles: [
+      { id: "straight", labelEn: "Straight Architectural Profile", labelZh: "极简平直款", addPerUnit: 0 },
+      { id: "arch", labelEn: "Soft Arch / Shaped Bottom", labelZh: "优雅弧形下沿", addPerUnit: 65 },
+      { id: "led-channel", labelEn: "Integrated LED Cove Channel", labelZh: "预留隐藏灯带槽", addPerUnit: 85 },
+    ],
+    controls: [
+      { id: "wall-bracket", labelEn: "Heavy-Duty L-Brackets Included", labelZh: "含加厚安装角码", addPerUnit: 0 },
+    ],
+    linings: [
+      { id: "standard", labelEn: "6\" Standard Return Depth", labelZh: "标准 6 英寸回转深度", multiplier: 1.0 },
+      { id: "deep", labelEn: "8\" Deep Return (For Motorized Drapes)", labelZh: "加厚 8 英寸（适配电动轨道）", multiplier: 1.15 },
+    ],
+  },
+];
+
+export type ConfigCalculationInput = {
+  categoryKey: ProductCategoryKey;
+  swatchCode: string;
+  styleId: string;
+  controlId: string;
+  liningId: string;
+  width: number;
+  height: number;
+  depth?: number;
+  mount: "Inside" | "Outside";
+  quantity: number;
+  includeAlexaHub?: boolean;
+  includeSolarPanel?: boolean;
+  includeRemote?: boolean;
+  shippingMode?: "air" | "ocean";
+  discountPercent?: number;
+};
+
+export type ConfigValidationIssue = {
+  level: "error" | "warning" | "info";
+  en: string;
+  zh: string;
+};
+
+export type ConfigCalculationResult = {
+  unitRetail: number;
+  lineRetail: number;
+  lineWholesale: number;
+  areaSqFt: number;
+  areaSqM: number;
+  zSeriesItem: ZSeriesCatalogItem | null;
+  issues: ConfigValidationIssue[];
+  hasErrors: boolean;
+};
+
+export function findCategory(key: ProductCategoryKey): CategorySpec {
+  return STOREFRONT_CATEGORIES.find((c) => c.key === key) || STOREFRONT_CATEGORIES[0];
+}
+
+export function calculateConfiguredWindow(input: ConfigCalculationInput): ConfigCalculationResult {
+  const cat = findCategory(input.categoryKey);
+  const swatch = cat.swatches.find((s) => s.code === input.swatchCode) || cat.swatches[0];
+  const style = cat.styles.find((s) => s.id === input.styleId) || cat.styles[0];
+  const control = cat.controls.find((c) => c.id === input.controlId) || cat.controls[0];
+  const lining = cat.linings.find((l) => l.id === input.liningId) || cat.linings[0];
+
+  const width = Math.max(0, Number(input.width) || 0);
+  const height = Math.max(0, Number(input.height) || 0);
+  const qty = Math.max(1, Math.floor(Number(input.quantity) || 1));
+  const discount = Math.min(80, Math.max(0, Number(input.discountPercent) || 0));
+
+  const issues: ConfigValidationIssue[] = [];
+  let zSeriesItem: ZSeriesCatalogItem | null = null;
+
+  if (input.categoryKey === "z-series") {
+    zSeriesItem =
+      Z_SERIES_CATALOG.find(
+        (item) => item.fabricCode === swatch.code && item.productCode === style.id,
+      ) ||
+      Z_SERIES_CATALOG.find((item) => item.fabricCode === swatch.code) ||
+      Z_SERIES_CATALOG[0];
+  }
+
+  const minW = zSeriesItem ? zSeriesItem.minWidth : cat.minWidth;
+  const maxW = zSeriesItem ? zSeriesItem.maxWidth : cat.maxWidth;
+  const minH = zSeriesItem ? zSeriesItem.minHeight : cat.minHeight;
+  const maxH = zSeriesItem ? zSeriesItem.maxHeight : cat.maxHeight;
+  const minD = zSeriesItem ? zSeriesItem.minDepthExclusive : cat.minInsideDepth;
+
+  if (width < minW) {
+    issues.push({
+      level: "error",
+      en: `Width ${width}" is below minimum ${minW}".`,
+      zh: `宽度 ${width}" 小于最小制作宽度 ${minW}"。`,
+    });
+  }
+  if (width > maxW) {
+    issues.push({
+      level: "error",
+      en: `Width ${width}" exceeds max single-unit width ${maxW}". Split into 2 units or contact factory.`,
+      zh: `宽度 ${width}" 超过单幅最大宽度 ${maxW}"，建议拆分为 2 幅或联系工厂复核。`,
+    });
+  }
+  if (height < minH) {
+    issues.push({
+      level: "error",
+      en: `Height ${height}" is below minimum ${minH}".`,
+      zh: `高度 ${height}" 小于最小制作高度 ${minH}"。`,
+    });
+  }
+  if (height > maxH) {
+    issues.push({
+      level: "error",
+      en: `Height ${height}" exceeds maximum ${maxH}".`,
+      zh: `高度 ${height}" 超过最大制作高度 ${maxH}"。`,
+    });
+  }
+
+  if (input.mount === "Inside" && input.depth !== undefined && input.depth > 0 && input.depth < minD) {
+    issues.push({
+      level: "warning",
+      en: `Window depth ${input.depth}" is shallower than ${minD}" required for flush inside mount — consider Outside Mount.`,
+      zh: `窗框深度 ${input.depth}" 小于内装所需 ${minD}"，建议改为外装（Outside Mount）。`,
+    });
+  }
+
+  if (input.categoryKey === "drapery" && input.mount === "Outside" && width >= 70 && width <= 150) {
+    issues.push({
+      level: "info",
+      en: "Sliding door tip: Standard drapery track extends +10\" past glass width (5\" each side) for stack-back.",
+      zh: "推拉门防呆提示：常规窗帘轨道宽度建议比玻璃门框加宽 10 英寸（左右各多 5 英寸）以留出叠布空间。",
+    });
+  }
+
+  if (control.requiresHandleCheck) {
+    issues.push({
+      level: "info",
+      en: "Factory QC checklist: Cordless pull-down clear handle is auto-flagged on the factory PO.",
+      zh: "防漏配件提示：已自动在工厂生产单中勾选【标配无绳下拉透明手柄】。",
+    });
+  }
+
+  if (control.isMotorized && !input.includeAlexaHub) {
+    issues.push({
+      level: "info",
+      en: "Alexa / Smart Home note: AOK motors pair with Alexa via a Wi-Fi Bridge Hub (+$35 if client doesn't own one).",
+      zh: "智能语音提示：AOK 电机接入 Alexa 需搭配 Wi-Fi 网关 Hub（客户若无现有网关可勾选 +$35）。",
+    });
+  }
+
+  const areaSqFt = Math.max(12, Math.round(((width * height) / 144) * 100) / 100);
+  const areaSqM = Math.max(1, Math.round(width * height * 0.00064516 * 1000) / 1000);
+
+  let baseUnit = 0;
+  if (input.categoryKey === "z-series" && zSeriesItem) {
+    baseUnit = zSeriesItem.retail * areaSqM;
+  } else if (input.categoryKey === "drapery") {
+    const rate = swatch.ratePerPanelInch ?? 2.7;
+    const heightFactor = height > 108 ? 1 + (height - 108) * 0.006 : 1;
+    baseUnit = Math.max(160, width * rate * heightFactor) * lining.multiplier;
+  } else if (input.categoryKey === "cornice") {
+    const rate = swatch.ratePerPanelInch ?? 3.2;
+    baseUnit = Math.max(150, width * rate) * lining.multiplier;
+  } else {
+    const rateSqFt = swatch.rateSqFt ?? 9.5;
+    baseUnit = Math.max(95, areaSqFt * rateSqFt) * lining.multiplier;
+  }
+
+  const addOns =
+    style.addPerUnit +
+    control.addPerUnit +
+    (input.includeSolarPanel ? 25 : 0) +
+    (input.includeRemote ? 15 : 0);
+
+  const oceanDiscount = input.shippingMode === "ocean" ? 50 : 0;
+  const unitRetail = Math.max(65, Math.round((baseUnit + addOns - oceanDiscount) * 100) / 100);
+  const hubOneTime = input.includeAlexaHub ? 35 : 0;
+  const lineRetail = Math.round((unitRetail * qty + hubOneTime) * 100) / 100;
+  const lineWholesale = Math.round((lineRetail * (1 - discount / 100)) * 100) / 100;
+
+  return {
+    unitRetail,
+    lineRetail,
+    lineWholesale,
+    areaSqFt,
+    areaSqM,
+    zSeriesItem,
+    issues,
+    hasErrors: issues.some((i) => i.level === "error"),
+  };
+}
+
+export function buildChinaFactoryPoText(params: {
+  orderNumber: string;
+  sidemark: string;
+  customerName: string;
+  shippingMode: "air" | "ocean";
+  lines: Array<{
+    room: string;
+    category: string;
+    fabricCode: string;
+    style: string;
+    width: number;
+    height: number;
+    mount: string;
+    control: string;
+    qty: number;
+    notes?: string;
+  }>;
+}) {
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const header = [
+    `【博朗窗饰 · 广州工厂生产单 / BRAUN FACTORY WORK ORDER】`,
+    `日期 Date: ${dateStr}`,
+    `订单号 Order #: ${params.orderNumber}`,
+    `项目唛头 Sidemark: ${params.sidemark || "—"}`,
+    `客户简称 Dealer/Client: ${params.customerName || "—"}`,
+    `发货方式 Shipping: ${params.shippingMode === "ocean" ? "海运 Ocean Freight" : "DHL 空运直发 Air Express"}`,
+    `============================================================`,
+  ];
+  const body = params.lines.map((line, i) => {
+    const wCm = (line.width * 2.54).toFixed(1);
+    const hCm = (line.height * 2.54).toFixed(1);
+    return [
+      `${i + 1}. 房间 Room: ${line.room || `Window ${i + 1}`} | 数量 Qty: ${line.qty}`,
+      `   品类 Category: ${line.category} | 面料号 Fabric: ${line.fabricCode} | 款式 Style: ${line.style}`,
+      `   成品尺寸 Size: ${line.width}" W × ${line.height}" H (${wCm}cm × ${hCm}cm) | 安装 Mount: ${line.mount === "Inside" ? "内装 (IM)" : "外装 (OM)"}`,
+      `   操控/电机 Control: ${line.control}`,
+      line.notes ? `   工艺备注 Notes: ${line.notes}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  });
+  const qc = [
+    `============================================================`,
+    `【出厂质检与必查配件清单 / FACTORY QC CHECKLIST】`,
+    `[ ] 无绳卷帘/罗马帘：确认每套均配有透明下拉手柄 (Pull-down handles)`,
+    `[ ] 电动产品：确认电机型号（AOK/NOVO）、遥控器、充电线/太阳能板齐全`,
+    `[ ] 布艺/梦幻帘：确认滑轮、挂钩、轨道拼接件随箱发出并标注箱号`,
+    `[ ] 外箱贴清晰英文 Sidemark + 房间名标签`,
+  ];
+  return [...header, ...body, ...qc].join("\n");
+}
+
+export function buildQuickBooksCsv(
+  rows: Array<{
+    date: string;
+    invoiceNumber: string;
+    customer: string;
+    sidemark: string;
+    revenue: number;
+    paid: number;
+    balance: number;
+    factoryCost: number;
+    freightDuty: number;
+    installCost: number;
+    commission: number;
+    paymentStatus: string;
+  }>,
+) {
+  const cols = [
+    "Date",
+    "Invoice/Order #",
+    "Customer",
+    "Sidemark/Memo",
+    "Invoice Total (USD)",
+    "Amount Paid (USD)",
+    "Balance Due (USD)",
+    "Factory COGS (USD)",
+    "Freight & Duty (USD)",
+    "Install Labor (USD)",
+    "Commission (USD)",
+    "Estimated Gross Profit (USD)",
+    "Gross Margin %",
+    "Payment Status",
+  ];
+  const esc = (v: string | number) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+  const lines = rows.map((r) => {
+    const profit = r.revenue - r.factoryCost - r.freightDuty - r.installCost - r.commission;
+    const margin = r.revenue > 0 ? `${((profit / r.revenue) * 100).toFixed(1)}%` : "0.0%";
+    return [
+      r.date,
+      r.invoiceNumber,
+      r.customer,
+      r.sidemark,
+      r.revenue.toFixed(2),
+      r.paid.toFixed(2),
+      r.balance.toFixed(2),
+      r.factoryCost.toFixed(2),
+      r.freightDuty.toFixed(2),
+      r.installCost.toFixed(2),
+      r.commission.toFixed(2),
+      profit.toFixed(2),
+      margin,
+      r.paymentStatus,
+    ]
+      .map(esc)
+      .join(",");
+  });
+  return "\ufeff" + [cols.map(esc).join(","), ...lines].join("\n");
+}
+

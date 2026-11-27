@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { UNIFIED_MODULES } from "@/lib/unified-modules";
 import commonEn from "@/locales/en/common.json";import commonZh from "@/locales/zh-CN/common.json";
@@ -72,6 +73,19 @@ export default function UnifiedHubPage(){
     </header>
 
     <section style={{maxWidth:1180,margin:"0 auto",padding:"28px 20px 48px"}}>
+      <div style={{background:"#143e34",color:"white",borderRadius:18,padding:22,marginBottom:20,display:"flex",justifyContent:"space-between",alignItems:"center",gap:16,flexWrap:"wrap"}}>
+        <div>
+          <div style={{fontSize:11,letterSpacing:1.6,color:"#e1c073",fontWeight:700}}>{t("全新三端极简入口","NEW STREAMLINED 3-PORTAL ARCHITECTURE")}</div>
+          <h2 style={{margin:"6px 0 4px",fontSize:22}}>{t("推荐直接进入新版三端工作台（无需在 42 个卡片中翻找）","Use the new 3-portal entry points instead of hunting across 42 cards")}</h2>
+          <p style={{margin:0,fontSize:13,color:"#cde0d8"}}>{t("公开官网选品 · 批发极速网格下单 · 员工 5 大模块 ERP 已全部上线并直连云端数据库。","Public Storefront · B2B Trade Grid · 5-Module Staff ERP are all live.")}</p>
+        </div>
+        <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+          <Link href="/" style={{background:"rgba(255,255,255,.14)",color:"white",padding:"9px 14px",borderRadius:9,textDecoration:"none",fontSize:13,fontWeight:700}}>{t("公开官网与选品","Storefront")}</Link>
+          <a href="/trade" style={{background:"rgba(255,255,255,.14)",color:"white",padding:"9px 14px",borderRadius:9,textDecoration:"none",fontSize:13,fontWeight:700}}>{t("批发极速门户","Trade Portal")}</a>
+          <a href="/erp" style={{background:"#d6aa58",color:"#143e34",padding:"9px 14px",borderRadius:9,textDecoration:"none",fontSize:13,fontWeight:700}}>{t("进入 5 大模块 ERP →","Open 5-Module ERP →")}</a>
+        </div>
+      </div>
+
       <div style={{background:"white",border:"1px solid #ded9ce",borderRadius:18,padding:22,marginBottom:22}}>
         <h2 style={{margin:"0 0 8px"}}>{t("以后只从这里进入","Use this as the single entry point")}</h2>
         <p style={{margin:0,lineHeight:1.7,color:"#5b655f"}}>{t("三个旧门户的有效功能会逐步迁移到这里。所有新客户、订单、Invoice、付款、物流和安装数据将统一写入同一数据库。迁移完成前，标记为“正在整合”的模块可能仍会打开现有页面。","Useful features from the three older portals are being moved here. New customers, orders, invoices, payments, shipments and installations will use one database. During migration, modules marked Migrating may still open an existing page.")}</p>

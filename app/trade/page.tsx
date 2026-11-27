@@ -1,0 +1,937 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import {
+  buildChinaFactoryPoText,
+  calculateConfiguredWindow,
+  findCategory,
+  STOREFRONT_CATEGORIES,
+  type PortalLocale,
+  type ProductCategoryKey,
+} from "@/lib/us-storefront-catalog";
+
+type GridWindowRow = {
+  id: string;
+  room: string;
+  categoryKey: ProductCategoryKey;
+  swatchCode: string;
+  styleId: string;
+  controlId: string;
+  liningId: string;
+  width: number;
+  height: number;
+  mount: "Inside" | "Outside";
+  quantity: number;
+  notes: string;
+};
+
+type RemoteOrderSummary = {
+  id: number;
+  orderNumber: string;
+  projectName?: string;
+  status?: string;
+  paymentStatus?: string;
+  wholesaleTotal?: number;
+  grandTotal?: number;
+  createdAt?: string;
+};
+
+function makeBlankRow(index: number): GridWindowRow {
+  const cat = STOREFRONT_CATEGORIES[0];
+  return {
+    id: `ROW-${Date.now()}-${index}`,
+    room: index === 1 ? "Living Room" : index === 2 ? "Master Bedroom" : `Window ${index}`,
+    categoryKey: "drapery",
+    swatchCode: cat.swatches[0].code,
+    styleId: cat.styles[0].id,
+    controlId: cat.controls[0].id,
+    liningId: cat.linings[0].id,
+    width: 120,
+    height: 102,
+    mount: "Outside",
+    quantity: 1,
+    notes: "",
+  };
+}
+
+export default function TradeWholesalePortalPage() {
+  const [lang, setLang] = useState<PortalLocale>("en");
+  const isZh = lang === "zh-CN";
+  const t = (en: string, zh: string) => (isZh ? zh : en);
+
+  const [tab, setTab] = useState<"grid" | "proposal" | "orders">("grid");
+  const [dealerCompany, setDealerCompany] = useState("Purrfect Shutters / Trade Partner");
+  const [dealerContact, setDealerContact] = useState("");
+  const [sidemark, setSidemark] = useState("");
+  const [projectAddress, setProjectAddress] = useState("");
+  const [resalePermit, setResalePermit] = useState("");
+  const [taxExempt, setTaxExempt] = useState(true);
+  const [discountPercent, setDiscountPercent] = useState(20);
+  const [shippingMode, setShippingMode] = useState<"air" | "ocean">("air");
+  const [deliveryMode, setDeliveryMode] = useState<"pickup" | "install" | "ship">("pickup");
+
+  // Client Proposal White-Label Settings
+  const [clientMarkupPercent, setClientMarkupPercent] = useState(45);
+  const [measureInstallFee, setMeasureInstallFee] = useState(250);
+  const [salesTaxRate, setSalesTaxRate] = useState(9.5);
+  const [hideWholesaleCost, setHideWholesaleCost] = useState(true);
+
+  const [rows, setRows] = useState<GridWindowRow[]>(() => [makeBlankRow(1), makeBlankRow(2)]);
+  const [remoteOrders, setRemoteOrders] = useState<RemoteOrderSummary[]>([]);
+  const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [toast, setToast] = useState("");
+
+  useEffect(() => {
+    fetch("/api/v4/auth/me", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.authenticated && data.user?.email) {
+          setSignedInEmail(data.user.email);
+          if (data.user.displayName) setDealerContact(data.user.displayName);
+        }
+      })
+      .catch(() => {});
+
+    fetch("/api/orders", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.orders)) setRemoteOrders(data.orders);
+      })
+      .catch(() => {});
+
+    fetch("/api/z-series/catalog", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (typeof data?.discountPercent === "number") {
+          setDiscountPercent(data.discountPercent);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const notify = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(""), 2800);
+  };
+
+  const updateRow = (id: string, patch: Partial<GridWindowRow>) => {
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.id !== id) return row;
+        if (patch.categoryKey && patch.categoryKey !== row.categoryKey) {
+          const nextCat = findCategory(patch.categoryKey);
+          return {
+            ...row,
+            ...patch,
+            swatchCode: nextCat.swatches[0].code,
+            styleId: nextCat.styles[0].id,
+            controlId: nextCat.controls[0].id,
+            liningId: nextCat.linings[0].id,
+            mount: patch.categoryKey === "drapery" || patch.categoryKey === "cornice" ? "Outside" : "Inside",
+          };
+        }
+        return { ...row, ...patch };
+      }),
+    );
+  };
+
+  const calculatedRows = useMemo(() => {
+    return rows.map((row) => {
+      const calc = calculateConfiguredWindow({
+        categoryKey: row.categoryKey,
+        swatchCode: row.swatchCode,
+        styleId: row.styleId,
+        controlId: row.controlId,
+        liningId: row.liningId,
+        width: row.width,
+        height: row.height,
+        mount: row.mount,
+        quantity: row.quantity,
+        shippingMode,
+        discountPercent,
+      });
+      const clientLinePrice = Math.round(calc.lineWholesale * (1 + clientMarkupPercent / 100) * 100) / 100;
+      return { row, calc, clientLinePrice };
+    });
+  }, [rows, shippingMode, discountPercent, clientMarkupPercent]);
+
+  const totals = useMemo(() => {
+    const windowCount = rows.reduce((s, r) => s + Math.max(1, r.quantity), 0);
+    const listRetail = calculatedRows.reduce((s, x) => s + x.calc.lineRetail, 0);
+    const wholesaleSubtotal = calculatedRows.reduce((s, x) => s + x.calc.lineWholesale, 0);
+    const wholesaleTax = taxExempt ? 0 : Math.round(wholesaleSubtotal * (salesTaxRate / 100) * 100) / 100;
+    const wholesaleGrand = Math.round((wholesaleSubtotal + wholesaleTax) * 100) / 100;
+
+    const clientProductSubtotal = calculatedRows.reduce((s, x) => s + x.clientLinePrice, 0);
+    const clientTax = Math.round(clientProductSubtotal * (salesTaxRate / 100) * 100) / 100;
+    const clientGrand = Math.round((clientProductSubtotal + measureInstallFee + clientTax) * 100) / 100;
+    const dealerGrossProfit = Math.round((clientProductSubtotal - wholesaleSubtotal) * 100) / 100;
+    const errorCount = calculatedRows.filter((x) => x.calc.hasErrors).length;
+
+    return {
+      windowCount,
+      listRetail,
+      wholesaleSubtotal,
+      wholesaleTax,
+      wholesaleGrand,
+      clientProductSubtotal,
+      clientTax,
+      clientGrand,
+      dealerGrossProfit,
+      errorCount,
+    };
+  }, [calculatedRows, rows, taxExempt, salesTaxRate, measureInstallFee]);
+
+  const saveLocalDraftAndSubmit = async () => {
+    if (totals.errorCount > 0) {
+      notify(t("Please fix red dimension errors before submitting", "提交前请先修正红色超限尺寸"));
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const orderNum = `TRD-${new Date().toISOString().slice(2, 10).replaceAll("-", "")}-${Date.now().toString().slice(-4)}`;
+      const zOnly = rows.every((r) => r.categoryKey === "z-series");
+      let syncedToCloud = false;
+      if (zOnly && signedInEmail) {
+        const res = await fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            projectName: sidemark || dealerCompany,
+            items: rows.map((r) => ({
+              room: r.room,
+              itemId: `${r.swatchCode}-${r.styleId}`,
+              width: r.width,
+              height: r.height,
+              quantity: r.quantity,
+              mount: r.mount,
+              motorized: r.controlId.includes("motor"),
+            })),
+          }),
+        });
+        syncedToCloud = res.ok;
+      }
+
+      const poRecord = {
+        id: orderNum,
+        dealerCompany,
+        dealerContact,
+        sidemark: sidemark || "Untitled Project",
+        projectAddress,
+        resalePermit,
+        taxExempt,
+        shippingMode,
+        deliveryMode,
+        discountPercent,
+        wholesaleTotal: totals.wholesaleGrand,
+        clientProposalTotal: totals.clientGrand,
+        windowCount: totals.windowCount,
+        rows,
+        syncedToCloud,
+        createdAt: new Date().toISOString(),
+      };
+      try {
+        const existing = JSON.parse(localStorage.getItem("braun-trade-orders-v1") || "[]");
+        localStorage.setItem("braun-trade-orders-v1", JSON.stringify([poRecord, ...existing]));
+      } catch {
+        // ignore storage errors
+      }
+      notify(
+        syncedToCloud
+          ? t(`Order ${orderNum} submitted to Braun D1 Cloud!`, `订单 ${orderNum} 已实时提交至博朗云端数据库！`)
+          : t(`Order ${orderNum} saved! Copy PO or email to Braun to confirm.`, `批发单 ${orderNum} 已保存！可一键复制发送确认。`),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const copyFactoryOrPoSummary = async (mode: "wholesale" | "factory") => {
+    const orderNum = sidemark || `PO-${new Date().toISOString().slice(0, 10)}`;
+    if (mode === "factory") {
+      const txt = buildChinaFactoryPoText({
+        orderNumber: orderNum,
+        sidemark: sidemark || "TBD",
+        customerName: dealerCompany,
+        shippingMode,
+        lines: rows.map((r) => {
+          const cat = findCategory(r.categoryKey);
+          const style = cat.styles.find((s) => s.id === r.styleId);
+          const ctrl = cat.controls.find((c) => c.id === r.controlId);
+          return {
+            room: r.room,
+            category: `${cat.titleZh} / ${cat.titleEn}`,
+            fabricCode: r.swatchCode,
+            style: `${style?.labelZh || r.styleId}`,
+            width: r.width,
+            height: r.height,
+            mount: r.mount,
+            control: `${ctrl?.labelZh || r.controlId}`,
+            qty: r.quantity,
+            notes: r.notes,
+          };
+        }),
+      });
+      await navigator.clipboard.writeText(txt);
+      notify(t("Bilingual China Factory PO copied!", "中英文广州工厂生产单已复制！"));
+      return;
+    }
+
+    const lines = [
+      `BRAUN INTERNATIONAL LLC — WHOLESALE ORDER`,
+      `Dealer: ${dealerCompany} ${dealerContact ? `(${dealerContact})` : ""}`,
+      `Sidemark: ${sidemark || "—"} | Delivery: ${deliveryMode.toUpperCase()} | Shipping: ${shippingMode.toUpperCase()}`,
+      `Resale Permit: ${taxExempt ? resalePermit || "On File (Tax Exempt)" : "Taxable"}`,
+      `------------------------------------------------------------`,
+      ...calculatedRows.map(({ row, calc }, idx) => {
+        const cat = findCategory(row.categoryKey);
+        return `${idx + 1}. ${row.room} | ${cat.titleEn} | ${row.swatchCode} | ${row.width}"W x ${row.height}"H (${row.mount}) | Qty ${row.quantity} | Wholesale: $${calc.lineWholesale.toFixed(2)}`;
+      }),
+      `------------------------------------------------------------`,
+      `Total Windows: ${totals.windowCount} | Wholesale Total (${discountPercent}% off): $${totals.wholesaleGrand.toFixed(2)} USD`,
+    ].join("\n");
+    await navigator.clipboard.writeText(lines);
+    notify(t("Wholesale PO copied to clipboard!", "批发订单明细已复制！"));
+  };
+
+  return (
+    <div className="min-h-screen bg-[#f5f6f3] text-[#172420]">
+      {/* Top Bar (Hidden when Printing Proposal) */}
+      <header className="sticky top-0 z-30 border-b border-[#dde3df] bg-[#102f28] text-white print:hidden">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <Link href="/" className="font-serif text-lg font-bold tracking-wider text-white">
+              BRAUN TRADE
+            </Link>
+            <span className="hidden rounded-full bg-[#d6aa58]/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#ecd091] sm:inline-block">
+              {t("B2B DEALER PORTAL", "批发经销商专属门户")}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs">
+            <Link href="/" className="rounded-lg px-3 py-1.5 text-[#c8dbd2] hover:bg-white/10">
+              {t("Storefront", "官网首页")}
+            </Link>
+            <a href="/erp" className="rounded-lg px-3 py-1.5 text-[#c8dbd2] hover:bg-white/10">
+              {t("Staff ERP", "员工 ERP")}
+            </a>
+            <button
+              type="button"
+              onClick={() => setLang(isZh ? "en" : "zh-CN")}
+              className="rounded-lg border border-white/25 px-3 py-1.5 font-semibold"
+            >
+              {isZh ? "EN" : "中文"}
+            </button>
+            {signedInEmail ? (
+              <span className="hidden rounded-lg bg-white/10 px-3 py-1.5 text-[11px] sm:inline-block">
+                {signedInEmail}
+              </span>
+            ) : (
+              <a href="/login" className="rounded-lg bg-[#d6aa58] px-3 py-1.5 font-bold text-[#102f28]">
+                {t("Dealer Sign In", "经销商登录")}
+              </a>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        {/* Sub-nav Tabs */}
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 print:hidden">
+          <div>
+            <h1 className="font-serif text-3xl text-[#143e34]">
+              {t("Rapid Multi-Window Ordering & Client Proposal Studio", "批发极速网格下单 & 终端客户报价单生成器")}
+            </h1>
+            <p className="mt-1 text-xs text-[#5d6c65]">
+              {t(
+                "Inspired by GraberDirect & Alta — enter an entire house in one grid, validate specs automatically, then switch to Client Proposal View to export a white-label PDF.",
+                "对标美国 GraberDirect / Alta 经销商门户：一表连续录入整屋窗位，自动校验尺寸与配件，一键切换「客户报价视图」隐藏拿货底价并打印 PDF。",
+              )}
+            </p>
+          </div>
+          <div className="flex rounded-xl border border-[#d6ddd9] bg-white p-1 text-xs font-semibold">
+            {(
+              [
+                ["grid", t("1. Rapid Order Grid", "1. 极速网格批单")],
+                ["proposal", t("2. Client Proposal PDF", "2. 生成对外报价单")],
+                ["orders", t(`3. Order Tracking (${remoteOrders.length})`, `3. 历史订单追踪 (${remoteOrders.length})`)],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTab(key)}
+                className={`rounded-lg px-3.5 py-2 transition ${
+                  tab === key ? "bg-[#143e34] text-white" : "text-[#475851] hover:bg-[#f2f6f4]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* TAB 1: RAPID MULTI-WINDOW GRID */}
+        {tab === "grid" && (
+          <div className="space-y-6">
+            {/* Project & Dealer Meta */}
+            <div className="grid gap-4 rounded-2xl border border-[#dfe6e1] bg-white p-5 shadow-xs md:grid-cols-4">
+              <label className="text-xs font-semibold text-[#3a4d45]">
+                {t("Dealer / Company Name", "经销商 / 公司名称")}
+                <input
+                  value={dealerCompany}
+                  onChange={(e) => setDealerCompany(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs font-normal"
+                />
+              </label>
+              <label className="text-xs font-semibold text-[#3a4d45]">
+                {t("Sidemark / Project Tag *", "项目唛头 / Sidemark *")}
+                <input
+                  value={sidemark}
+                  onChange={(e) => setSidemark(e.target.value)}
+                  placeholder="e.g. LILY CLAREMONT / 680 W Byron Ct"
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs font-normal"
+                />
+              </label>
+              <label className="text-xs font-semibold text-[#3a4d45]">
+                {t("Wholesale Tier Discount (%)", "批发折扣比例 (%)")}
+                <input
+                  type="number"
+                  min={0}
+                  max={60}
+                  value={discountPercent}
+                  onChange={(e) => setDiscountPercent(Math.min(60, Math.max(0, Number(e.target.value) || 0)))}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs font-normal"
+                />
+              </label>
+              <label className="text-xs font-semibold text-[#3a4d45]">
+                {t("Shipping & Lead Time", "物流方式与交期")}
+                <select
+                  value={shippingMode}
+                  onChange={(e) => setShippingMode(e.target.value as "air" | "ocean")}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] bg-white px-3 py-2 text-xs font-normal"
+                >
+                  <option value="air">{t("DHL Air Express (2–3 Weeks)", "DHL 空运直发（2–3 周）")}</option>
+                  <option value="ocean">{t("Ocean Freight (6–8 Weeks, -$50/unit)", "海运拼箱（6–8 周，每套省 $50）")}</option>
+                </select>
+              </label>
+
+              <label className="text-xs font-semibold text-[#3a4d45]">
+                {t("Project Address", "项目地址")}
+                <input
+                  value={projectAddress}
+                  onChange={(e) => setProjectAddress(e.target.value)}
+                  placeholder="Street, City, CA ZIP"
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs font-normal"
+                />
+              </label>
+              <label className="text-xs font-semibold text-[#3a4d45]">
+                {t("Delivery / Fulfillment", "交付方式")}
+                <select
+                  value={deliveryMode}
+                  onChange={(e) => setDeliveryMode(e.target.value as "pickup" | "install" | "ship")}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] bg-white px-3 py-2 text-xs font-normal"
+                >
+                  <option value="pickup">{t("Ontario Warehouse Pickup", "安大略仓库自提")}</option>
+                  <option value="install">{t("Braun White-Glove Install", "博朗代上门测量与安装")}</option>
+                  <option value="ship">{t("Direct Freight Shipping", "直接发物流送货")}</option>
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-[#3a4d45]">
+                {t("CA Seller's Permit # (Resale)", "加州免税证号 (Seller's Permit)")}
+                <input
+                  value={resalePermit}
+                  onChange={(e) => setResalePermit(e.target.value)}
+                  placeholder="SR-XX-XXXXXX"
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs font-normal"
+                />
+              </label>
+              <div className="flex items-end pb-1">
+                <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#d6ddd9] bg-[#f8faf8] px-3 py-2 text-xs font-semibold text-[#143e34]">
+                  <input type="checkbox" checked={taxExempt} onChange={(e) => setTaxExempt(e.target.checked)} />
+                  <span>{t("Resale Tax-Exempt (0% Sales Tax)", "持免税证免销售税 (0%)")}</span>
+                </label>
+              </div>
+            </div>
+
+            {/* Excel-Style Grid */}
+            <div className="overflow-hidden rounded-2xl border border-[#dfe6e1] bg-white shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edf1ee] bg-[#f8faf8] px-5 py-3.5">
+                <div className="text-xs font-bold text-[#143e34]">
+                  {t(`Window Schedule (${rows.length} lines · ${totals.windowCount} total units)`, `窗位批量清单（${rows.length} 行 · 共 ${totals.windowCount} 套）`)}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRows((prev) => [...prev, makeBlankRow(prev.length + 1)])}
+                    className="rounded-lg bg-[#143e34] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#1f594b]"
+                  >
+                    + {t("Add Window Row", "新增一行窗位")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const last = rows[rows.length - 1];
+                      if (!last) return;
+                      setRows((prev) => [
+                        ...prev,
+                        { ...last, id: `ROW-${Date.now()}-${prev.length + 1}`, room: `${last.room} (Copy)` },
+                      ]);
+                    }}
+                    className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-1.5 text-xs font-semibold text-[#31453e] hover:bg-[#f2f6f4]"
+                  >
+                    {t("Duplicate Last Row", "复制上一行")}
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[1060px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#e4eae6] bg-[#fcfdfb] text-[10px] uppercase tracking-wider text-[#6d7b75]">
+                      <th className="px-3 py-3">#</th>
+                      <th className="px-3 py-3">{t("Room", "房间")}</th>
+                      <th className="px-3 py-3">{t("Product", "品类")}</th>
+                      <th className="px-3 py-3">{t("Fabric / SKU", "面料号")}</th>
+                      <th className="px-3 py-3">{t("Style & Control", "款式与操控")}</th>
+                      <th className="px-3 py-3">{t("W\" × H\"", "宽 × 高 (英寸)")}</th>
+                      <th className="px-3 py-3">{t("Mount", "安装")}</th>
+                      <th className="px-3 py-3">{t("Qty", "数量")}</th>
+                      <th className="px-3 py-3">{t("Wholesale", "批发价")}</th>
+                      <th className="px-3 py-3">{t("Check", "校验")}</th>
+                      <th className="px-3 py-3" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#edf1ee]">
+                    {calculatedRows.map(({ row, calc }, idx) => {
+                      const cat = findCategory(row.categoryKey);
+                      return (
+                        <tr key={row.id} className={calc.hasErrors ? "bg-[#fff6f4]" : "hover:bg-[#f9fbfa]"}>
+                          <td className="px-3 py-2.5 font-mono text-[#7c8a84]">{idx + 1}</td>
+                          <td className="px-3 py-2.5">
+                            <input
+                              value={row.room}
+                              onChange={(e) => updateRow(row.id, { room: e.target.value })}
+                              className="w-28 rounded border border-[#d6ddd9] px-2 py-1.5 text-xs"
+                            />
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <select
+                              value={row.categoryKey}
+                              onChange={(e) => updateRow(row.id, { categoryKey: e.target.value as ProductCategoryKey })}
+                              className="w-36 rounded border border-[#d6ddd9] bg-white px-2 py-1.5 text-xs"
+                            >
+                              {STOREFRONT_CATEGORIES.map((c) => (
+                                <option key={c.key} value={c.key}>
+                                  {isZh ? c.titleZh : c.titleEn}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <select
+                              value={row.swatchCode}
+                              onChange={(e) => updateRow(row.id, { swatchCode: e.target.value })}
+                              className="w-40 rounded border border-[#d6ddd9] bg-white px-2 py-1.5 text-xs"
+                            >
+                              {cat.swatches.map((s) => (
+                                <option key={s.code} value={s.code}>
+                                  {s.code} · {isZh ? s.nameZh : s.nameEn}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <div className="flex flex-col gap-1">
+                              <select
+                                value={row.styleId}
+                                onChange={(e) => updateRow(row.id, { styleId: e.target.value })}
+                                className="w-44 rounded border border-[#d6ddd9] bg-white px-2 py-1 text-[11px]"
+                              >
+                                {cat.styles.map((st) => (
+                                  <option key={st.id} value={st.id}>
+                                    {isZh ? st.labelZh : st.labelEn}
+                                  </option>
+                                ))}
+                              </select>
+                              <select
+                                value={row.controlId}
+                                onChange={(e) => updateRow(row.id, { controlId: e.target.value })}
+                                className="w-44 rounded border border-[#d6ddd9] bg-white px-2 py-1 text-[11px]"
+                              >
+                                {cat.controls.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {isZh ? c.labelZh : c.labelEn}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="number"
+                                step="0.125"
+                                value={row.width}
+                                onChange={(e) => updateRow(row.id, { width: Number(e.target.value) || 0 })}
+                                className="w-16 rounded border border-[#d6ddd9] px-2 py-1.5 text-xs"
+                              />
+                              <span className="text-[#8a9892]">×</span>
+                              <input
+                                type="number"
+                                step="0.125"
+                                value={row.height}
+                                onChange={(e) => updateRow(row.id, { height: Number(e.target.value) || 0 })}
+                                className="w-16 rounded border border-[#d6ddd9] px-2 py-1.5 text-xs"
+                              />
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <select
+                              value={row.mount}
+                              onChange={(e) => updateRow(row.id, { mount: e.target.value as "Inside" | "Outside" })}
+                              className="rounded border border-[#d6ddd9] bg-white px-2 py-1.5 text-xs"
+                            >
+                              <option value="Inside">IM</option>
+                              <option value="Outside">OM</option>
+                            </select>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <input
+                              type="number"
+                              min={1}
+                              max={99}
+                              value={row.quantity}
+                              onChange={(e) => updateRow(row.id, { quantity: Math.max(1, Number(e.target.value) || 1) })}
+                              className="w-14 rounded border border-[#d6ddd9] px-2 py-1.5 text-xs"
+                            />
+                          </td>
+                          <td className="px-3 py-2.5 font-bold text-[#143e34]">
+                            ${calc.lineWholesale.toFixed(2)}
+                            <div className="text-[10px] font-normal text-[#7e8d87]">
+                              {t("List", "牌价")} ${calc.lineRetail.toFixed(0)}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            {calc.hasErrors ? (
+                              <span
+                                title={calc.issues.map((i) => (isZh ? i.zh : i.en)).join(" | ")}
+                                className="inline-block rounded-full bg-[#fae6e1] px-2 py-0.5 text-[10px] font-bold text-[#a93b21]"
+                              >
+                                ⛔ {t("Fix Size", "超限")}
+                              </span>
+                            ) : (
+                              <span className="inline-block rounded-full bg-[#e4f3eb] px-2 py-0.5 text-[10px] font-bold text-[#196245]">
+                                ✓ OK
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            {rows.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => setRows((prev) => prev.filter((x) => x.id !== row.id))}
+                                className="text-[#a54c38] hover:underline"
+                              >
+                                ×
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Bottom Action Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#e4eae6] bg-[#143e34] px-6 py-4 text-white">
+                <div className="flex flex-wrap gap-6 text-xs">
+                  <div>
+                    <span className="block text-[10px] text-[#a7c2b7]">{t("LIST RETAIL", "牌价合计")}</span>
+                    <strong className="text-base">${totals.listRetail.toFixed(2)}</strong>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-[#ecd091]">
+                      {t(`YOUR WHOLESALE (${discountPercent}% OFF)`, `您的批发总价（${discountPercent}% 折扣）`)}
+                    </span>
+                    <strong className="font-serif text-2xl text-[#ecd091]">${totals.wholesaleGrand.toFixed(2)}</strong>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-[#a7c2b7]">
+                      {t(`CLIENT PROPOSAL (+${clientMarkupPercent}%)`, `对外客户报价（+${clientMarkupPercent}%）`)}
+                    </span>
+                    <strong className="text-base">${totals.clientGrand.toFixed(2)}</strong>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTab("proposal")}
+                    className="rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/20"
+                  >
+                    {t("Generate Client Proposal →", "一键生成客户报价单 →")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void copyFactoryOrPoSummary("wholesale")}
+                    className="rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/20"
+                  >
+                    {t("Copy PO", "复制批发单")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void copyFactoryOrPoSummary("factory")}
+                    className="rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/20"
+                  >
+                    {t("China Factory PO", "复制中英工厂单")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submitting || totals.errorCount > 0}
+                    onClick={() => void saveLocalDraftAndSubmit()}
+                    className="rounded-xl bg-[#d6aa58] px-5 py-2.5 text-xs font-bold text-[#143e34] hover:bg-[#e4bc6e] disabled:opacity-45"
+                  >
+                    {submitting ? t("Submitting...", "提交中...") : t("Submit Order to Braun", "提交正式批发单")}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: WHITE-LABEL CLIENT PROPOSAL GENERATOR */}
+        {tab === "proposal" && (
+          <div className="space-y-6">
+            {/* Controls (hidden on print) */}
+            <div className="grid gap-4 rounded-2xl border border-[#dfe6e1] bg-white p-5 shadow-xs md:grid-cols-5 print:hidden">
+              <label className="text-xs font-semibold text-[#3a4d45]">
+                {t("Your Markup Over Wholesale (%)", "您的加价比例 (%)")}
+                <input
+                  type="number"
+                  min={0}
+                  max={300}
+                  value={clientMarkupPercent}
+                  onChange={(e) => setClientMarkupPercent(Math.max(0, Number(e.target.value) || 0))}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs"
+                />
+              </label>
+              <label className="text-xs font-semibold text-[#3a4d45]">
+                {t("Measure & Installation Fee ($)", "测量与安装施工费 ($)")}
+                <input
+                  type="number"
+                  min={0}
+                  value={measureInstallFee}
+                  onChange={(e) => setMeasureInstallFee(Math.max(0, Number(e.target.value) || 0))}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs"
+                />
+              </label>
+              <label className="text-xs font-semibold text-[#3a4d45]">
+                {t("Client Sales Tax (%)", "客户销售税 (%)")}
+                <input
+                  type="number"
+                  step="0.25"
+                  min={0}
+                  max={15}
+                  value={salesTaxRate}
+                  onChange={(e) => setSalesTaxRate(Math.max(0, Number(e.target.value) || 0))}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs"
+                />
+              </label>
+              <div className="flex items-end pb-1">
+                <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#d6ddd9] bg-[#f8faf8] px-3 py-2 text-xs font-semibold text-[#143e34]">
+                  <input
+                    type="checkbox"
+                    checked={hideWholesaleCost}
+                    onChange={(e) => setHideWholesaleCost(e.target.checked)}
+                  />
+                  <span>{t("Hide Wholesale Cost", "隐藏批发拿货底价")}</span>
+                </label>
+              </div>
+              <div className="flex items-end">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="w-full rounded-xl bg-[#143e34] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#1f594b]"
+                >
+                  🖨 {t("Print / Save PDF", "打印 / 导出 PDF")}
+                </button>
+              </div>
+            </div>
+
+            {/* Print-Ready Proposal Sheet */}
+            <div className="rounded-2xl border border-[#dfe6e1] bg-white p-8 shadow-sm print:border-0 print:shadow-none">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#e5eae7] pb-6">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#9b7630]">
+                    {t("CUSTOM WINDOW TREATMENT PROPOSAL", "定制窗帘项目正式报价单")}
+                  </div>
+                  <h2 className="mt-1 font-serif text-3xl text-[#143e34]">{dealerCompany || "Custom Window Studio"}</h2>
+                  <div className="mt-1 text-xs text-[#617069]">
+                    {dealerContact && <span>{dealerContact} · </span>}
+                    <span>{t("Date", "日期")}: {new Date().toISOString().slice(0, 10)}</span>
+                  </div>
+                </div>
+                <div className="text-right text-xs text-[#4b5b54]">
+                  <div className="font-bold text-[#143e34]">
+                    {t("Project / Sidemark", "项目名称")}: {sidemark || "—"}
+                  </div>
+                  <div className="mt-1">{projectAddress || t("Southern California Residence", "南加州住宅项目")}</div>
+                  <div className="mt-1 text-[11px] text-[#7c8a84]">
+                    {t("Estimated Lead Time", "预计工期")}:{" "}
+                    {shippingMode === "ocean" ? t("6–8 Weeks", "6–8 周（海运）") : t("2–3 Weeks", "2–3 周（空运）")}
+                  </div>
+                </div>
+              </div>
+
+              <table className="mt-6 w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b-2 border-[#143e34] text-[10px] uppercase tracking-wider text-[#586761]">
+                    <th className="py-2.5">#</th>
+                    <th className="py-2.5">{t("Room / Location", "房间")}</th>
+                    <th className="py-2.5">{t("Product & Fabric Specification", "产品与面料规格")}</th>
+                    <th className="py-2.5">{t("Dimensions", "尺寸")}</th>
+                    <th className="py-2.5 text-right">{t("Qty", "数量")}</th>
+                    {!hideWholesaleCost && <th className="py-2.5 text-right text-[#9b7630]">{t("Wholesale", "批发底价")}</th>}
+                    <th className="py-2.5 text-right">{t("Client Price", "客户报价")}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#edf1ee]">
+                  {calculatedRows.map(({ row, calc, clientLinePrice }, idx) => {
+                    const cat = findCategory(row.categoryKey);
+                    const sw = cat.swatches.find((s) => s.code === row.swatchCode);
+                    const st = cat.styles.find((s) => s.id === row.styleId);
+                    const ctrl = cat.controls.find((c) => c.id === row.controlId);
+                    return (
+                      <tr key={row.id}>
+                        <td className="py-3 font-mono text-[#7c8a84]">{idx + 1}</td>
+                        <td className="py-3 font-semibold text-[#143e34]">{row.room}</td>
+                        <td className="py-3">
+                          <div className="font-semibold text-[#172420]">
+                            {isZh ? cat.titleZh : cat.titleEn} — {sw ? (isZh ? sw.nameZh : sw.nameEn) : row.swatchCode}
+                          </div>
+                          <div className="text-[11px] text-[#6a7872]">
+                            {st ? (isZh ? st.labelZh : st.labelEn) : ""} · {ctrl ? (isZh ? ctrl.labelZh : ctrl.labelEn) : ""} ·{" "}
+                            {row.mount} Mount
+                          </div>
+                        </td>
+                        <td className="py-3 font-mono">
+                          {row.width}&quot; W × {row.height}&quot; H
+                        </td>
+                        <td className="py-3 text-right">{row.quantity}</td>
+                        {!hideWholesaleCost && (
+                          <td className="py-3 text-right font-semibold text-[#9b7630]">
+                            ${calc.lineWholesale.toFixed(2)}
+                          </td>
+                        )}
+                        <td className="py-3 text-right font-bold text-[#143e34]">${clientLinePrice.toFixed(2)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+
+              <div className="mt-6 flex flex-col items-end gap-1.5 border-t border-[#e5eae7] pt-5 text-xs">
+                <div className="flex w-72 justify-between">
+                  <span className="text-[#64736c]">{t("Custom Window Treatments Subtotal", "窗帘产品小计")}</span>
+                  <span className="font-semibold">${totals.clientProductSubtotal.toFixed(2)}</span>
+                </div>
+                <div className="flex w-72 justify-between">
+                  <span className="text-[#64736c]">{t("Professional Measure & Installation", "专业测量与安装费")}</span>
+                  <span className="font-semibold">${measureInstallFee.toFixed(2)}</span>
+                </div>
+                <div className="flex w-72 justify-between">
+                  <span className="text-[#64736c]">{t(`Sales Tax (${salesTaxRate}%)`, `销售税 (${salesTaxRate}%)`)}</span>
+                  <span className="font-semibold">${totals.clientTax.toFixed(2)}</span>
+                </div>
+                <div className="mt-2 flex w-72 justify-between border-t border-[#143e34] pt-2 text-base font-bold text-[#143e34]">
+                  <span>{t("Proposal Grand Total", "报价总计 (USD)")}</span>
+                  <span>${totals.clientGrand.toFixed(2)}</span>
+                </div>
+                <div className="flex w-72 justify-between text-[11px] text-[#64736c]">
+                  <span>{t("50% Deposit to Start Production", "50% 定金（确认即下单生产）")}</span>
+                  <span>${(totals.clientGrand / 2).toFixed(2)}</span>
+                </div>
+                {!hideWholesaleCost && (
+                  <div className="mt-2 w-72 rounded-lg bg-[#eef6f1] px-3 py-2 text-[11px] text-[#175740] print:hidden">
+                    {t("Internal Dealer Margin Preview", "内部毛利参考")}：<strong>+${totals.dealerGrossProfit.toFixed(2)}</strong>{" "}
+                    （{t("product spread only", "不含安装费差价")}）
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: LIVE ORDER TRACKING */}
+        {tab === "orders" && (
+          <div className="rounded-2xl border border-[#dfe6e1] bg-white p-6 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-serif text-xl text-[#143e34]">{t("Your Submitted Orders", "已提交订单与实时进度")}</h2>
+                <p className="text-xs text-[#64736c]">
+                  {t(
+                    "Live synced with Braun D1 cloud database when signed in.",
+                    "登录后自动同步博朗云端 D1 订单、电子签字、生产进度与物流单号。",
+                  )}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <a href="/customer-portal" className="rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs font-semibold text-[#143e34]">
+                  {t("Open Customer Portal", "打开客户全旅程门户")}
+                </a>
+                <a href="/z-series-quote" className="rounded-lg bg-[#143e34] px-3 py-2 text-xs font-bold text-white">
+                  {t("Z-Series 800-SKU Sheet", "Z 系列 800 规格表")}
+                </a>
+              </div>
+            </div>
+
+            {remoteOrders.length === 0 ? (
+              <div className="mt-6 rounded-xl border border-dashed border-[#d6ddd9] p-10 text-center text-xs text-[#6c7a74]">
+                {signedInEmail
+                  ? t("No cloud orders found for your account yet. Use Tab 1 to create your first order.", "您的账号暂无云端订单，可在“极速网格批单”中创建首单。")
+                  : t("Sign in with your Trade Dealer account to view live production & DHL tracking.", "请先登录经销商账号以查看实时生产与 DHL 物流进度。")}
+              </div>
+            ) : (
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#e4eae6] text-[10px] uppercase text-[#7b8983]">
+                      <th className="py-2.5">{t("Order #", "订单号")}</th>
+                      <th className="py-2.5">{t("Project / Sidemark", "项目代号")}</th>
+                      <th className="py-2.5">{t("Status", "生产状态")}</th>
+                      <th className="py-2.5">{t("Payment", "付款状态")}</th>
+                      <th className="py-2.5 text-right">{t("Total", "金额")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#edf1ee]">
+                    {remoteOrders.map((o) => (
+                      <tr key={o.id}>
+                        <td className="py-3 font-mono font-bold text-[#143e34]">{o.orderNumber}</td>
+                        <td className="py-3">{o.projectName || "—"}</td>
+                        <td className="py-3">{o.status || "Draft"}</td>
+                        <td className="py-3">{o.paymentStatus || "Unpaid"}</td>
+                        <td className="py-3 text-right font-bold">
+                          ${Number(o.wholesaleTotal ?? o.grandTotal ?? 0).toFixed(2)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-50 rounded-xl bg-[#143e34] px-5 py-3 text-xs font-semibold text-white shadow-2xl print:hidden">
+          ✓ {toast}
+        </div>
+      )}
+    </div>
+  );
+}
+
