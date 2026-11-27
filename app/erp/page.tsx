@@ -166,17 +166,23 @@ type D1HardwarePart = {
   leadTimeDays?: number;
 };
 
-const ORDER_STAGE_OPTIONS: Array<{ value: string; zh: string; en: string }> = [
-  { value: "draft", zh: "草稿 (Draft)", en: "Draft" },
-  { value: "quoted", zh: "已报价 (Quoted)", en: "Quoted" },
-  { value: "confirmed", zh: "已签单收定金 (Confirmed)", en: "Confirmed" },
-  { value: "in_production", zh: "广州工厂生产中 (In Production)", en: "In Production" },
-  { value: "ready_to_ship", zh: "工厂完工待发 (Ready to Ship)", en: "Ready to Ship" },
-  { value: "shipped", zh: "DHL/海运在途 (Shipped)", en: "Shipped" },
-  { value: "installation_scheduled", zh: "已排期安装 (Install Scheduled)", en: "Install Scheduled" },
-  { value: "installed", zh: "已安装完工 (Installed)", en: "Installed" },
-  { value: "completed", zh: "尾款结清归档 (Completed)", en: "Completed" },
+const ORDER_STAGE_OPTIONS: Array<{ value: string; zh: string; en: string; badgeClass: string }> = [
+  { value: "draft", zh: "草稿", en: "Draft", badgeClass: "bg-[#f1f3f2] text-[#4b5c55]" },
+  { value: "quoted", zh: "已报价", en: "Quoted", badgeClass: "bg-[#fdf4df] text-[#8c6115]" },
+  { value: "confirmed", zh: "已签单收定金", en: "Confirmed", badgeClass: "bg-[#e7f1fb] text-[#1c5286]" },
+  { value: "in_production", zh: "广州生产中", en: "In Production", badgeClass: "bg-[#ede8fb] text-[#52309b]" },
+  { value: "ready_to_ship", zh: "完工待发", en: "Ready to Ship", badgeClass: "bg-[#e4f3f6] text-[#175e70]" },
+  { value: "shipped", zh: "DHL/海运在途", en: "Shipped", badgeClass: "bg-[#dff2ea] text-[#176148]" },
+  { value: "installation_scheduled", zh: "已排期安装", en: "Install Scheduled", badgeClass: "bg-[#fdf1e6] text-[#9b4b15]" },
+  { value: "installed", zh: "已安装完工", en: "Installed", badgeClass: "bg-[#e1f5e9] text-[#17683e]" },
+  { value: "completed", zh: "尾款结清", en: "Completed", badgeClass: "bg-[#143e34] text-white" },
 ];
+
+function getStageMeta(status: string, isZh: boolean) {
+  const found = ORDER_STAGE_OPTIONS.find((s) => s.value === status);
+  if (!found) return { label: status, badgeClass: "bg-[#e8f2ee] text-[#1b5a47]" };
+  return { label: isZh ? found.zh : found.en, badgeClass: found.badgeClass };
+}
 
 const FACTORY_STATUS_OPTIONS = ["queued", "in_production", "qc", "completed", "shipped", "received"] as const;
 
@@ -266,6 +272,7 @@ export default function UnifiedStaffErpPage() {
   const [orderSearch, setOrderSearch] = useState("");
   const [globalQuery, setGlobalQuery] = useState("");
   const [orderPayFilter, setOrderPayFilter] = useState<"all" | "unpaid" | "paid">("all");
+  const [orderStageFilter, setOrderStageFilter] = useState<string>("all");
   const [selectedOrder, setSelectedOrder] = useState<D1Order | null>(null);
   const [selectedOrderItems, setSelectedOrderItems] = useState<D1OrderItem[]>([]);
   const [loadingOrderItems, setLoadingOrderItems] = useState(false);
@@ -946,9 +953,25 @@ ${
     return { totalRevenue, totalBalance, unpaidCount, pendingSigs };
   }, [orders, invoices]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSelectedOrder(null);
+        setNewOrderOpen(false);
+        setNewCustomerOpen(false);
+        setPayInvoice(null);
+        setTeamOpen(false);
+        setGlobalQuery("");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
     return orders.filter((o) => {
+      if (orderStageFilter !== "all" && o.status !== orderStageFilter) return false;
       if (orderPayFilter === "unpaid" && Number(o.balanceDue || 0) <= 0.01) return false;
       if (orderPayFilter === "paid" && Number(o.balanceDue || 0) > 0.01) return false;
       if (!q) return true;
@@ -956,7 +979,7 @@ ${
         .toLowerCase()
         .includes(q);
     });
-  }, [orders, orderSearch, orderPayFilter]);
+  }, [orders, orderSearch, orderPayFilter, orderStageFilter]);
 
   const filteredZSeries = useMemo(() => {
     const q = skuSearch.trim().toLowerCase();
@@ -1307,6 +1330,45 @@ ${
               </div>
             </div>
 
+            {/* Visual Order Pipeline Funnel (click any stage to filter Orders) */}
+            {orders.length > 0 && (
+              <div className="rounded-2xl border border-[#dfe6e1] bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <div className="text-xs font-bold uppercase tracking-wider text-[#9b7630]">
+                    {t("全公司订单进度漏斗（点击任意阶段直达筛选）", "LIVE ORDER PIPELINE (CLICK STAGE TO FILTER)")}
+                  </div>
+                  <span className="text-[11px] font-semibold text-[#55665f]">
+                    {t("订单总金额：", "Pipeline Value: ")}${kpis.totalRevenue.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                  </span>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                  {(["draft", "quoted", "confirmed", "in_production", "shipped", "installation_scheduled"] as const).map((st) => {
+                    const meta = getStageMeta(st, isZh);
+                    const count = orders.filter((o) => o.status === st).length;
+                    const amt = orders.filter((o) => o.status === st).reduce((s, o) => s + Number(o.grandTotal || 0), 0);
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => {
+                          setOrderStageFilter(st);
+                          setOrdersSubView("orders");
+                          setTab("orders");
+                        }}
+                        className="rounded-xl border border-[#e3eae6] bg-[#f9fbfa] p-3 text-left transition hover:border-[#143e34] hover:bg-[#eef5f1]"
+                      >
+                        <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}>
+                          {meta.label}
+                        </span>
+                        <div className="mt-2 font-serif text-2xl text-[#143e34]">{count}</div>
+                        <div className="text-[10px] text-[#6d7b75]">${amt.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Quick Role Actions */}
             <div className="rounded-2xl border border-[#dfe6e1] bg-white p-6 shadow-xs">
               <div className="text-xs font-bold uppercase tracking-wider text-[#9b7630]">
@@ -1630,6 +1692,35 @@ ${
               </div>
             ) : (
               <>
+            {/* Stage Pipeline Filter Pills */}
+            <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+              <button
+                type="button"
+                onClick={() => setOrderStageFilter("all")}
+                className={`rounded-full px-3 py-1 transition ${
+                  orderStageFilter === "all" ? "bg-[#143e34] text-white" : "border border-[#d6ddd9] bg-white text-[#485952] hover:border-[#143e34]"
+                }`}
+              >
+                {t(`全部阶段 (${orders.length})`, `All Stages (${orders.length})`)}
+              </button>
+              {ORDER_STAGE_OPTIONS.filter((st) => orders.some((o) => o.status === st.value) || orderStageFilter === st.value).map((st) => {
+                const cnt = orders.filter((o) => o.status === st.value).length;
+                const active = orderStageFilter === st.value;
+                return (
+                  <button
+                    key={st.value}
+                    type="button"
+                    onClick={() => setOrderStageFilter(st.value)}
+                    className={`rounded-full px-3 py-1 transition ${
+                      active ? "bg-[#143e34] text-white" : "border border-[#d6ddd9] bg-white text-[#485952] hover:border-[#143e34]"
+                    }`}
+                  >
+                    {isZh ? st.zh : st.en} ({cnt})
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#dfe6e1] bg-white p-3">
               <input
                 value={orderSearch}
@@ -1690,9 +1781,14 @@ ${
                           <div className="text-[11px] text-[#7c8a84]">{o.projectAddress || ""}</div>
                         </td>
                         <td className="px-4 py-3">
-                          <span className="rounded-full bg-[#e8f2ee] px-2.5 py-0.5 text-[10px] font-bold text-[#1b5a47]">
-                            {o.status}
-                          </span>
+                          {(() => {
+                            const meta = getStageMeta(o.status, isZh);
+                            return (
+                              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}>
+                                {meta.label}
+                              </span>
+                            );
+                          })()}
                         </td>
                         <td className="px-4 py-3 text-right font-semibold">${Number(o.grandTotal || 0).toFixed(2)}</td>
                         <td className={`px-4 py-3 text-right font-bold ${Number(o.balanceDue || 0) > 0 ? "text-[#b45439]" : "text-[#2c7a5b]"}`}>

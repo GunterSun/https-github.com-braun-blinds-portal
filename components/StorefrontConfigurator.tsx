@@ -80,11 +80,45 @@ export const StorefrontConfigurator = forwardRef<
   const [includeRemote, setIncludeRemote] = useState(false);
   const [shippingMode, setShippingMode] = useState<"air" | "ocean">("air");
 
-  const [cart, setCart] = useState<ProjectCartItem[]>([]);
-  const [swatches, setSwatches] = useState<SwatchRequestItem[]>([]);
+  const [cart, setCart] = useState<ProjectCartItem[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const saved = JSON.parse(localStorage.getItem("braun-storefront-cart-v1") || "[]");
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+  const [swatches, setSwatches] = useState<SwatchRequestItem[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const saved = JSON.parse(localStorage.getItem("braun-storefront-swatches-v1") || "[]");
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
   const [swatchSubmitted, setSwatchSubmitted] = useState(false);
   const [swatchAddress, setSwatchAddress] = useState({ name: "", email: "", phone: "", address: "" });
   const [toast, setToast] = useState("");
+
+  const persistCart = (next: ProjectCartItem[]) => {
+    setCart(next);
+    try {
+      localStorage.setItem("braun-storefront-cart-v1", JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
+
+  const persistSwatches = (next: SwatchRequestItem[]) => {
+    setSwatches(next);
+    try {
+      localStorage.setItem("braun-storefront-swatches-v1", JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
 
   const selectCategory = (nextKey: ProductCategoryKey) => {
     const nextCat = findCategory(nextKey);
@@ -164,8 +198,8 @@ export const StorefrontConfigurator = forwardRef<
       showToast(t("Up to 6 free swatches per kit", "每次最多申领 6 块免费色卡"));
       return;
     }
-    setSwatches((prev) => [
-      ...prev,
+    persistSwatches([
+      ...swatches,
       {
         code: activeSwatch.code,
         name: isZh ? activeSwatch.nameZh : activeSwatch.nameEn,
@@ -198,7 +232,7 @@ export const StorefrontConfigurator = forwardRef<
       quantity,
       lineRetail: pricing.lineRetail,
     };
-    setCart((prev) => [...prev, item]);
+    persistCart([...cart, item]);
     showToast(t("Added window to your Project Quote", "已加入您的项目清单"));
   };
 
@@ -914,7 +948,21 @@ ${list.map((x, i) => `<tr><td>${i + 1}</td><td><strong>${x.room}</strong></td><t
                         <span className="font-semibold text-[#143e34]">${item.lineRetail.toFixed(2)}</span>
                         <button
                           type="button"
-                          onClick={() => setCart((prev) => prev.filter((x) => x.id !== item.id))}
+                          title={t("Duplicate window", "复制一扇同规格窗")}
+                          onClick={() => {
+                            persistCart([
+                              ...cart,
+                              { ...item, id: `WIN-${Date.now().toString().slice(-5)}-${cart.length + 1}`, room: `${item.room} (Copy)` },
+                            ]);
+                            showToast(t("Cloned window in estimate", "已复制一扇同规格窗"));
+                          }}
+                          className="rounded bg-[#eef5f1] px-1.5 py-0.5 text-[10px] font-semibold text-[#143e34] hover:bg-[#dcebe3]"
+                        >
+                          {t("Copy", "复制")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => persistCart(cart.filter((x) => x.id !== item.id))}
                           className="text-[#a54c38] hover:underline"
                         >
                           ×
@@ -967,7 +1015,7 @@ ${list.map((x, i) => `<tr><td>${i + 1}</td><td><strong>${x.room}</strong></td><t
                         <span>{s.code}</span>
                         <button
                           type="button"
-                          onClick={() => setSwatches((p) => p.filter((x) => x.code !== s.code))}
+                          onClick={() => persistSwatches(swatches.filter((x) => x.code !== s.code))}
                           className="ml-1 text-[#994331]"
                         >
                           ×

@@ -73,11 +73,43 @@ export default function TradeWholesalePortalPage() {
   const t = (en: string, zh: string) => (isZh ? zh : en);
 
   const [tab, setTab] = useState<"grid" | "proposal" | "orders">("grid");
-  const [dealerCompany, setDealerCompany] = useState("Purrfect Shutters / Trade Partner");
+  const [dealerCompany, setDealerCompany] = useState(() => {
+    if (typeof window === "undefined") return "Purrfect Shutters / Trade Partner";
+    try {
+      const d = JSON.parse(localStorage.getItem("braun-trade-draft-v1") || "null");
+      return d?.dealerCompany || "Purrfect Shutters / Trade Partner";
+    } catch {
+      return "Purrfect Shutters / Trade Partner";
+    }
+  });
   const [dealerContact, setDealerContact] = useState("");
-  const [sidemark, setSidemark] = useState("");
-  const [projectAddress, setProjectAddress] = useState("");
-  const [resalePermit, setResalePermit] = useState("");
+  const [sidemark, setSidemark] = useState(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      const d = JSON.parse(localStorage.getItem("braun-trade-draft-v1") || "null");
+      return d?.sidemark || "";
+    } catch {
+      return "";
+    }
+  });
+  const [projectAddress, setProjectAddress] = useState(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      const d = JSON.parse(localStorage.getItem("braun-trade-draft-v1") || "null");
+      return d?.projectAddress || "";
+    } catch {
+      return "";
+    }
+  });
+  const [resalePermit, setResalePermit] = useState(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      const d = JSON.parse(localStorage.getItem("braun-trade-draft-v1") || "null");
+      return d?.resalePermit || "";
+    } catch {
+      return "";
+    }
+  });
   const [taxExempt, setTaxExempt] = useState(true);
   const [discountPercent, setDiscountPercent] = useState(20);
   const [shippingMode, setShippingMode] = useState<"air" | "ocean">("air");
@@ -89,7 +121,17 @@ export default function TradeWholesalePortalPage() {
   const [salesTaxRate, setSalesTaxRate] = useState(9.5);
   const [hideWholesaleCost, setHideWholesaleCost] = useState(true);
 
-  const [rows, setRows] = useState<GridWindowRow[]>(() => [makeBlankRow(1), makeBlankRow(2)]);
+  const [rows, setRows] = useState<GridWindowRow[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const d = JSON.parse(localStorage.getItem("braun-trade-draft-v1") || "null");
+        if (Array.isArray(d?.rows) && d.rows.length > 0) return d.rows;
+      } catch {
+        // ignore
+      }
+    }
+    return [makeBlankRow(1), makeBlankRow(2)];
+  });
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
   const [remoteOrders, setRemoteOrders] = useState<RemoteOrderSummary[]>([]);
@@ -98,12 +140,30 @@ export default function TradeWholesalePortalPage() {
   const [toast, setToast] = useState("");
 
   useEffect(() => {
+    try {
+      localStorage.setItem(
+        "braun-trade-draft-v1",
+        JSON.stringify({ dealerCompany, sidemark, projectAddress, resalePermit, rows }),
+      );
+    } catch {
+      // ignore storage quota
+    }
+  }, [dealerCompany, sidemark, projectAddress, resalePermit, rows]);
+
+  useEffect(() => {
     fetch("/api/v4/auth/me", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.authenticated && data.user?.email) {
           setSignedInEmail(data.user.email);
           if (data.user.displayName) setDealerContact(data.user.displayName);
+          // Load live V4 D1 orders for the Submitted Orders tab
+          void fetch("/api/v4/orders?pageSize=50", { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+              if (Array.isArray(d?.orders) && d.orders.length > 0) setRemoteOrders(d.orders);
+            })
+            .catch(() => {});
         }
       })
       .catch(() => {});
@@ -111,7 +171,9 @@ export default function TradeWholesalePortalPage() {
     fetch("/api/orders", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (Array.isArray(data?.orders)) setRemoteOrders(data.orders);
+        if (Array.isArray(data?.orders) && data.orders.length > 0) {
+          setRemoteOrders((prev) => (prev.length > 0 ? prev : data.orders));
+        }
       })
       .catch(() => {});
 
