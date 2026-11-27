@@ -112,6 +112,37 @@ export const CORNICE_STYLE_PARAM_MAP: Record<string, string> = {
   "partial-arch": "Partial Arch",
 };
 
+export type FabricPriceGradeOption = {
+  grade: string;
+  labelEn: string;
+  labelZh: string;
+  multiplier: number;
+};
+
+export const FABRIC_PRICE_GRADES: FabricPriceGradeOption[] = [
+  { grade: "A", labelEn: "Grade A (0.90×)", labelZh: "A 级 (0.90×)", multiplier: 0.9 },
+  { grade: "B", labelEn: "Grade B (1.00×)", labelZh: "B 级 (1.00×)", multiplier: 1.0 },
+  { grade: "C", labelEn: "Grade C (1.10×)", labelZh: "C 级 (1.10×)", multiplier: 1.1 },
+  { grade: "D", labelEn: "Grade D (1.20×)", labelZh: "D 级 (1.20×)", multiplier: 1.2 },
+  { grade: "E", labelEn: "Grade E (1.30×)", labelZh: "E 级 (1.30×)", multiplier: 1.3 },
+  { grade: "F", labelEn: "Grade F (1.40×)", labelZh: "F 级 (1.40×)", multiplier: 1.4 },
+  { grade: "G", labelEn: "Grade G (1.50×)", labelZh: "G 级 (1.50×)", multiplier: 1.5 },
+  { grade: "H", labelEn: "Grade H (1.60×)", labelZh: "H 级 (1.60×)", multiplier: 1.6 },
+  { grade: "I", labelEn: "Grade I (1.70×)", labelZh: "I 级 (1.70×)", multiplier: 1.7 },
+  { grade: "J", labelEn: "Grade J (1.80×)", labelZh: "J 级 (1.80×)", multiplier: 1.8 },
+  { grade: "K", labelEn: "Grade K (1.90×)", labelZh: "K 级 (1.90×)", multiplier: 1.9 },
+  { grade: "L", labelEn: "Grade L (2.00×)", labelZh: "L 级 (2.00×)", multiplier: 2.0 },
+  { grade: "M", labelEn: "Grade M (2.15×)", labelZh: "M 级 (2.15×)", multiplier: 2.15 },
+  { grade: "N", labelEn: "Grade N (2.30×)", labelZh: "N 级 (2.30×)", multiplier: 2.3 },
+];
+
+export function findFabricGradeMultiplier(grade?: string): number {
+  const clean = (grade || "").trim().toUpperCase();
+  if (!clean) return 1.0;
+  const match = FABRIC_PRICE_GRADES.find((g) => g.grade === clean);
+  return match ? match.multiplier : 1.0;
+}
+
 export function findRemoteOption(id?: string): RemoteOption {
   return REMOTE_OPTIONS.find((r) => r.id === id) || REMOTE_OPTIONS[0];
 }
@@ -389,6 +420,8 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
 export type ConfigCalculationInput = {
   categoryKey: ProductCategoryKey;
   swatchCode: string;
+  priceGrade?: string;
+  manualUnitPrice?: number | null;
   styleId: string;
   controlId: string;
   liningId: string;
@@ -419,6 +452,7 @@ export type ConfigCalculationResult = {
   lineWholesale: number;
   remoteOneTime: number;
   hubOneTime: number;
+  isManualPrice: boolean;
   areaSqFt: number;
   areaSqM: number;
   zSeriesItem: ZSeriesCatalogItem | null;
@@ -432,10 +466,13 @@ export function findCategory(key: ProductCategoryKey): CategorySpec {
 
 export function calculateConfiguredWindow(input: ConfigCalculationInput): ConfigCalculationResult {
   const cat = findCategory(input.categoryKey);
-  const swatch = cat.swatches.find((s) => s.code === input.swatchCode) || cat.swatches[0];
+  const swatchCodeClean = (input.swatchCode || "").trim();
+  const swatch =
+    cat.swatches.find((s) => s.code.toUpperCase() === swatchCodeClean.toUpperCase()) || cat.swatches[0];
   const style = cat.styles.find((s) => s.id === input.styleId) || cat.styles[0];
   const control = cat.controls.find((c) => c.id === input.controlId) || cat.controls[0];
   const lining = cat.linings.find((l) => l.id === input.liningId) || cat.linings[0];
+  const gradeMultiplier = findFabricGradeMultiplier(input.priceGrade);
 
   const resolvedRemoteId = input.remoteId ?? (input.includeRemote ? "1ch" : "none");
   const resolvedHubId = input.hubId ?? (input.includeAlexaHub ? "aok-ac520" : "none");
@@ -454,9 +491,10 @@ export function calculateConfiguredWindow(input: ConfigCalculationInput): Config
   if (input.categoryKey === "z-series") {
     zSeriesItem =
       Z_SERIES_CATALOG.find(
-        (item) => item.fabricCode === swatch.code && item.productCode === style.id,
+        (item) => item.fabricCode.toUpperCase() === swatchCodeClean.toUpperCase() && item.productCode === style.id,
       ) ||
-      Z_SERIES_CATALOG.find((item) => item.fabricCode === swatch.code) ||
+      Z_SERIES_CATALOG.find((item) => item.fabricCode.toUpperCase() === swatchCodeClean.toUpperCase()) ||
+      Z_SERIES_CATALOG.find((item) => item.productCode === style.id) ||
       Z_SERIES_CATALOG[0];
   }
 
@@ -540,20 +578,20 @@ export function calculateConfiguredWindow(input: ConfigCalculationInput): Config
 
   let baseUnit = 0;
   if (input.categoryKey === "z-series" && zSeriesItem) {
-    baseUnit = zSeriesItem.retail * areaSqM * lining.multiplier;
+    baseUnit = zSeriesItem.retail * areaSqM * lining.multiplier * gradeMultiplier;
   } else if (input.categoryKey === "drapery") {
     const rate = swatch.ratePerPanelInch ?? 2.7;
     const heightFactor = height > 108 ? 1 + (height - 108) * 0.006 : 1;
-    baseUnit = Math.max(160, width * rate * heightFactor) * lining.multiplier;
+    baseUnit = Math.max(160, width * rate * heightFactor) * lining.multiplier * gradeMultiplier;
   } else if (input.categoryKey === "cornice") {
     // Official Braun Cornice Formula (synced with 窗帘盒报价.html / public/cornice.html)
     const corniceBase = 90 + Math.max(0, width - 30) * 3;
     const heightFactor = height <= 9 ? 1.0 : height <= 15 ? 1.1 : 1.2;
     const shapeFactor = style.id === "linear" ? 1.0 : 1.2;
-    baseUnit = corniceBase * heightFactor * shapeFactor * lining.multiplier;
+    baseUnit = corniceBase * heightFactor * shapeFactor * lining.multiplier * gradeMultiplier;
   } else {
     const rateSqFt = swatch.rateSqFt ?? 9.5;
-    baseUnit = Math.max(95, areaSqFt * rateSqFt) * lining.multiplier;
+    baseUnit = Math.max(95, areaSqFt * rateSqFt) * lining.multiplier * gradeMultiplier;
   }
 
   const addOns =
@@ -562,7 +600,11 @@ export function calculateConfiguredWindow(input: ConfigCalculationInput): Config
     (control.isMotorized && input.includeSolarPanel ? 25 : 0);
 
   const oceanDiscount = input.shippingMode === "ocean" ? 50 : 0;
-  const unitRetail = Math.max(65, Math.round((baseUnit + addOns - oceanDiscount) * 100) / 100);
+  const parsedManual = input.manualUnitPrice != null ? Number(input.manualUnitPrice) : NaN;
+  const isManualPrice = Number.isFinite(parsedManual) && parsedManual > 0;
+  const unitRetail = isManualPrice
+    ? Math.round(parsedManual * 100) / 100
+    : Math.max(65, Math.round((baseUnit + addOns - oceanDiscount) * 100) / 100);
   const remoteOneTime = control.isMotorized ? remoteOpt.addPerOrderLine : 0;
   const hubOneTime = control.isMotorized ? hubOpt.addOneTime : 0;
   const lineRetail = Math.round((unitRetail * qty + remoteOneTime + hubOneTime) * 100) / 100;
@@ -574,6 +616,7 @@ export function calculateConfiguredWindow(input: ConfigCalculationInput): Config
     lineWholesale,
     remoteOneTime,
     hubOneTime,
+    isManualPrice,
     areaSqFt,
     areaSqM,
     zSeriesItem,
@@ -591,6 +634,7 @@ export function buildChinaFactoryPoText(params: {
     room: string;
     category: string;
     fabricCode: string;
+    priceGrade?: string;
     style: string;
     lining?: string;
     width: number;
@@ -626,7 +670,7 @@ export function buildChinaFactoryPoText(params: {
       .join(" | ");
     return [
       `${i + 1}. 房间 Room: ${line.room || `Window ${i + 1}`} | 数量 Qty: ${line.qty}`,
-      `   品类 Category: ${line.category} | 面料号 Fabric: ${line.fabricCode} | 款式 Style: ${line.style}`,
+      `   品类 Category: ${line.category} | 面料号 Fabric: ${line.fabricCode}${line.priceGrade ? ` (级别 Grade ${line.priceGrade})` : ""} | 款式 Style: ${line.style}`,
       line.lining ? `   衬里/配置 Lining: ${line.lining}` : "",
       `   成品尺寸 Size: ${line.width}" W × ${line.height}" H (${wCm}cm × ${hCm}cm) | 安装 Mount: ${line.mount === "Inside" ? "内装 (IM)" : "外装 (OM)"}`,
       `   操控/电机 Control: ${line.control}`,

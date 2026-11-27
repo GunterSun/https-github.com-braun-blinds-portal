@@ -7,6 +7,7 @@ import {
   buildChinaFactoryPoText,
   calculateConfiguredWindow,
   CORNICE_STYLE_PARAM_MAP,
+  FABRIC_PRICE_GRADES,
   findCategory,
   findRemoteChannelOption,
   findRemoteOption,
@@ -25,6 +26,8 @@ type GridWindowRow = {
   room: string;
   categoryKey: ProductCategoryKey;
   swatchCode: string;
+  priceGrade: string;
+  manualUnitPrice: string;
   styleId: string;
   controlId: string;
   liningId: string;
@@ -61,6 +64,8 @@ function makeBlankRow(index: number): GridWindowRow {
     room: index === 1 ? "Living Room" : index === 2 ? "Master Bedroom" : `Window ${index}`,
     categoryKey: "drapery",
     swatchCode: cat.swatches[0].code,
+    priceGrade: "",
+    manualUnitPrice: "",
     styleId: cat.styles[0].id,
     controlId: cat.controls[0].id,
     liningId: cat.linings[0].id,
@@ -142,6 +147,8 @@ export default function TradeWholesalePortalPage() {
           return d.rows.map((r: Partial<GridWindowRow>, idx: number) => ({
             ...makeBlankRow(idx + 1),
             ...r,
+            priceGrade: r.priceGrade || "",
+            manualUnitPrice: r.manualUnitPrice || "",
             remoteId: r.remoteId || "none",
             remoteChannel: r.remoteChannel || "unassigned",
             hubId: r.hubId || "none",
@@ -241,9 +248,12 @@ export default function TradeWholesalePortalPage() {
     return rows.map((row) => {
       const cat = findCategory(row.categoryKey);
       const ctrl = cat.controls.find((c) => c.id === row.controlId) || cat.controls[0];
+      const parsedManual = row.manualUnitPrice.trim() ? Number(row.manualUnitPrice) : null;
       const calc = calculateConfiguredWindow({
         categoryKey: row.categoryKey,
         swatchCode: row.swatchCode,
+        priceGrade: row.priceGrade,
+        manualUnitPrice: parsedManual && parsedManual > 0 ? parsedManual : null,
         styleId: row.styleId,
         controlId: row.controlId,
         liningId: row.liningId,
@@ -379,7 +389,15 @@ export default function TradeWholesalePortalPage() {
                       controlType: cr.ctrl.labelEn || r.controlId,
                       lining: cr.cat.linings.find((l) => l.id === r.liningId)?.labelEn || r.liningId,
                       unitPrice: unitWholesale,
-                      notes: [r.room, r.panels, r.returns !== "—" ? `Returns ${r.returns}` : "", ...smartParts, r.notes]
+                      notes: [
+                        r.room,
+                        r.priceGrade.trim() ? `Grade ${r.priceGrade.trim().toUpperCase()}` : "",
+                        r.manualUnitPrice.trim() ? `Manual Unit $${r.manualUnitPrice.trim()}` : "",
+                        r.panels,
+                        r.returns !== "—" ? `Returns ${r.returns}` : "",
+                        ...smartParts,
+                        r.notes,
+                      ]
                         .filter(Boolean)
                         .join(" · "),
                       sortOrder: idx + 1,
@@ -440,6 +458,8 @@ export default function TradeWholesalePortalPage() {
       "Room",
       "Category",
       "Fabric Pattern Code",
+      "Price Grade (A-N)",
+      "Manual Unit Price (USD)",
       "Style / Header",
       "Lining",
       "Control / Motor",
@@ -476,6 +496,8 @@ export default function TradeWholesalePortalPage() {
         row.room,
         cat.titleEn,
         row.swatchCode,
+        row.priceGrade.trim().toUpperCase() || "—",
+        row.manualUnitPrice.trim() || "Auto",
         st?.labelEn || row.styleId,
         ln?.labelEn || row.liningId,
         ctrl.labelEn || row.controlId,
@@ -527,6 +549,7 @@ export default function TradeWholesalePortalPage() {
             room: r.room,
             category: `${cat.titleZh} / ${cat.titleEn}`,
             fabricCode: r.swatchCode,
+            priceGrade: r.priceGrade.trim().toUpperCase() || undefined,
             style: `${style?.labelZh || r.styleId}`,
             lining: `${lining?.labelZh || r.liningId}`,
             width: r.width,
@@ -563,7 +586,7 @@ export default function TradeWholesalePortalPage() {
               .filter(Boolean)
               .join(", ")
           : "";
-        return `${idx + 1}. ${row.room} | ${cat.titleEn} | ${row.swatchCode} | ${ln?.labelEn || ""} | ${ctrl.labelEn}${smart ? ` [${smart}]` : ""} | ${row.width}"W x ${row.height}"H (${row.mount}) | Qty ${row.quantity} | Wholesale: $${calc.lineWholesale.toFixed(2)}`;
+        return `${idx + 1}. ${row.room} | ${cat.titleEn} | ${row.swatchCode}${row.priceGrade.trim() ? ` [Grade ${row.priceGrade.trim().toUpperCase()}]` : ""} | ${ln?.labelEn || ""} | ${ctrl.labelEn}${smart ? ` [${smart}]` : ""} | ${row.width}"W x ${row.height}"H (${row.mount}) | Qty ${row.quantity} | Wholesale: $${calc.lineWholesale.toFixed(2)}`;
       }),
       `------------------------------------------------------------`,
       `Total Windows: ${totals.windowCount} | Wholesale Total (${discountPercent}% off): $${totals.wholesaleGrand.toFixed(2)} USD`,
@@ -904,7 +927,7 @@ export default function TradeWholesalePortalPage() {
                       <th className="px-3 py-3">#</th>
                       <th className="px-3 py-3">{t("Room", "房间")}</th>
                       <th className="px-3 py-3">{t("Product", "品类")}</th>
-                      <th className="px-3 py-3">{t("Fabric / SKU", "面料号")}</th>
+                      <th className="px-3 py-3">{t("Fabric / Grade A–N / Price", "面料型号 / 级别(A–N) / 手动价")}</th>
                       <th className="px-3 py-3">{t("Style, Lining & Motor", "款式、衬里与电机/频道/Hub")}</th>
                       <th className="px-3 py-3">{t("W\" × H\" × D\"", "宽 × 高 × 深 (in)")}</th>
                       <th className="px-3 py-3">{t("Mount & Draw", "装法与开向")}</th>
@@ -965,17 +988,35 @@ export default function TradeWholesalePortalPage() {
                             </div>
                           </td>
                           <td className="px-3 py-2.5">
-                            <select
-                              value={row.swatchCode}
-                              onChange={(e) => updateRow(row.id, { swatchCode: e.target.value })}
-                              className="w-40 rounded border border-[#d6ddd9] bg-white px-2 py-1.5 text-xs"
-                            >
-                              {cat.swatches.map((s) => (
-                                <option key={s.code} value={s.code}>
-                                  {s.code} · {isZh ? s.nameZh : s.nameEn}
-                                </option>
-                              ))}
-                            </select>
+                            <div className="flex flex-col gap-1">
+                              <input
+                                list={`trade-swatches-${row.categoryKey}`}
+                                value={row.swatchCode}
+                                onChange={(e) => updateRow(row.id, { swatchCode: e.target.value })}
+                                placeholder={t("Type or pick fabric", "手填或选面料型号")}
+                                className="w-40 rounded border border-[#d6ddd9] bg-white px-2 py-1 font-mono text-xs"
+                              />
+                              <div className="grid w-40 grid-cols-2 gap-1">
+                                <input
+                                  list="trade-grade-list"
+                                  value={row.priceGrade}
+                                  onChange={(e) => updateRow(row.id, { priceGrade: e.target.value.toUpperCase() })}
+                                  placeholder={t("Grade A-N", "级别 A-N")}
+                                  title={t("Price Grade (A-N or custom)", "定位级别（A–N 可选/手填）")}
+                                  className="rounded border border-[#d6ddd9] bg-[#faf8f4] px-1.5 py-0.5 font-mono text-[10px]"
+                                />
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  value={row.manualUnitPrice}
+                                  onChange={(e) => updateRow(row.id, { manualUnitPrice: e.target.value })}
+                                  placeholder={t("Price $", "手动价 $")}
+                                  title={t("Manual unit price override (USD)", "手动填写单价覆盖（留空自动算价）")}
+                                  className="rounded border border-[#d6ddd9] bg-[#fffdf7] px-1.5 py-0.5 font-mono text-[10px]"
+                                />
+                              </div>
+                            </div>
                           </td>
                           <td className="px-3 py-2.5">
                             <div className="flex flex-col gap-1">
@@ -1180,6 +1221,22 @@ export default function TradeWholesalePortalPage() {
                     })}
                   </tbody>
                 </table>
+                <datalist id="trade-grade-list">
+                  {FABRIC_PRICE_GRADES.map((g) => (
+                    <option key={g.grade} value={g.grade}>
+                      {isZh ? g.labelZh : g.labelEn}
+                    </option>
+                  ))}
+                </datalist>
+                {STOREFRONT_CATEGORIES.map((c) => (
+                  <datalist key={c.key} id={`trade-swatches-${c.key}`}>
+                    {c.swatches.map((s) => (
+                      <option key={s.code} value={s.code}>
+                        {isZh ? s.nameZh : s.nameEn}
+                      </option>
+                    ))}
+                  </datalist>
+                ))}
               </div>
 
               {/* Bottom Action Bar */}
@@ -1380,6 +1437,7 @@ export default function TradeWholesalePortalPage() {
                             <div>
                               <div className="font-semibold text-[#172420]">
                                 {isZh ? cat.titleZh : cat.titleEn} — {sw ? (isZh ? sw.nameZh : sw.nameEn) : row.swatchCode}
+                                {row.priceGrade.trim() ? ` · ${t("Grade", "级别")} ${row.priceGrade.trim().toUpperCase()}` : ""}
                               </div>
                               <div className="text-[11px] text-[#6a7872]">
                                 {st ? (isZh ? st.labelZh : st.labelEn) : ""} · {ln ? (isZh ? ln.labelZh : ln.labelEn) : ""} ·{" "}

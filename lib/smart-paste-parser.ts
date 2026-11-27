@@ -4,6 +4,8 @@ export type ParsedWindowDraft = {
   room: string;
   categoryKey: ProductCategoryKey;
   swatchCode: string;
+  priceGrade: string;
+  manualUnitPrice: string;
   styleId: string;
   controlId: string;
   liningId: string;
@@ -189,10 +191,16 @@ export function parseSmartWindowText(rawText: string, defaultCategory: ProductCa
         ? matchedCode
         : cat.swatches[0].code;
 
+    // Grade detection (e.g. "Grade D", "级别C", "G级")
+    const gradeMatch = context.match(/(?:grade|tier|级别|档位)\s*[:#-]?\s*([a-n])\b|\b([a-n])\s*级/i);
+    const priceGrade = (gradeMatch?.[1] || gradeMatch?.[2] || "").toUpperCase();
+
     results.push({
       room: roomClean || `Window ${idx + 1}`,
       categoryKey: rowCat,
       swatchCode,
+      priceGrade,
+      manualUnitPrice: "",
       styleId,
       controlId,
       liningId,

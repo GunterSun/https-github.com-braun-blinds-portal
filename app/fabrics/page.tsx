@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { formatSixteenths } from "@/lib/measurement-sixteenths";
+import { FABRIC_PRICE_GRADES } from "@/lib/us-storefront-catalog";
 
 type Fabric = {
   id: number;
@@ -30,6 +31,7 @@ type Fabric = {
 
 const makeInitial = () => ({
   sku: "",
+  priceGrade: "",
   nameEn: "",
   nameZh: "",
   aliases: "",
@@ -90,11 +92,16 @@ export default function FabricsPage() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    const gradeTag = form.priceGrade.trim().toUpperCase();
+    const collectionWithGrade = gradeTag
+      ? [form.collection.trim(), `Grade ${gradeTag}`].filter(Boolean).join(" · ")
+      : form.collection.trim();
     const r = await fetch("/api/v4/fabrics", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...form,
+        collection: collectionWithGrade,
         usableWidthSixteenths: Number(form.usableWidthSixteenths),
         patternRepeatSixteenths: Number(form.patternRepeatSixteenths),
         weightGsm: form.weightGsm ? Number(form.weightGsm) : null,
@@ -145,7 +152,7 @@ export default function FabricsPage() {
             <div className="mt-4 grid gap-3 text-xs sm:grid-cols-4">
               {(
                 [
-                  ["sku", "SKU *"],
+                  ["sku", "面料型号 SKU（可手动填写）*"],
                   ["nameZh", "中文名称 *"],
                   ["nameEn", "英文名称 *"],
                   ["color", "颜色 *"],
@@ -154,8 +161,8 @@ export default function FabricsPage() {
                   ["composition", "面料成分"],
                   ["usableWidthSixteenths", "可用门幅 (1/16\") *"],
                   ["swatchUrl", "色卡图片路径 (/media/...)"],
-                  ["supplierCost", "工厂采购价 (USD)"],
-                  ["sellingPriceReference", "参考零售价 (USD)"],
+                  ["supplierCost", "工厂采购价 (USD，可手填)"],
+                  ["sellingPriceReference", "参考零售价 (USD，可手填)"],
                   ["effectiveFrom", "生效日期 *"],
                 ] as const
               ).map(([k, l]) => (
@@ -170,6 +177,23 @@ export default function FabricsPage() {
                   />
                 </label>
               ))}
+              <label className="font-bold">
+                定位级别 (A–N 可选/手填)
+                <input
+                  list="fabrics-grade-list"
+                  value={form.priceGrade}
+                  onChange={(e) => setForm({ ...form, priceGrade: e.target.value.toUpperCase() })}
+                  placeholder="A, B, C ... N"
+                  className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-mono font-normal"
+                />
+                <datalist id="fabrics-grade-list">
+                  {FABRIC_PRICE_GRADES.map((g) => (
+                    <option key={g.grade} value={g.grade}>
+                      {g.labelZh}
+                    </option>
+                  ))}
+                </datalist>
+              </label>
               <label className="font-bold">
                 遮光等级
                 <select value={form.opacityClass} onChange={(e) => setForm({ ...form, opacityClass: e.target.value })} className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal">

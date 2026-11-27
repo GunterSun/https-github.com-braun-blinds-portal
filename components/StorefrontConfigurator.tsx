@@ -4,6 +4,7 @@ import { forwardRef, useImperativeHandle, useMemo, useState } from "react";
 import {
   calculateConfiguredWindow,
   CORNICE_STYLE_PARAM_MAP,
+  FABRIC_PRICE_GRADES,
   findCategory,
   findRemoteChannelOption,
   findRemoteOption,
@@ -28,6 +29,8 @@ export type ProjectCartItem = {
   categoryLabel: string;
   swatchCode: string;
   swatchName: string;
+  priceGrade?: string;
+  manualUnitPrice?: number;
   styleLabel: string;
   controlLabel: string;
   liningLabel: string;
@@ -73,6 +76,8 @@ export const StorefrontConfigurator = forwardRef<
   const cat = useMemo(() => findCategory(categoryKey), [categoryKey]);
 
   const [swatchCode, setSwatchCode] = useState(cat.swatches[0].code);
+  const [priceGrade, setPriceGrade] = useState("");
+  const [manualUnitPrice, setManualUnitPrice] = useState("");
   const [styleId, setStyleId] = useState(cat.styles[0].id);
   const [controlId, setControlId] = useState(cat.controls[0].id);
   const [liningId, setLiningId] = useState(cat.linings[0].id);
@@ -151,13 +156,22 @@ export const StorefrontConfigurator = forwardRef<
     },
   }));
 
-  const activeSwatch = cat.swatches.find((s) => s.code === swatchCode) || cat.swatches[0];
+  const matchedSwatch = cat.swatches.find((s) => s.code.toUpperCase() === swatchCode.trim().toUpperCase()) || null;
+  const activeSwatch = matchedSwatch || {
+    code: swatchCode.trim() || cat.swatches[0].code,
+    nameEn: swatchCode.trim() ? `Custom Fabric (${swatchCode.trim()})` : cat.swatches[0].nameEn,
+    nameZh: swatchCode.trim() ? `自定义面料 (${swatchCode.trim()})` : cat.swatches[0].nameZh,
+    colorHex: "#D8D2C5",
+    opacity: "Blackout" as const,
+    opacityZh: "自定义",
+  };
   const activeStyle = cat.styles.find((s) => s.id === styleId) || cat.styles[0];
   const activeControl = cat.controls.find((c) => c.id === controlId) || cat.controls[0];
   const activeLining = cat.linings.find((l) => l.id === liningId) || cat.linings[0];
   const activeRemote = findRemoteOption(remoteId);
   const activeChannel = findRemoteChannelOption(remoteChannel);
   const activeHub = findSmartHubOption(hubId);
+  const parsedManualPrice = manualUnitPrice.trim() ? Number(manualUnitPrice) : null;
 
   const totalWidth = widthWhole + widthFrac;
   const totalHeight = heightWhole + heightFrac;
@@ -205,6 +219,8 @@ export const StorefrontConfigurator = forwardRef<
       calculateConfiguredWindow({
         categoryKey,
         swatchCode: activeSwatch.code,
+        priceGrade,
+        manualUnitPrice: parsedManualPrice && parsedManualPrice > 0 ? parsedManualPrice : null,
         styleId: activeStyle.id,
         controlId: activeControl.id,
         liningId: activeLining.id,
@@ -222,6 +238,8 @@ export const StorefrontConfigurator = forwardRef<
     [
       categoryKey,
       activeSwatch.code,
+      priceGrade,
+      parsedManualPrice,
       activeStyle.id,
       activeControl.id,
       activeControl.isMotorized,
@@ -278,6 +296,8 @@ export const StorefrontConfigurator = forwardRef<
       categoryLabel: isZh ? cat.titleZh : cat.titleEn,
       swatchCode: activeSwatch.code,
       swatchName: isZh ? activeSwatch.nameZh : activeSwatch.nameEn,
+      priceGrade: priceGrade.trim().toUpperCase() || undefined,
+      manualUnitPrice: parsedManualPrice && parsedManualPrice > 0 ? parsedManualPrice : undefined,
       styleLabel: isZh ? activeStyle.labelZh : activeStyle.labelEn,
       controlLabel: isZh ? activeControl.labelZh : activeControl.labelEn,
       liningLabel: isZh ? activeLining.labelZh : activeLining.labelEn,
@@ -307,6 +327,8 @@ export const StorefrontConfigurator = forwardRef<
             categoryLabel: isZh ? cat.titleZh : cat.titleEn,
             swatchCode: activeSwatch.code,
             swatchName: isZh ? activeSwatch.nameZh : activeSwatch.nameEn,
+            priceGrade: priceGrade.trim().toUpperCase() || undefined,
+            manualUnitPrice: parsedManualPrice && parsedManualPrice > 0 ? parsedManualPrice : undefined,
             styleLabel: isZh ? activeStyle.labelZh : activeStyle.labelEn,
             controlLabel: isZh ? activeControl.labelZh : activeControl.labelEn,
             liningLabel: isZh ? activeLining.labelZh : activeLining.labelEn,
@@ -328,7 +350,7 @@ export const StorefrontConfigurator = forwardRef<
           const smart = [x.remoteLabel, x.remoteChannel ? `Channel: ${x.remoteChannel}` : "", x.hubLabel]
             .filter(Boolean)
             .join(" · ");
-          return `${i + 1}. ${x.room} | ${x.categoryLabel} | ${x.swatchCode} (${x.swatchName}) | ${x.width}"W x ${x.height}"H (${x.mount}) | ${x.styleLabel} | ${x.liningLabel} | ${x.controlLabel}${smart ? ` [${smart}]` : ""} | Qty ${x.quantity} = $${x.lineRetail.toFixed(2)}`;
+          return `${i + 1}. ${x.room} | ${x.categoryLabel} | ${x.swatchCode}${x.priceGrade ? ` [Grade ${x.priceGrade}]` : ""} (${x.swatchName}) | ${x.width}"W x ${x.height}"H (${x.mount}) | ${x.styleLabel} | ${x.liningLabel} | ${x.controlLabel}${smart ? ` [${smart}]` : ""} | Qty ${x.quantity} = $${x.lineRetail.toFixed(2)}`;
         },
       ),
       `Estimated Product Total: $${total.toFixed(2)} USD`,
@@ -346,6 +368,8 @@ export const StorefrontConfigurator = forwardRef<
             categoryLabel: isZh ? cat.titleZh : cat.titleEn,
             swatchCode: activeSwatch.code,
             swatchName: isZh ? activeSwatch.nameZh : activeSwatch.nameEn,
+            priceGrade: priceGrade.trim().toUpperCase() || undefined,
+            manualUnitPrice: parsedManualPrice && parsedManualPrice > 0 ? parsedManualPrice : undefined,
             styleLabel: isZh ? activeStyle.labelZh : activeStyle.labelEn,
             controlLabel: isZh ? activeControl.labelZh : activeControl.labelEn,
             liningLabel: isZh ? activeLining.labelZh : activeLining.labelEn,
@@ -383,7 +407,7 @@ export const StorefrontConfigurator = forwardRef<
 <table><thead><tr><th>#</th><th>Room</th><th>Product &amp; Fabric</th><th>Dimensions &amp; Mount</th><th>Style &amp; Control</th><th class="num">Qty</th><th class="num">Estimate</th></tr></thead><tbody>
 ${list.map((x, i) => {
   const smartLine = [x.remoteLabel, x.remoteChannel ? `Ch: ${x.remoteChannel}` : "", x.hubLabel].filter(Boolean).join(" · ");
-  return `<tr><td>${i + 1}</td><td><strong>${x.room}</strong></td><td>${x.categoryLabel}<br/><span style="color:#62726b">${x.swatchCode} · ${x.swatchName}</span></td><td>${x.width}&quot; W × ${x.height}&quot; H<br/><span style="color:#62726b">${x.mount} Mount</span></td><td>${x.styleLabel}<br/><span style="color:#62726b">${x.liningLabel} · ${x.controlLabel}</span>${smartLine ? `<br/><span style="color:#9b7630;font-weight:600">${smartLine}</span>` : ""}</td><td class="num">${x.quantity}</td><td class="num"><strong>$${x.lineRetail.toFixed(2)}</strong></td></tr>`;
+  return `<tr><td>${i + 1}</td><td><strong>${x.room}</strong></td><td>${x.categoryLabel}<br/><span style="color:#62726b">${x.swatchCode}${x.priceGrade ? ` · Grade ${x.priceGrade}` : ""} · ${x.swatchName}</span></td><td>${x.width}&quot; W × ${x.height}&quot; H<br/><span style="color:#62726b">${x.mount} Mount</span></td><td>${x.styleLabel}<br/><span style="color:#62726b">${x.liningLabel} · ${x.controlLabel}</span>${smartLine ? `<br/><span style="color:#9b7630;font-weight:600">${smartLine}</span>` : ""}</td><td class="num">${x.quantity}</td><td class="num"><strong>$${x.lineRetail.toFixed(2)}</strong></td></tr>`;
 }).join("")}
 </tbody></table>
 <div class="tot">
@@ -500,7 +524,7 @@ ${list.map((x, i) => {
 
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {cat.swatches.map((sw) => {
-                const selected = sw.code === activeSwatch.code;
+                const selected = sw.code.toUpperCase() === activeSwatch.code.toUpperCase();
                 return (
                   <button
                     key={sw.code}
@@ -540,6 +564,55 @@ ${list.map((x, i) => {
                   </button>
                 );
               })}
+            </div>
+
+            {/* Manual Fabric Code, Price Grade (A-N) & Custom Unit Price Override */}
+            <div className="mt-4 rounded-xl border border-[#e3eae6] bg-[#f8faf8] p-3.5">
+              <div className="text-[11px] font-bold text-[#143e34]">
+                ✏️ {t("Manual Fabric Code, Price Grade (A–N) & Custom Price Override", "手动填写面料型号、定位级别（A–N）与自定义单价")}
+              </div>
+              <div className="mt-2.5 grid gap-3 sm:grid-cols-3">
+                <label className="block text-[11px] font-semibold text-[#31453e]">
+                  {t("Fabric Model Code (Editable)", "面料型号（可手填任意型号）")}
+                  <input
+                    value={swatchCode}
+                    onChange={(e) => setSwatchCode(e.target.value)}
+                    placeholder={t("e.g. DTW0283-14K, BZM22", "例如：DTW0283-14K、COM-01")}
+                    className="mt-1 w-full rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-2 font-mono text-xs font-normal outline-none focus:border-[#143e34]"
+                  />
+                </label>
+
+                <label className="block text-[11px] font-semibold text-[#31453e]">
+                  {t("Price Grade / Tier (A–N)", "定位级别（A–N 可选/手填）")}
+                  <input
+                    list="storefront-grade-list"
+                    value={priceGrade}
+                    onChange={(e) => setPriceGrade(e.target.value.toUpperCase())}
+                    placeholder={t("A–N or custom", "如 A, B, C ... N")}
+                    className="mt-1 w-full rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-2 font-mono text-xs font-normal outline-none focus:border-[#143e34]"
+                  />
+                  <datalist id="storefront-grade-list">
+                    {FABRIC_PRICE_GRADES.map((g) => (
+                      <option key={g.grade} value={g.grade}>
+                        {isZh ? g.labelZh : g.labelEn}
+                      </option>
+                    ))}
+                  </datalist>
+                </label>
+
+                <label className="block text-[11px] font-semibold text-[#31453e]">
+                  {t("Manual Unit Price ($ USD)", "手动单价覆盖（留空则自动算价）")}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={manualUnitPrice}
+                    onChange={(e) => setManualUnitPrice(e.target.value)}
+                    placeholder={t("Auto-calculated", "留空自动计算")}
+                    className="mt-1 w-full rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-2 font-mono text-xs font-normal outline-none focus:border-[#143e34]"
+                  />
+                </label>
+              </div>
             </div>
           </div>
 
@@ -1036,7 +1109,9 @@ ${list.map((x, i) => {
                   </span>
                 </div>
                 <div className="mt-2 text-xs text-[#cde0d8]">
-                  {isZh ? cat.titleZh : cat.titleEn} · {activeSwatch.code} · {totalWidth}&quot; W × {totalHeight}&quot; H ·{" "}
+                  {isZh ? cat.titleZh : cat.titleEn} · {activeSwatch.code}
+                  {priceGrade.trim() ? ` · ${t("Grade", "级别")} ${priceGrade.trim().toUpperCase()}` : ""}
+                  {pricing.isManualPrice ? ` · ${t("Manual $", "手动价")}` : ""} · {totalWidth}&quot; W × {totalHeight}&quot; H ·{" "}
                   {mount} · {isZh ? activeLining.labelZh : activeLining.labelEn}
                 </div>
                 {activeControl.isMotorized && (
@@ -1122,7 +1197,8 @@ ${list.map((x, i) => {
                           {item.room} · {item.categoryLabel}
                         </div>
                         <div className="text-[#66756f]">
-                          {item.swatchCode} · {item.width}&quot;×{item.height}&quot; ({item.mount}) · {item.styleLabel} ·{" "}
+                          {item.swatchCode}
+                          {item.priceGrade ? ` [${t("Grade", "级")} ${item.priceGrade}]` : ""} · {item.width}&quot;×{item.height}&quot; ({item.mount}) · {item.styleLabel} ·{" "}
                           {item.liningLabel} · {item.controlLabel} ×{item.quantity}
                         </div>
                         {(item.remoteLabel || item.remoteChannel || item.hubLabel) && (

@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
+  FABRIC_PRICE_GRADES,
   findCategory,
+  findFabricGradeMultiplier,
   findRemoteChannelOption,
   findRemoteOption,
   findSmartHubOption,
@@ -42,6 +44,9 @@ type Line = {
   id: string;
   room: string;
   window: string;
+  fabricCode: string;
+  priceGrade: string;
+  manualPriceApplied: boolean;
   item: CatalogItem;
   liningId: string;
   liningLabel: string;
@@ -83,6 +88,8 @@ export default function ZSeriesQuotePage() {
   const [room, setRoom] = useState("");
   const [windowCode, setWindowCode] = useState("");
   const [fabricCode, setFabricCode] = useState("");
+  const [priceGrade, setPriceGrade] = useState("");
+  const [manualUnitPrice, setManualUnitPrice] = useState("");
   const [productCode, setProductCode] = useState("");
   const [liningId, setLiningId] = useState(zCategory.linings[0].id);
   const [controlId, setControlId] = useState(zCategory.controls[0].id);
@@ -123,7 +130,16 @@ export default function ZSeriesQuotePage() {
     return [...seen.values()].sort((a, b) => a.fabricCode.localeCompare(b.fabricCode));
   }, [items]);
 
-  const products = useMemo(() => items.filter((x) => x.fabricCode === fabricCode), [items, fabricCode]);
+  const products = useMemo(() => {
+    const exact = items.filter((x) => x.fabricCode.toUpperCase() === fabricCode.trim().toUpperCase());
+    if (exact.length > 0) return exact;
+    // Allow custom manual fabric codes to pick from all 16 standard Z-Series system configurations
+    const seen = new Map<string, CatalogItem>();
+    items.forEach((x) => {
+      if (!seen.has(x.productCode)) seen.set(x.productCode, x);
+    });
+    return [...seen.values()];
+  }, [items, fabricCode]);
   const selected = useMemo(() => products.find((x) => x.productCode === productCode) || null, [products, productCode]);
 
   const activeLining = zCategory.linings.find((l) => l.id === liningId) || zCategory.linings[0];
@@ -148,18 +164,24 @@ export default function ZSeriesQuotePage() {
   }, [selected, width, height, depth, isZh]);
 
   const addLine = () => {
+    if (!fabricCode.trim()) return setMessage(t("请输入或选择面料型号", "Enter or select a Fabric Code"));
     if (!selected) return setMessage(t("请选择完整的 Z 系列产品组合", "Select a complete Z-Series product combination"));
     if (!room.trim() || !windowCode.trim()) return setMessage(t("请填写房间和窗位编号", "Enter Room and Window code"));
     if (dimensionErrors.length) return setMessage(dimensionErrors.join(" · "));
 
     const qty = Math.max(1, Math.floor(quantity || 1));
+    const gradeMultiplier = findFabricGradeMultiplier(priceGrade);
+    const parsedManual = manualUnitPrice.trim() ? Number(manualUnitPrice) : NaN;
+    const isManualPrice = Number.isFinite(parsedManual) && parsedManual > 0;
     const motorAdd = activeControl.addPerUnit;
     const remoteCost = activeControl.isMotorized ? activeRemote.addPerOrderLine : 0;
     const hubCost = activeControl.isMotorized ? activeHub.addOneTime : 0;
     const discountFactor = 1 - Math.min(80, Math.max(0, discountPercent)) / 100;
 
-    const unitRetail = selected.retail * activeLining.multiplier + motorAdd;
-    const unitWholesale = selected.wholesale * activeLining.multiplier + motorAdd * discountFactor;
+    const unitRetail = isManualPrice ? parsedManual : selected.retail * activeLining.multiplier * gradeMultiplier + motorAdd;
+    const unitWholesale = isManualPrice
+      ? parsedManual * discountFactor
+      : selected.wholesale * activeLining.multiplier * gradeMultiplier + motorAdd * discountFactor;
     const retailTotal = Math.round((unitRetail * qty + remoteCost + hubCost) * 100) / 100;
     const wholesaleTotal = Math.round((unitWholesale * qty + (remoteCost + hubCost) * discountFactor) * 100) / 100;
 
@@ -169,6 +191,9 @@ export default function ZSeriesQuotePage() {
         id: crypto.randomUUID(),
         room: room.trim(),
         window: windowCode.trim(),
+        fabricCode: fabricCode.trim().toUpperCase(),
+        priceGrade: priceGrade.trim().toUpperCase(),
+        manualPriceApplied: isManualPrice,
         item: selected,
         liningId: activeLining.id,
         liningLabel: isZh ? activeLining.labelZh : activeLining.labelEn,
@@ -269,29 +294,28 @@ export default function ZSeriesQuotePage() {
               />
             </label>
             <label className="font-bold">
-              {t("面料编码 / Fabric Code", "Fabric Code / 面料编码")}
-              <select
+              {t("面料型号（可选或手动填写）", "Fabric Code (Pick or Type)")}
+              <input
+                list="z-fabric-codes"
                 value={fabricCode}
-                onChange={(e) => {
-                  setFabricCode(e.target.value);
-                  setProductCode("");
-                }}
-                className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal"
-              >
-                <option value="">{t("请选择面料", "Select fabric")}</option>
+                onChange={(e) => setFabricCode(e.target.value)}
+                placeholder={t("选目录号或手填任意面料号", "Pick or type custom code")}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-mono font-normal"
+              />
+              <datalist id="z-fabric-codes">
                 {fabrics.map((f) => (
                   <option key={f.fabricCode} value={f.fabricCode}>
-                    {f.fabricCode} · {isZh ? f.fabricSeriesZh : f.fabricSeriesEn}
+                    {isZh ? f.fabricSeriesZh : f.fabricSeriesEn}
                   </option>
                 ))}
-              </select>
+              </datalist>
             </label>
             <label className="font-bold">
               {t("产品组合 / Configuration", "Product Configuration")}
               <select
                 value={productCode}
                 onChange={(e) => setProductCode(e.target.value)}
-                disabled={!fabricCode}
+                disabled={!fabricCode.trim()}
                 className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal disabled:bg-[#f4f5f4]"
               >
                 <option value="">{t("请选择产品组合", "Select configuration")}</option>
@@ -304,6 +328,38 @@ export default function ZSeriesQuotePage() {
                   </option>
                 ))}
               </select>
+            </label>
+          </div>
+
+          <div className="mt-3 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+            <label className="font-bold">
+              {t("定位级别（A–N 可选/手填）", "Price Grade (A–N / Custom)")}
+              <input
+                list="z-grade-list"
+                value={priceGrade}
+                onChange={(e) => setPriceGrade(e.target.value.toUpperCase())}
+                placeholder={t("如 A, B, C ... N", "e.g. A, B, C ... N")}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-mono font-normal"
+              />
+              <datalist id="z-grade-list">
+                {FABRIC_PRICE_GRADES.map((g) => (
+                  <option key={g.grade} value={g.grade}>
+                    {isZh ? g.labelZh : g.labelEn}
+                  </option>
+                ))}
+              </datalist>
+            </label>
+            <label className="font-bold">
+              {t("手动单价覆盖 ($ USD，留空自动算)", "Manual Unit Price ($ USD Override)")}
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={manualUnitPrice}
+                onChange={(e) => setManualUnitPrice(e.target.value)}
+                placeholder={t("留空按公式与级别自动算价", "Leave blank for auto pricing")}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-mono font-normal"
+              />
             </label>
           </div>
 
@@ -499,7 +555,13 @@ export default function ZSeriesQuotePage() {
                         {l.room} · <span className="font-mono text-[#9b7630]">{l.window}</span>
                       </td>
                       <td className="py-2.5 pr-3 font-mono">
-                        {l.item.fabricCode} · {l.item.productCode}
+                        <div>
+                          {l.fabricCode} · {l.item.productCode}
+                        </div>
+                        <div className="text-[10px] text-[#9b7630]">
+                          {l.priceGrade ? `${t("级别", "Grade")} ${l.priceGrade}` : ""}
+                          {l.manualPriceApplied ? ` ${t("· 手动单价", "· Manual $")}` : ""}
+                        </div>
                       </td>
                       <td className="py-2.5 pr-3">
                         <div>{l.liningLabel}</div>
