@@ -32,3 +32,4 @@ export function dhlTrackingUrl(tracking?: string) {
   if (!tracking) return "";
   return `https://www.dhl.com/us-en/home/tracking.html?tracking-id=${encodeURIComponent(tracking)}`;
 }
+
