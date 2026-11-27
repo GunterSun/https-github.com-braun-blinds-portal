@@ -70,9 +70,10 @@ export async function POST(request: NextRequest) {
       customerId: user.customerId,
     },
   });
+  const isHttps = new URL(request.url).protocol === "https:";
   response.cookies.set(V4_SESSION_COOKIE, session.token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttps,
     sameSite: "lax",
     path: "/",
     expires: new Date(session.expiresAt),
