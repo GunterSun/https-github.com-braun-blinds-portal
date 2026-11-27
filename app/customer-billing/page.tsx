@@ -40,7 +40,7 @@ export default function Page() {
   };
 
   return <main className="page">
-    <header><div><small>SPRINT 9 · CUSTOMER BILLING #150</small><h1>{t("发票、付款与收据", "Invoices, payments & receipts")}</h1><p>{t("只有支付平台确认的交易才计入已付款；USD 与 CNY 始终分别显示。", "Only transactions confirmed by the payment provider count as paid. USD and CNY are always kept separate.")}</p></div><nav><button type="button" onClick={() => setLang(lang === "zh" ? "en" : "zh")}>{lang === "zh" ? "English" : "中文"}</button><button type="button" onClick={() => window.print()}>{t("打印 / 保存 PDF", "Print / Save PDF")}</button><Link href="/customer-portal">{t("房产", "Properties")}</Link></nav></header>
+    <header><div><small>BRAUN INTERNATIONAL · CLIENT BILLING</small><h1>{t("发票、付款与收据", "Invoices, payments & receipts")}</h1><p>{t("只有支付平台确认的交易才计入已付款；USD 与 CNY 始终分别显示。", "Only transactions confirmed by the payment provider count as paid. USD and CNY are always kept separate.")}</p></div><nav><button type="button" onClick={() => setLang(lang === "zh" ? "en" : "zh")}>{lang === "zh" ? "English" : "中文"}</button><button type="button" onClick={() => window.print()}>{t("打印 / 保存 PDF", "Print / Save PDF")}</button><Link href="/customer-portal">{t("房产", "Properties")}</Link></nav></header>
     {message && <p className="message" role="alert">{message}</p>}
     {!invoices.length && <section className="card">{t("尚无已签发发票。", "No issued Invoices.")}</section>}
     {invoices.map(invoice => <section className="card" key={invoice.id}>

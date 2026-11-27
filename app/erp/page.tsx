@@ -223,7 +223,14 @@ export default function UnifiedStaffErpPage() {
   const isZh = lang === "zh-CN";
   const t = (zh: string, en: string) => (isZh ? zh : en);
 
-  const [tab, setTab] = useState<ErpTab>("today");
+  const [tab, setTab] = useState<ErpTab>(() => {
+    if (typeof window === "undefined") return "today";
+    const param = new URLSearchParams(window.location.search).get("tab");
+    if (param === "orders" || param === "catalog" || param === "supply" || param === "finance" || param === "today") {
+      return param;
+    }
+    return "today";
+  });
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
 

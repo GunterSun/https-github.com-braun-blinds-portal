@@ -87,8 +87,8 @@ export default function UnifiedHubPage(){
       </div>
 
       <div style={{background:"white",border:"1px solid #ded9ce",borderRadius:18,padding:22,marginBottom:22}}>
-        <h2 style={{margin:"0 0 8px"}}>{t("以后只从这里进入","Use this as the single entry point")}</h2>
-        <p style={{margin:0,lineHeight:1.7,color:"#5b655f"}}>{t("三个旧门户的有效功能会逐步迁移到这里。所有新客户、订单、Invoice、付款、物流和安装数据将统一写入同一数据库。迁移完成前，标记为“正在整合”的模块可能仍会打开现有页面。","Useful features from the three older portals are being moved here. New customers, orders, invoices, payments, shipments and installations will use one database. During migration, modules marked Migrating may still open an existing page.")}</p>
+        <h2 style={{margin:"0 0 8px"}}>{t("全部模块已打通并接入同一云端数据库","All Modules Live on Unified Cloud Database")}</h2>
+        <p style={{margin:0,lineHeight:1.7,color:"#5b655f"}}>{t("所有客户档案、订单、报价、账单收款、广州工厂生产单、DHL 物流、南加州安装排期与财务毛利均已全部上线并实时互通。日常办公推荐直接使用上方“进入 5 大模块 ERP”，需要精细专项工具时可点击下方对应卡片直达。","All customers, orders, quotes, billing, Guangzhou factory work orders, DHL shipping, SoCal installations, and finance modules are live and synced. Use the 5-Module ERP above for daily operations, or jump to any specialized tool below.")}</p>
       </div>
 
       {user&&<section style={{background:"white",border:"1px solid #ded9ce",borderRadius:18,padding:22,marginBottom:22,display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(260px,100%),1fr))",gap:18,alignItems:"end"}}>

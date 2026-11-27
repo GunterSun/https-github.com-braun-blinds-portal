@@ -40,7 +40,7 @@ export default function Page() {
   };
 
   return <main className="page">
-    <header><div><small>SPRINT 9 · CUSTOMER FULFILLMENT #151</small><h1>{t("物流追踪与自提", "Delivery tracking & pickup")}</h1><p>{t("只显示已确认记录；系统不会推断预计到达、已送达或可自提状态。", "Only confirmed records are shown. ETA, delivered and pickup-ready states are never inferred.")}</p></div><nav><button type="button" onClick={() => setLang(lang === "zh" ? "en" : "zh")}>{lang === "zh" ? "English" : "中文"}</button><Link href="/customer-portal">{t("房产", "Properties")}</Link></nav></header>
+    <header><div><small>BRAUN INTERNATIONAL · DELIVERY & PICKUP</small><h1>{t("物流追踪与自提", "Delivery tracking & pickup")}</h1><p>{t("只显示已确认记录；系统不会推断预计到达、已送达或可自提状态。", "Only confirmed records are shown. ETA, delivered and pickup-ready states are never inferred.")}</p></div><nav><button type="button" onClick={() => setLang(lang === "zh" ? "en" : "zh")}>{lang === "zh" ? "English" : "中文"}</button><Link href="/customer-portal">{t("房产", "Properties")}</Link></nav></header>
     {message && <p className="message" role="status">{message}</p>}
     {!items.length && <section className="card">{t("尚无物流记录。", "No fulfillment records.")}</section>}
     {items.map(fulfillment => <section className="card" key={fulfillment.id}>
