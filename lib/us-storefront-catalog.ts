@@ -77,13 +77,21 @@ export type RemoteChannelOption = {
   labelZh: string;
 };
 
+export const WHOLESALE_HARDWARE_PRICING = {
+  manualRodPerInch: 0.7,
+  motorizedTrackPerInch: 1.0,
+  motorPerUnit: 70,
+  remotePerUnit: 10,
+  hubPerUnit: 40,
+} as const;
+
 export const REMOTE_OPTIONS: RemoteOption[] = [
   { id: "none", labelEn: "No Remote (App / Existing Control)", labelZh: "不需要遥控器（手机 App 控制）", addPerOrderLine: 0, channels: 0 },
-  { id: "shared", labelEn: "Shared Remote (With Another Window)", labelZh: "共用同单其他窗位遥控器 ($0)", addPerOrderLine: 0, channels: 15 },
-  { id: "1ch", labelEn: "1-Channel Handheld Remote (+$15)", labelZh: "单频道手持遥控器 (+$15)", addPerOrderLine: 15, channels: 1 },
-  { id: "6ch", labelEn: "6-Channel Multi-Window Remote (+$25)", labelZh: "6 频道多窗遥控器 (+$25)", addPerOrderLine: 25, channels: 6 },
-  { id: "15ch", labelEn: "15-Channel Whole-Home Remote (+$35)", labelZh: "15 频道整屋遥控器 (+$35)", addPerOrderLine: 35, channels: 15 },
-  { id: "wall-1ch", labelEn: "Wall-Mount Wireless Switch Remote (+$28)", labelZh: "壁挂式无线开关遥控器 (+$28)", addPerOrderLine: 28, channels: 1 },
+  { id: "shared", labelEn: "Shared Remote (With Another Window · $0)", labelZh: "共用同单其他窗位遥控器 ($0)", addPerOrderLine: 0, channels: 15 },
+  { id: "1ch", labelEn: "1-Channel Handheld Remote (+$10)", labelZh: "单频道手持遥控器 (+$10/台)", addPerOrderLine: 10, channels: 1 },
+  { id: "6ch", labelEn: "6-Channel Multi-Window Remote (+$10)", labelZh: "6 频道多窗遥控器 (+$10/台)", addPerOrderLine: 10, channels: 6 },
+  { id: "15ch", labelEn: "15-Channel Whole-Home Remote (+$10)", labelZh: "15 频道整屋遥控器 (+$10/台)", addPerOrderLine: 10, channels: 15 },
+  { id: "wall-1ch", labelEn: "Wall-Mount Wireless Switch Remote (+$10)", labelZh: "壁挂式无线开关遥控器 (+$10/台)", addPerOrderLine: 10, channels: 1 },
 ];
 
 export const REMOTE_CHANNEL_OPTIONS: RemoteChannelOption[] = [
@@ -100,8 +108,8 @@ export const REMOTE_CHANNEL_OPTIONS: RemoteChannelOption[] = [
 export const SMART_HUB_OPTIONS: SmartHubOption[] = [
   { id: "none", labelEn: "No Smart Hub", labelZh: "不需要智能网关 Hub", addOneTime: 0 },
   { id: "shared", labelEn: "Shared Project Hub ($0)", labelZh: "共用同项目智能网关 Hub ($0)", addOneTime: 0 },
-  { id: "aok-ac520", labelEn: "AOK AC520-02 Wi-Fi Hub (Alexa / Google / Tuya) +$35", labelZh: "奥科 AC520-02 小黑盒 Wi-Fi 网关 (Alexa/Google/涂鸦) +$35", addOneTime: 35 },
-  { id: "matter-bridge", labelEn: "Matter / Thread Smart Hub (Apple Home / Alexa / Google) +$55", labelZh: "Matter 智能桥接网关 Hub (苹果 HomeKit/Alexa/Google) +$55", addOneTime: 55 },
+  { id: "aok-ac520", labelEn: "AOK AC520-02 Wi-Fi Hub (Alexa / Google / Tuya) +$40", labelZh: "奥科 AC520-02 小黑盒 Wi-Fi 网关 Hub (+$40/台)", addOneTime: 40 },
+  { id: "matter-bridge", labelEn: "Matter / Thread Smart Hub (Apple Home / Alexa / Google) +$40", labelZh: "Matter 苹果/全屋智能网关 Hub (+$40/台)", addOneTime: 40 },
 ];
 
 export const CORNICE_STYLE_PARAM_MAP: Record<string, string> = {
@@ -204,12 +212,12 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     ],
     controls: [
       { id: "panels-only", labelEn: "Curtain Panels Only (No Rod / Track)", labelZh: "仅定制布帘（不含杆/轨道，可单独选购）", addPerUnit: 0 },
-      { id: "manual-track", labelEn: "Manual Heavy-Duty Track", labelZh: "静音手动轨道", addPerUnit: 70 },
-      { id: "black-rod", labelEn: "Matte Black Decorative Rod", labelZh: "哑光黑艺术杆", addPerUnit: 95 },
-      { id: "gold-rod", labelEn: "Brushed Brass Rod", labelZh: "拉丝金艺术杆", addPerUnit: 135 },
-      { id: "motor-aok", labelEn: "AOK Rechargeable Motorized Track (RF / Alexa Ready)", labelZh: "奥科 AOK 锂电静音电动轨道（支持遥控/Alexa）", addPerUnit: 210, isMotorized: true },
-      { id: "motor-aok-ac", labelEn: "AOK Plug-In / Hardwired AC Motorized Track", labelZh: "奥科 AOK 插电强电静音电动轨道", addPerUnit: 240, isMotorized: true },
-      { id: "motor-novo-matter", labelEn: "NOVO Matter / Apple Home Motorized Track", labelZh: "诺沃 NOVO Matter 苹果智能电动轨道", addPerUnit: 285, isMotorized: true },
+      { id: "manual-track", labelEn: "Manual Track ($0.70/in Wholesale)", labelZh: "手动静音轨道（$0.70/英寸）", addPerUnit: 0 },
+      { id: "black-rod", labelEn: "Matte Black Decorative Rod ($0.70/in)", labelZh: "哑光黑手动窗帘杆（$0.70/英寸）", addPerUnit: 0 },
+      { id: "gold-rod", labelEn: "Brushed Brass Rod ($0.70/in)", labelZh: "拉丝金手动窗帘杆（$0.70/英寸）", addPerUnit: 0 },
+      { id: "motor-aok", labelEn: "AOK Motorized Track ($1/in + $70 Motor)", labelZh: "奥科 AOK 电动轨道（$1/英寸 + 电机 $70/台）", addPerUnit: 70, isMotorized: true },
+      { id: "motor-aok-ac", labelEn: "AOK AC Motorized Track ($1/in + $70 Motor)", labelZh: "奥科 AOK 插电电动轨道（$1/英寸 + 电机 $70/台）", addPerUnit: 70, isMotorized: true },
+      { id: "motor-novo-matter", labelEn: "NOVO Matter Motorized Track ($1/in + $70 Motor)", labelZh: "诺沃 NOVO Matter 电动轨道（$1/英寸 + 电机 $70/台）", addPerUnit: 70, isMotorized: true },
     ],
     linings: [
       { id: "unlined", labelEn: "Unlined (No Liner)", labelZh: "无衬里 (Unlined)", multiplier: 1.0 },
@@ -252,9 +260,9 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     ],
     controls: [
       { id: "standard-manual", labelEn: "Manual / Cordless Included", labelZh: "含所选手动/无绳系统", addPerUnit: 0, requiresHandleCheck: true },
-      { id: "motor-aok", labelEn: "AOK AM25 Rechargeable Quiet Motor (+$50)", labelZh: "奥科 AOK AM25 锂电静音电机 (+$50)", addPerUnit: 50, isMotorized: true },
-      { id: "motor-aok-ac", labelEn: "AOK Plug-In / Hardwired AC Motor (+$75)", labelZh: "奥科 AOK 插电/强电静音电机 (+$75)", addPerUnit: 75, isMotorized: true },
-      { id: "motor-novo-matter", labelEn: "NOVO N28 Matter / Apple Home Motor (+$115)", labelZh: "诺沃 NOVO N28 Matter 苹果智能电机 (+$115)", addPerUnit: 115, isMotorized: true },
+      { id: "motor-aok", labelEn: "AOK AM25 Rechargeable Quiet Motor (+$70/unit)", labelZh: "奥科 AOK AM25 锂电静音电机 (+$70/台)", addPerUnit: 70, isMotorized: true },
+      { id: "motor-aok-ac", labelEn: "AOK Plug-In / Hardwired AC Motor (+$70/unit)", labelZh: "奥科 AOK 插电/强电静音电机 (+$70/台)", addPerUnit: 70, isMotorized: true },
+      { id: "motor-novo-matter", labelEn: "NOVO N28 Matter / Apple Home Motor (+$70/unit)", labelZh: "诺沃 NOVO N28 Matter 苹果智能电机 (+$70/台)", addPerUnit: 70, isMotorized: true },
     ],
     linings: [
       { id: "unlined", labelEn: "Unlined / Factory Integrated Backing", labelZh: "无衬 / 原厂一体单层", multiplier: 1.0 },
@@ -294,9 +302,9 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     controls: [
       { id: "cordless", labelEn: "Cordless (Includes Pull-Down Handle)", labelZh: "无绳系统（标配下拉透明手柄）", addPerUnit: 15, requiresHandleCheck: true },
       { id: "chain", labelEn: "Continuous Beaded Chain", labelZh: "循环拉珠（左/右控）", addPerUnit: 0 },
-      { id: "motor-aok", labelEn: "AOK AM25 Rechargeable Motor (RF / Alexa Ready)", labelZh: "奥科 AOK AM25 锂电电机（支持遥控/Alexa）", addPerUnit: 85, isMotorized: true },
-      { id: "motor-aok-ac", labelEn: "AOK Plug-In / Hardwired AC Motor", labelZh: "奥科 AOK 插电/强电静音电机", addPerUnit: 105, isMotorized: true },
-      { id: "motor-novo-matter", labelEn: "NOVO N28 Matter / Apple Home Motor", labelZh: "诺沃 NOVO N28 Matter 苹果智能电机", addPerUnit: 135, isMotorized: true },
+      { id: "motor-aok", labelEn: "AOK AM25 Rechargeable Motor (+$70/unit)", labelZh: "奥科 AOK AM25 锂电电机 (+$70/台)", addPerUnit: 70, isMotorized: true },
+      { id: "motor-aok-ac", labelEn: "AOK Plug-In / Hardwired AC Motor (+$70/unit)", labelZh: "奥科 AOK 插电/强电静音电机 (+$70/台)", addPerUnit: 70, isMotorized: true },
+      { id: "motor-novo-matter", labelEn: "NOVO N28 Matter / Apple Home Motor (+$70/unit)", labelZh: "诺沃 NOVO N28 Matter 苹果智能电机 (+$70/台)", addPerUnit: 70, isMotorized: true },
     ],
     linings: [
       { id: "standard", labelEn: "Standard Bottom Bar", labelZh: "标准下梁", multiplier: 1.0 },
@@ -334,9 +342,9 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     controls: [
       { id: "cordless", labelEn: "Cordless Lift (Includes Handle)", labelZh: "无绳升降（配透明手柄）", addPerUnit: 15, requiresHandleCheck: true },
       { id: "chain", labelEn: "Continuous Beaded Chain", labelZh: "循环拉珠（左/右控）", addPerUnit: 0 },
-      { id: "motor-aok", labelEn: "AOK AM25 Rechargeable Motor (RF / Alexa Ready)", labelZh: "奥科 AOK AM25 锂电电机（支持遥控/Alexa）", addPerUnit: 85, isMotorized: true },
-      { id: "motor-aok-ac", labelEn: "AOK Plug-In / Hardwired AC Motor", labelZh: "奥科 AOK 插电/强电静音电机", addPerUnit: 105, isMotorized: true },
-      { id: "motor-novo-matter", labelEn: "NOVO N28 Matter / Apple Home Motor", labelZh: "诺沃 NOVO N28 Matter 苹果智能电机", addPerUnit: 135, isMotorized: true },
+      { id: "motor-aok", labelEn: "AOK AM25 Rechargeable Motor (+$70/unit)", labelZh: "奥科 AOK AM25 锂电电机 (+$70/台)", addPerUnit: 70, isMotorized: true },
+      { id: "motor-aok-ac", labelEn: "AOK Plug-In / Hardwired AC Motor (+$70/unit)", labelZh: "奥科 AOK 插电/强电静音电机 (+$70/台)", addPerUnit: 70, isMotorized: true },
+      { id: "motor-novo-matter", labelEn: "NOVO N28 Matter / Apple Home Motor (+$70/unit)", labelZh: "诺沃 NOVO N28 Matter 苹果智能电机 (+$70/台)", addPerUnit: 70, isMotorized: true },
     ],
     linings: [
       { id: "standard", labelEn: "Color-Matched Bottom Rail Included", labelZh: "含同色加重下梁", multiplier: 1.0 },
@@ -370,8 +378,8 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     ],
     controls: [
       { id: "cordless", labelEn: "Cordless Lift Included", labelZh: "标配无绳推拉", addPerUnit: 0, requiresHandleCheck: true },
-      { id: "motor-aok", labelEn: "AOK Rechargeable Smart Motor (RF / Alexa Ready)", labelZh: "奥科 AOK 锂电智能电机（支持遥控/Alexa）", addPerUnit: 85, isMotorized: true },
-      { id: "motor-novo-matter", labelEn: "NOVO N28 Matter / Apple Home Motor", labelZh: "诺沃 NOVO N28 Matter 苹果智能电机", addPerUnit: 135, isMotorized: true },
+      { id: "motor-aok", labelEn: "AOK Rechargeable Smart Motor (+$70/unit)", labelZh: "奥科 AOK 锂电智能电机 (+$70/台)", addPerUnit: 70, isMotorized: true },
+      { id: "motor-novo-matter", labelEn: "NOVO N28 Matter / Apple Home Motor (+$70/unit)", labelZh: "诺沃 NOVO N28 Matter 苹果智能电机 (+$70/台)", addPerUnit: 70, isMotorized: true },
     ],
     linings: [
       { id: "single-cell", labelEn: "38mm Single Cell Honeycomb", labelZh: "38mm 单层蜂巢", multiplier: 1.0 },
@@ -382,38 +390,38 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     key: "drapery-rod",
     titleEn: "Drapery Rods & Manual Tracks",
     titleZh: "高定窗帘杆与手动轨道",
-    taglineEn: "Standalone custom-cut architectural drapery rods (brushed brass, matte black, satin nickel) & silent heavy-duty manual tracks.",
-    taglineZh: "独立下单定制尺寸：哑光黑、拉丝古铜金、拉丝镍艺术罗马杆与重型静音手动滑轨（按总长度英寸计价）。",
+    taglineEn: "Standalone custom-cut manual rods & heavy-duty tracks — wholesale $0.70/inch.",
+    taglineZh: "独立下单定制尺寸：哑光黑、拉丝金、拉丝镍艺术罗马杆与重型静音手动轨（批发 $0.70/英寸）。",
     leadTimeEn: "1–2 weeks",
     leadTimeZh: "1–2 周",
     heroImage: "/media/showcase/rod-hardware-showcase.jpg",
-    startingPrice: 75,
+    startingPrice: 25,
     minWidth: 24,
     maxWidth: 360,
     minHeight: 1,
     maxHeight: 300,
     minInsideDepth: 2.0,
     swatches: [
-      { code: "ROD-BLK", nameEn: "Matte Black 1-1/8\" Heavy Wall Rod", nameZh: "哑光黑加厚艺术罗马杆 (ROD-BLK)", colorHex: "#252627", opacity: "Blackout", opacityZh: "哑光黑", ratePerPanelInch: 0.85 },
-      { code: "ROD-BRS", nameEn: "Brushed Brass Architectural Rod", nameZh: "拉丝古铜金艺术罗马杆 (ROD-BRS)", colorHex: "#B89352", opacity: "Blackout", opacityZh: "拉丝金", ratePerPanelInch: 1.1 },
-      { code: "ROD-NKL", nameEn: "Satin Nickel / Brushed Silver Rod", nameZh: "拉丝镍/银色现代罗马杆 (ROD-NKL)", colorHex: "#BFC4C6", opacity: "Blackout", opacityZh: "拉丝银", ratePerPanelInch: 1.0 },
-      { code: "ROD-GLD", nameEn: "Champagne Gold Slim Rod", nameZh: "香槟金轻奢艺术杆 (ROD-GLD)", colorHex: "#D1BA8E", opacity: "Blackout", opacityZh: "香槟金", ratePerPanelInch: 1.05 },
-      { code: "TRK-WHT", nameEn: "Silent White Heavy-Duty Manual Track", nameZh: "白色重型纳米静音手动轨道 (TRK-WHT)", colorHex: "#F5F5F3", opacity: "Blackout", opacityZh: "哑光白轨", ratePerPanelInch: 0.7 },
-      { code: "TRK-BLK", nameEn: "Matte Black Heavy-Duty Manual Track", nameZh: "哑光黑重型静音手动轨道 (TRK-BLK)", colorHex: "#2C2E30", opacity: "Blackout", opacityZh: "哑光黑轨", ratePerPanelInch: 0.78 },
+      { code: "ROD-BLK", nameEn: "Matte Black 1-1/8\" Manual Rod ($0.70/in)", nameZh: "哑光黑手动窗帘杆 ($0.70/英寸)", colorHex: "#252627", opacity: "Blackout", opacityZh: "哑光黑", ratePerPanelInch: 0.7 },
+      { code: "ROD-BRS", nameEn: "Brushed Brass Manual Rod ($0.70/in)", nameZh: "拉丝古铜金手动窗帘杆 ($0.70/英寸)", colorHex: "#B89352", opacity: "Blackout", opacityZh: "拉丝金", ratePerPanelInch: 0.7 },
+      { code: "ROD-NKL", nameEn: "Satin Nickel Manual Rod ($0.70/in)", nameZh: "拉丝镍/银手动窗帘杆 ($0.70/英寸)", colorHex: "#BFC4C6", opacity: "Blackout", opacityZh: "拉丝银", ratePerPanelInch: 0.7 },
+      { code: "ROD-GLD", nameEn: "Champagne Gold Manual Rod ($0.70/in)", nameZh: "香槟金手动窗帘杆 ($0.70/英寸)", colorHex: "#D1BA8E", opacity: "Blackout", opacityZh: "香槟金", ratePerPanelInch: 0.7 },
+      { code: "TRK-WHT", nameEn: "Silent White Manual Track ($0.70/in)", nameZh: "白色静音手动轨道 ($0.70/英寸)", colorHex: "#F5F5F3", opacity: "Blackout", opacityZh: "哑光白轨", ratePerPanelInch: 0.7 },
+      { code: "TRK-BLK", nameEn: "Matte Black Manual Track ($0.70/in)", nameZh: "哑光黑静音手动轨道 ($0.70/英寸)", colorHex: "#2C2E30", opacity: "Blackout", opacityZh: "哑光黑轨", ratePerPanelInch: 0.7 },
     ],
     styles: [
-      { id: "single-rod", labelEn: "Single Decorative Rod Set (Finials + Rings)", labelZh: "单层艺术罗马杆套装（含堵头+静音环）", addPerUnit: 0 },
-      { id: "double-rod", labelEn: "Double Decorative Rod Set (Drape + Sheer)", labelZh: "双层艺术罗马杆套装（布+纱）", addPerUnit: 65 },
-      { id: "manual-ripple-track", labelEn: "Single Manual Ripplefold / Pinch Track", labelZh: "单层重型静音手动轨道（S折/韩折通用）", addPerUnit: 0 },
-      { id: "double-manual-track", labelEn: "Double Manual Track (Drape + Sheer)", labelZh: "双层重型静音手动轨道（布+纱）", addPerUnit: 55 },
+      { id: "single-rod", labelEn: "Single Manual Rod ($0.70/in)", labelZh: "单层手动窗帘杆 ($0.70/英寸)", addPerUnit: 0 },
+      { id: "double-rod", labelEn: "Double Manual Rod · Drape + Sheer (2× $0.70/in)", labelZh: "双层手动窗帘杆 · 布+纱 (2× $0.70/英寸)", addPerUnit: 0 },
+      { id: "manual-ripple-track", labelEn: "Single Manual Track ($0.70/in)", labelZh: "单层手动轨道 ($0.70/英寸)", addPerUnit: 0 },
+      { id: "double-manual-track", labelEn: "Double Manual Track · Drape + Sheer (2× $0.70/in)", labelZh: "双层手动轨道 · 布+纱 (2× $0.70/英寸)", addPerUnit: 0 },
     ],
     controls: [
       { id: "wall-brackets", labelEn: "Wall Mount Brackets & Hardware Included", labelZh: "墙装支架（含全套配件）", addPerUnit: 0 },
-      { id: "ceiling-brackets", labelEn: "Ceiling Mount Hidden Brackets", labelZh: "顶装隐藏安装码", addPerUnit: 10 },
-      { id: "baton-wand", labelEn: "Wall/Ceiling + Clear Acrylic Pull Baton (+$15)", labelZh: "加配透明/金属拉帘棒 (+$15)", addPerUnit: 15 },
+      { id: "ceiling-brackets", labelEn: "Ceiling Mount Hidden Brackets", labelZh: "顶装隐藏安装码", addPerUnit: 0 },
+      { id: "baton-wand", labelEn: "Add Pull Baton / Wand (+$10)", labelZh: "加配透明/金属拉帘棒 (+$10)", addPerUnit: 10 },
     ],
     linings: [
-      { id: "straight", labelEn: "Straight Cut to Exact Length", labelZh: "标准直线定制切割", multiplier: 1.0 },
+      { id: "straight", labelEn: "Straight Cut to Exact Length (1.0×)", labelZh: "标准直线定制切割 (1.0×)", multiplier: 1.0 },
       { id: "corner-bay", labelEn: "Bay / 90° Corner Elbow Connectors (+15%)", labelZh: "飘窗 / 90° 转角弯头拼接 (+15%)", multiplier: 1.15 },
       { id: "commercial-heavy", labelEn: "Extra Heavy-Duty Commercial Spec (+20%)", labelZh: "商业级加厚承重规格 (+20%)", multiplier: 1.2 },
     ],
@@ -422,38 +430,38 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     key: "motorized-track",
     titleEn: "Motorized Drapery Tracks",
     titleZh: "智能电动窗帘轨道",
-    taglineEn: "Standalone custom-cut AOK & NOVO motorized tracks with selectable remotes, CH-1..CH-15 pre-pairing & Alexa/HomeKit hubs.",
-    taglineZh: "独立下单定制电动轨道：支持奥科锂电/插电与诺沃 Matter 苹果电机，可选直轨/弯轨/双层电动轨及遥控频道与 Hub。",
+    taglineEn: "Standalone custom-cut motorized tracks — wholesale $1.00/inch + $70/motor + $10/remote + $40/Hub.",
+    taglineZh: "独立下单定制电动轨道：批发 $1.00/英寸 + 电机 $70/台 + 遥控器 $10/台 + Hub $40/台，支持频道预对码。",
     leadTimeEn: "2–3 weeks",
     leadTimeZh: "2–3 周",
     heroImage: "/media/showcase/drapery-concept-hero.jpg",
-    startingPrice: 245,
+    startingPrice: 106,
     minWidth: 36,
     maxWidth: 360,
     minHeight: 1,
     maxHeight: 300,
     minInsideDepth: 3.0,
     swatches: [
-      { code: "MTRK-WHT", nameEn: "Matte White Aluminum Motorized Track", nameZh: "哑光白铝合金静音电动轨道 (MTRK-WHT)", colorHex: "#F4F5F3", opacity: "Blackout", opacityZh: "哑光白", ratePerPanelInch: 1.15 },
-      { code: "MTRK-BLK", nameEn: "Matte Black Architectural Motorized Track", nameZh: "哑光黑极简电动轨道 (MTRK-BLK)", colorHex: "#26282A", opacity: "Blackout", opacityZh: "哑光黑", ratePerPanelInch: 1.35 },
-      { code: "MTRK-GLD", nameEn: "Champagne Gold Motorized Track", nameZh: "香槟金轻奢电动轨道 (MTRK-GLD)", colorHex: "#CEB584", opacity: "Blackout", opacityZh: "香槟金", ratePerPanelInch: 1.35 },
-      { code: "MTRK-HD", nameEn: "Commercial Super-Quiet Heavy Track (Up to 130 lbs)", nameZh: "商业重型超静音电动轨（承重 60kg）", colorHex: "#E5E7E6", opacity: "Blackout", opacityZh: "重型商用", ratePerPanelInch: 1.55 },
+      { code: "MTRK-WHT", nameEn: "Matte White Motorized Track ($1.00/in)", nameZh: "哑光白电动轨道 ($1.00/英寸)", colorHex: "#F4F5F3", opacity: "Blackout", opacityZh: "哑光白", ratePerPanelInch: 1.0 },
+      { code: "MTRK-BLK", nameEn: "Matte Black Motorized Track ($1.00/in)", nameZh: "哑光黑电动轨道 ($1.00/英寸)", colorHex: "#26282A", opacity: "Blackout", opacityZh: "哑光黑", ratePerPanelInch: 1.0 },
+      { code: "MTRK-GLD", nameEn: "Champagne Gold Motorized Track ($1.00/in)", nameZh: "香槟金电动轨道 ($1.00/英寸)", colorHex: "#CEB584", opacity: "Blackout", opacityZh: "香槟金", ratePerPanelInch: 1.0 },
+      { code: "MTRK-HD", nameEn: "Commercial Heavy-Duty Motorized Track ($1.00/in)", nameZh: "商用重型超静音电动轨 ($1.00/英寸)", colorHex: "#E5E7E6", opacity: "Blackout", opacityZh: "重型商用", ratePerPanelInch: 1.0 },
     ],
     styles: [
-      { id: "single-pinch", labelEn: "Single Straight Track · Pinch / Korean Pleat", labelZh: "单层直线电动轨 · 捏褶 / 韩折", addPerUnit: 0 },
-      { id: "single-ripple", labelEn: "Single Straight Track · Ripplefold S-Wave (+$25)", labelZh: "单层直线电动轨 · S 折蛇形帘 (+$25)", addPerUnit: 25 },
-      { id: "dual-motorized", labelEn: "Dual Motorized Track · Drape + Sheer (2 Motors, +$220)", labelZh: "双层双电机电动轨 · 布帘+纱帘 (+$220)", addPerUnit: 220 },
-      { id: "curved-bay", labelEn: "Custom Curved / 90° L-Shape / Bay Track (+$95)", labelZh: "定制弯轨 / L 型 / 飘窗异形电动轨 (+$95)", addPerUnit: 95 },
+      { id: "single-pinch", labelEn: "Single Motorized Track · Pinch / Korean ($1/in + 1 Motor)", labelZh: "单层电动轨 · 捏褶/韩折 ($1/英寸 + 1台电机)", addPerUnit: 0 },
+      { id: "single-ripple", labelEn: "Single Motorized Track · Ripplefold S-Wave ($1/in + 1 Motor)", labelZh: "单层电动轨 · S 折蛇形帘 ($1/英寸 + 1台电机)", addPerUnit: 0 },
+      { id: "dual-motorized", labelEn: "Dual Motorized Track · Drape + Sheer (2× $1/in + 2 Motors)", labelZh: "双层双电机电动轨 · 布+纱 (2× $1/英寸 + 2台电机)", addPerUnit: 0 },
+      { id: "curved-bay", labelEn: "Curved / 90° L-Shape / Bay Motorized Track (+$50 Bend)", labelZh: "定制弯轨 / L 型 / 飘窗电动轨 (+$50 弯轨加工)", addPerUnit: 50 },
     ],
     controls: [
-      { id: "motor-aok-bat", labelEn: "AOK Rechargeable Lithium Battery Motor (RF / Alexa)", labelZh: "奥科 AOK 锂电静音窗帘电机（免布线）", addPerUnit: 165, isMotorized: true },
-      { id: "motor-aok-ac", labelEn: "AOK Plug-In / Hardwired AC Quiet Motor (110V)", labelZh: "奥科 AOK 插电/强电静音窗帘电机 (110V)", addPerUnit: 185, isMotorized: true },
-      { id: "motor-novo-matter", labelEn: "NOVO Matter / Apple HomeKit Drapery Motor", labelZh: "诺沃 NOVO Matter 苹果智能窗帘电机", addPerUnit: 235, isMotorized: true },
+      { id: "motor-aok-bat", labelEn: "AOK Rechargeable Lithium Battery Motor ($70/unit)", labelZh: "奥科 AOK 锂电静音电机 ($70/台)", addPerUnit: 70, isMotorized: true },
+      { id: "motor-aok-ac", labelEn: "AOK Plug-In / Hardwired AC Quiet Motor ($70/unit)", labelZh: "奥科 AOK 插电/强电静音电机 ($70/台)", addPerUnit: 70, isMotorized: true },
+      { id: "motor-novo-matter", labelEn: "NOVO Matter / Apple HomeKit Motor ($70/unit)", labelZh: "诺沃 NOVO Matter 苹果智能电机 ($70/台)", addPerUnit: 70, isMotorized: true },
     ],
     linings: [
-      { id: "ceiling-mount", labelEn: "Ceiling Mount Hidden Brackets (Standard)", labelZh: "顶装隐藏安装码（标准）", multiplier: 1.0 },
-      { id: "wall-mount", labelEn: "Wall Mount Heavy-Duty L-Brackets (+5%)", labelZh: "墙装加厚 L 型支架 (+5%)", multiplier: 1.05 },
-      { id: "recessed-channel", labelEn: "Recessed Ceiling Plaster-In Track Channel (+15%)", labelZh: "天花预埋暗藏式电动轨道槽 (+15%)", multiplier: 1.15 },
+      { id: "ceiling-mount", labelEn: "Ceiling Mount Hidden Brackets (1.0×)", labelZh: "顶装隐藏安装码 (1.0×)", multiplier: 1.0 },
+      { id: "wall-mount", labelEn: "Wall Mount L-Brackets (1.0×)", labelZh: "墙装 L 型支架 (1.0×)", multiplier: 1.0 },
+      { id: "recessed-channel", labelEn: "Recessed Ceiling Plaster-In Channel (+15%)", labelZh: "天花预埋暗藏式轨道槽 (+15%)", multiplier: 1.15 },
     ],
   },
   {
@@ -649,53 +657,91 @@ export function calculateConfiguredWindow(input: ConfigCalculationInput): Config
   if (control.isMotorized && resolvedHubId === "none") {
     issues.push({
       level: "info",
-      en: "Smart Hub tip: Select AOK AC520-02 Hub (+$35) for Alexa/Google, or Matter Hub (+$55) for Apple HomeKit.",
-      zh: "智能网关提示：如需接入 Alexa / Google Home 可选配奥科 AC520-02 Hub (+$35)，接入苹果 HomeKit 可选 Matter Hub (+$55)。",
+      en: "Smart Hub tip: Select AOK AC520-02 Hub or Matter Hub (+$40/unit wholesale) for Alexa / Google / Apple Home.",
+      zh: "智能网关提示：如需接入 Alexa / Google / 苹果 HomeKit，可选配智能网关 Hub（批发价 +$40/台）。",
     });
   }
 
   const areaSqFt = Math.max(12, Math.round(((width * height) / 144) * 100) / 100);
   const areaSqM = Math.max(1, Math.round(width * height * 0.00064516 * 1000) / 1000);
 
-  let baseUnit = 0;
+  // Separate discountable fabric/shade body from fixed net-wholesale hardware/motors/remotes/hubs:
+  // Official Wholesale Hardware Rates: Manual Rod $0.70/in, Motorized Track $1.00/in, Motor $70/unit, Remote $10/unit, Hub $40/unit
+  let fabricBodyUnit = 0;
+  let fixedHardwareUnit = 0;
+
   if (input.categoryKey === "z-series" && zSeriesItem) {
-    baseUnit = zSeriesItem.retail * areaSqM * lining.multiplier * gradeMultiplier;
+    fabricBodyUnit = zSeriesItem.retail * areaSqM * lining.multiplier * gradeMultiplier + style.addPerUnit;
+    fixedHardwareUnit = control.addPerUnit;
   } else if (input.categoryKey === "drapery") {
     const rate = swatch.ratePerPanelInch ?? 2.7;
     const heightFactor = height > 108 ? 1 + (height - 108) * 0.006 : 1;
-    baseUnit = Math.max(160, width * rate * heightFactor) * lining.multiplier * gradeMultiplier;
+    fabricBodyUnit = Math.max(160, width * rate * heightFactor) * lining.multiplier * gradeMultiplier + style.addPerUnit;
+    const isTwoLayer = style.id === "two-layer";
+    const trackCount = isTwoLayer ? 2 : 1;
+    if (control.id === "manual-track" || control.id === "black-rod" || control.id === "gold-rod") {
+      fixedHardwareUnit = width * WHOLESALE_HARDWARE_PRICING.manualRodPerInch * trackCount;
+    } else if (control.isMotorized) {
+      fixedHardwareUnit =
+        width * WHOLESALE_HARDWARE_PRICING.motorizedTrackPerInch * trackCount +
+        WHOLESALE_HARDWARE_PRICING.motorPerUnit * trackCount;
+    }
   } else if (input.categoryKey === "drapery-rod") {
-    const rate = swatch.ratePerPanelInch ?? 0.85;
-    baseUnit = Math.max(55, width * rate) * lining.multiplier * gradeMultiplier;
+    const isDouble = style.id === "double-rod" || style.id === "double-manual-track";
+    const rodCount = isDouble ? 2 : 1;
+    const rate = swatch.ratePerPanelInch ?? WHOLESALE_HARDWARE_PRICING.manualRodPerInch;
+    fixedHardwareUnit = width * rate * rodCount * lining.multiplier * gradeMultiplier + style.addPerUnit + control.addPerUnit;
   } else if (input.categoryKey === "motorized-track") {
-    const rate = swatch.ratePerPanelInch ?? 1.15;
-    baseUnit = Math.max(85, width * rate) * lining.multiplier * gradeMultiplier;
+    const isDual = style.id === "dual-motorized";
+    const trackCount = isDual ? 2 : 1;
+    const rate = swatch.ratePerPanelInch ?? WHOLESALE_HARDWARE_PRICING.motorizedTrackPerInch;
+    fixedHardwareUnit =
+      width * rate * trackCount * lining.multiplier * gradeMultiplier +
+      WHOLESALE_HARDWARE_PRICING.motorPerUnit * trackCount +
+      style.addPerUnit;
   } else if (input.categoryKey === "cornice") {
     // Official Braun Cornice Formula (synced with 窗帘盒报价.html / public/cornice.html)
     const corniceBase = 90 + Math.max(0, width - 30) * 3;
     const heightFactor = height <= 9 ? 1.0 : height <= 15 ? 1.1 : 1.2;
     const shapeFactor = style.id === "linear" ? 1.0 : 1.2;
-    baseUnit = corniceBase * heightFactor * shapeFactor * lining.multiplier * gradeMultiplier;
+    fabricBodyUnit = corniceBase * heightFactor * shapeFactor * lining.multiplier * gradeMultiplier + style.addPerUnit + control.addPerUnit;
   } else {
     const rateSqFt = swatch.rateSqFt ?? 9.5;
-    baseUnit = Math.max(95, areaSqFt * rateSqFt) * lining.multiplier * gradeMultiplier;
+    fabricBodyUnit = Math.max(95, areaSqFt * rateSqFt) * lining.multiplier * gradeMultiplier + style.addPerUnit;
+    fixedHardwareUnit = control.addPerUnit;
   }
 
-  const addOns =
-    style.addPerUnit +
-    control.addPerUnit +
-    (control.isMotorized && input.includeSolarPanel ? 25 : 0);
-
-  const oceanDiscount = input.shippingMode === "ocean" ? 50 : 0;
+  const solarAddOn = control.isMotorized && input.includeSolarPanel ? 25 : 0;
+  const oceanDiscount =
+    input.shippingMode === "ocean" && input.categoryKey !== "drapery-rod" && input.categoryKey !== "motorized-track"
+      ? 50
+      : 0;
   const parsedManual = input.manualUnitPrice != null ? Number(input.manualUnitPrice) : NaN;
   const isManualPrice = Number.isFinite(parsedManual) && parsedManual > 0;
-  const unitRetail = isManualPrice
-    ? Math.round(parsedManual * 100) / 100
-    : Math.max(65, Math.round((baseUnit + addOns - oceanDiscount) * 100) / 100);
+
+  const isHardwareCategory = input.categoryKey === "drapery-rod" || input.categoryKey === "motorized-track";
+  const computedUnitRetail = isHardwareCategory
+    ? Math.max(0, Math.round((fixedHardwareUnit + solarAddOn) * 100) / 100)
+    : Math.max(65, Math.round((fabricBodyUnit + fixedHardwareUnit + solarAddOn - oceanDiscount) * 100) / 100);
+  const unitRetail = isManualPrice ? Math.round(parsedManual * 100) / 100 : computedUnitRetail;
+
   const remoteOneTime = control.isMotorized ? remoteOpt.addPerOrderLine : 0;
   const hubOneTime = control.isMotorized ? hubOpt.addOneTime : 0;
   const lineRetail = Math.round((unitRetail * qty + remoteOneTime + hubOneTime) * 100) / 100;
-  const lineWholesale = Math.round((lineRetail * (1 - discount / 100)) * 100) / 100;
+
+  // In wholesale mode: apply dealer discount only to fabric/shade body; hardware ($0.70/in, $1/in, $70 motor, $10 remote, $40 hub) stays exact net wholesale!
+  const discountFactor = 1 - discount / 100;
+  const lineWholesale = isManualPrice
+    ? Math.round((unitRetail * qty + remoteOneTime + hubOneTime) * 100) / 100
+    : isHardwareCategory
+      ? lineRetail
+      : Math.round(
+          (Math.max(0, fabricBodyUnit - oceanDiscount) * discountFactor * qty +
+            (fixedHardwareUnit + solarAddOn) * qty +
+            remoteOneTime +
+            hubOneTime) *
+            100,
+        ) / 100;
 
   return {
     unitRetail,

@@ -1102,8 +1102,8 @@ export default function TradeWholesalePortalPage() {
                                             : h.id === "shared"
                                               ? t("Shared Hub", "共用 Hub")
                                               : h.id === "aok-ac520"
-                                                ? "AOK Hub (+$35)"
-                                                : "Matter Hub (+$55)"}
+                                                ? "AOK Hub (+$40)"
+                                                : "Matter Hub (+$40)"}
                                         </option>
                                       ))}
                                     </select>

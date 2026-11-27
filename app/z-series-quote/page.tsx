@@ -176,14 +176,13 @@ export default function ZSeriesQuotePage() {
     const motorAdd = activeControl.addPerUnit;
     const remoteCost = activeControl.isMotorized ? activeRemote.addPerOrderLine : 0;
     const hubCost = activeControl.isMotorized ? activeHub.addOneTime : 0;
-    const discountFactor = 1 - Math.min(80, Math.max(0, discountPercent)) / 100;
 
     const unitRetail = isManualPrice ? parsedManual : selected.retail * activeLining.multiplier * gradeMultiplier + motorAdd;
     const unitWholesale = isManualPrice
-      ? parsedManual * discountFactor
-      : selected.wholesale * activeLining.multiplier * gradeMultiplier + motorAdd * discountFactor;
+      ? parsedManual
+      : selected.wholesale * activeLining.multiplier * gradeMultiplier + motorAdd;
     const retailTotal = Math.round((unitRetail * qty + remoteCost + hubCost) * 100) / 100;
-    const wholesaleTotal = Math.round((unitWholesale * qty + (remoteCost + hubCost) * discountFactor) * 100) / 100;
+    const wholesaleTotal = Math.round((unitWholesale * qty + remoteCost + hubCost) * 100) / 100;
 
     setLines((prev) => [
       ...prev,

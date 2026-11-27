@@ -948,7 +948,14 @@ ${list.map((x, i) => {
                         )}
                       </div>
                       <div className="mt-0.5 text-[11px] font-normal text-[#798881]">
-                        {ctrl.addPerUnit > 0 ? `+$${ctrl.addPerUnit} / unit` : t("Included", "已包含")}
+                        {categoryKey === "drapery" &&
+                        (ctrl.id === "manual-track" || ctrl.id === "black-rod" || ctrl.id === "gold-rod")
+                          ? t(`+$0.70 / in (≈ +$${(totalWidth * 0.7).toFixed(0)})`, `+$0.70/英寸（约 +$${(totalWidth * 0.7).toFixed(0)}）`)
+                          : categoryKey === "drapery" && ctrl.isMotorized
+                            ? t(`+$1.00/in + $70 motor (≈ +$${(totalWidth * 1 + 70).toFixed(0)})`, `+$1.00/英寸 + $70 电机（约 +$${(totalWidth * 1 + 70).toFixed(0)}）`)
+                            : ctrl.addPerUnit > 0
+                              ? `+$${ctrl.addPerUnit} / ${t("unit", "台")}`
+                              : t("Included", "已包含")}
                       </div>
                     </button>
                   );
