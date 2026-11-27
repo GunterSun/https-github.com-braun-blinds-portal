@@ -1238,11 +1238,23 @@ ${list.map((x, i) => {
             {/* Project Cart */}
             {cart.length > 0 && (
               <div className="rounded-2xl border border-[#e3ded3] bg-white p-5 shadow-sm">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <h3 className="font-serif text-lg text-[#143e34]">
                     {t(`Project Estimate (${cart.length} windows)`, `当前项目清单（${cart.length} 扇窗）`)}
                   </h3>
-                  <strong className="text-base text-[#143e34]">${cartTotal.toFixed(2)}</strong>
+                  <div className="flex items-center gap-2">
+                    <strong className="text-base text-[#143e34]">${cartTotal.toFixed(2)}</strong>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        persistCart([]);
+                        showToast(t("Cleared all estimate rows", "已清空项目清单"));
+                      }}
+                      className="rounded-md border border-[#e3b5aa] bg-[#fbece8] px-2 py-0.5 text-[10px] font-bold text-[#a13c26] hover:bg-[#f5d5cd]"
+                    >
+                      {t("Clear All", "清空")}
+                    </button>
+                  </div>
                 </div>
                 <div className="mt-3 divide-y divide-[#edf1ee]">
                   {cart.map((item) => (
@@ -1282,10 +1294,13 @@ ${list.map((x, i) => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => persistCart(cart.filter((x) => x.id !== item.id))}
-                          className="text-[#a54c38] hover:underline"
+                          onClick={() => {
+                            persistCart(cart.filter((x) => x.id !== item.id));
+                            showToast(t("Removed window from estimate", "已删除该行窗位"));
+                          }}
+                          className="rounded bg-[#fbece8] px-1.5 py-0.5 text-[10px] font-bold text-[#a13c26] hover:bg-[#f5d5cd]"
                         >
-                          ×
+                          {t("Delete", "删除")}
                         </button>
                       </div>
                     </div>

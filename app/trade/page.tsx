@@ -162,6 +162,7 @@ export default function TradeWholesalePortalPage() {
   });
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
+  const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
   const [remoteOrders, setRemoteOrders] = useState<RemoteOrderSummary[]>([]);
   const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -218,6 +219,29 @@ export default function TradeWholesalePortalPage() {
   const notify = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(""), 2800);
+  };
+
+  const deleteRow = (id: string) => {
+    setRows((prev) => prev.filter((x) => x.id !== id));
+    setSelectedRowIds((prev) => prev.filter((x) => x !== id));
+    notify(t("Row deleted", "已删除该窗位行"));
+  };
+
+  const deleteSelectedRows = () => {
+    if (selectedRowIds.length === 0) return;
+    const count = selectedRowIds.length;
+    setRows((prev) => prev.filter((x) => !selectedRowIds.includes(x.id)));
+    setSelectedRowIds([]);
+    notify(t(`Deleted ${count} selected rows`, `已批量删除所选 ${count} 行`));
+  };
+
+  const toggleSelectRow = (id: string) => {
+    setSelectedRowIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const allSelected = rows.length > 0 && rows.every((r) => selectedRowIds.includes(r.id));
+  const toggleSelectAll = () => {
+    setSelectedRowIds(allSelected ? [] : rows.map((r) => r.id));
   };
 
   const updateRow = (id: string, patch: Partial<GridWindowRow>) => {
@@ -834,6 +858,28 @@ export default function TradeWholesalePortalPage() {
                   >
                     {t("Duplicate Last Row", "复制上一行")}
                   </button>
+                  {selectedRowIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={deleteSelectedRows}
+                      className="rounded-lg border border-[#e3b5aa] bg-[#fbece8] px-3 py-1.5 text-xs font-bold text-[#a13c26] hover:bg-[#f7dbd4]"
+                    >
+                      🗑 {t(`Delete Selected (${selectedRowIds.length})`, `删除所选 (${selectedRowIds.length})`)}
+                    </button>
+                  )}
+                  {rows.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRows([]);
+                        setSelectedRowIds([]);
+                        notify(t("Cleared all window rows", "已清空全部窗位行"));
+                      }}
+                      className="rounded-lg border border-[#e3b5aa] bg-white px-3 py-1.5 text-xs font-semibold text-[#a13c26] hover:bg-[#fbece8]"
+                    >
+                      {t("Clear All Rows", "清空全部行")}
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -930,7 +976,12 @@ export default function TradeWholesalePortalPage() {
                 <table className="w-full min-w-[1060px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-[#e4eae6] bg-[#fcfdfb] text-[10px] uppercase tracking-wider text-[#6d7b75]">
-                      <th className="px-3 py-3">#</th>
+                      <th className="px-3 py-3">
+                        <label className="flex cursor-pointer items-center gap-1.5">
+                          <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} />
+                          <span>#</span>
+                        </label>
+                      </th>
                       <th className="px-3 py-3">{t("Room", "房间")}</th>
                       <th className="px-3 py-3">{t("Product", "品类")}</th>
                       <th className="px-3 py-3">{t("Fabric / Grade A–N / Price", "面料型号 / 级别(A–N) / 手动价")}</th>
@@ -941,10 +992,24 @@ export default function TradeWholesalePortalPage() {
                       <th className="px-3 py-3">{t("Qty", "数量")}</th>
                       <th className="px-3 py-3">{t("Wholesale", "批发价")}</th>
                       <th className="px-3 py-3">{t("Check", "校验")}</th>
-                      <th className="px-3 py-3" />
+                      <th className="px-3 py-3">{t("Actions", "操作")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#edf1ee]">
+                    {calculatedRows.length === 0 && (
+                      <tr>
+                        <td colSpan={12} className="px-6 py-8 text-center text-xs text-[#64736c]">
+                          <div>{t("No window rows yet.", "当前列表为空。")}</div>
+                          <button
+                            type="button"
+                            onClick={() => setRows([makeBlankRow(1)])}
+                            className="mt-2 rounded-lg bg-[#143e34] px-4 py-2 text-xs font-bold text-white hover:bg-[#1e5749]"
+                          >
+                            + {t("Add Window Row", "新增一行窗位")}
+                          </button>
+                        </td>
+                      </tr>
+                    )}
                     {calculatedRows.map(({ row, cat, ctrl, calc }, idx) => {
                       const corniceUrl =
                         row.categoryKey === "cornice"
@@ -960,7 +1025,25 @@ export default function TradeWholesalePortalPage() {
                           : null;
                       return (
                         <tr key={row.id} className={calc.hasErrors ? "bg-[#fff6f4]" : "hover:bg-[#f9fbfa]"}>
-                          <td className="px-3 py-2.5 font-mono text-[#7c8a84]">{idx + 1}</td>
+                          <td className="px-3 py-2.5">
+                            <div className="flex flex-col items-start gap-1.5">
+                              <label className="flex cursor-pointer items-center gap-1.5 font-mono text-[#7c8a84]">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedRowIds.includes(row.id)}
+                                  onChange={() => toggleSelectRow(row.id)}
+                                />
+                                <span>{idx + 1}</span>
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => deleteRow(row.id)}
+                                className="rounded bg-[#fbece8] px-1.5 py-0.5 text-[10px] font-bold text-[#a13c26] hover:bg-[#f5d5cd]"
+                              >
+                                {t("Del", "删除")}
+                              </button>
+                            </div>
+                          </td>
                           <td className="px-3 py-2.5">
                             <input
                               value={row.room}
@@ -1212,15 +1295,28 @@ export default function TradeWholesalePortalPage() {
                             )}
                           </td>
                           <td className="px-3 py-2.5">
-                            {rows.length > 1 && (
+                            <div className="flex flex-col gap-1">
                               <button
                                 type="button"
-                                onClick={() => setRows((prev) => prev.filter((x) => x.id !== row.id))}
-                                className="text-[#a54c38] hover:underline"
+                                onClick={() =>
+                                  setRows((prev) => [
+                                    ...prev.slice(0, idx + 1),
+                                    { ...row, id: `ROW-${Date.now()}-${prev.length + 1}`, room: `${row.room} (Copy)` },
+                                    ...prev.slice(idx + 1),
+                                  ])
+                                }
+                                className="rounded bg-[#eef5f1] px-2 py-1 text-[10px] font-bold text-[#143e34] hover:bg-[#dcebe3]"
                               >
-                                ×
+                                {t("Copy", "复制")}
                               </button>
-                            )}
+                              <button
+                                type="button"
+                                onClick={() => deleteRow(row.id)}
+                                className="rounded bg-[#fbece8] px-2 py-1 text-[10px] font-bold text-[#a13c26] hover:bg-[#f5d5cd]"
+                              >
+                                {t("Delete", "删除")}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );

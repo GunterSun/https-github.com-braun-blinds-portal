@@ -526,9 +526,23 @@ export default function ZSeriesQuotePage() {
 
         {/* Quotation Lines */}
         <section className="rounded-2xl border border-[#ded9ce] bg-white p-5 shadow-xs">
-          <h2 className="font-serif text-lg text-[#143e34]">
-            {t(`报价明细 (${lines.length})`, `Quotation Lines (${lines.length})`)}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-serif text-lg text-[#143e34]">
+              {t(`报价明细 (${lines.length})`, `Quotation Lines (${lines.length})`)}
+            </h2>
+            {lines.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLines([]);
+                  setMessage(t("已清空全部报价行", "Cleared all quotation lines"));
+                }}
+                className="rounded-lg border border-[#e3b5aa] bg-[#fbece8] px-3 py-1 text-xs font-bold text-[#a13c26] hover:bg-[#f5d5cd]"
+              >
+                {t("清空全部行", "Clear All Lines")}
+              </button>
+            )}
+          </div>
           {!lines.length ? (
             <p className="mt-3 text-xs text-[#64736c]">{t("尚未添加窗位，请从上方选择规格后点击「加入报价明细」。", "No windows added yet.")}</p>
           ) : (
