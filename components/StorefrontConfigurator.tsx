@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { forwardRef, useImperativeHandle, useMemo, useState } from "react";
 import {
   calculateConfiguredWindow,
   findCategory,
@@ -9,6 +9,10 @@ import {
   type PortalLocale,
   type ProductCategoryKey,
 } from "@/lib/us-storefront-catalog";
+
+export type StorefrontConfiguratorHandle = {
+  jumpToCategory: (key: ProductCategoryKey) => void;
+};
 
 export type ProjectCartItem = {
   id: string;
@@ -45,13 +49,13 @@ const FRACTIONS = [
   { label: "7/8\"", val: 0.875 },
 ];
 
-export function StorefrontConfigurator({
-  lang,
-  onOpenMeasureModal,
-}: {
-  lang: PortalLocale;
-  onOpenMeasureModal: (prefillSummary?: string) => void;
-}) {
+export const StorefrontConfigurator = forwardRef<
+  StorefrontConfiguratorHandle,
+  {
+    lang: PortalLocale;
+    onOpenMeasureModal: (prefillSummary?: string) => void;
+  }
+>(function StorefrontConfigurator({ lang, onOpenMeasureModal }, ref) {
   const isZh = lang === "zh-CN";
   const t = (en: string, zh: string) => (isZh ? zh : en);
 
@@ -93,6 +97,14 @@ export function StorefrontConfigurator({
     setWidthWhole(nextKey === "cornice" ? 96 : nextKey === "z-series" ? 48 : 84);
     setHeightWhole(nextKey === "cornice" ? 12 : nextKey === "z-series" ? 64 : 96);
   };
+
+  useImperativeHandle(ref, () => ({
+    jumpToCategory: (key: ProductCategoryKey) => {
+      selectCategory(key);
+      const el = document.getElementById("configure");
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    },
+  }));
 
   const activeSwatch = cat.swatches.find((s) => s.code === swatchCode) || cat.swatches[0];
   const activeStyle = cat.styles.find((s) => s.id === styleId) || cat.styles[0];
@@ -222,6 +234,68 @@ export function StorefrontConfigurator({
       ),
       `Estimated Product Total: $${total.toFixed(2)} USD`,
     ].join("\n");
+  };
+
+  const printBrandedEstimatePdf = () => {
+    const list = cart.length
+      ? cart
+      : [
+          {
+            id: "EST-1",
+            room: room || "Window 1",
+            categoryKey,
+            categoryLabel: isZh ? cat.titleZh : cat.titleEn,
+            swatchCode: activeSwatch.code,
+            swatchName: isZh ? activeSwatch.nameZh : activeSwatch.nameEn,
+            styleLabel: isZh ? activeStyle.labelZh : activeStyle.labelEn,
+            controlLabel: isZh ? activeControl.labelZh : activeControl.labelEn,
+            liningLabel: isZh ? activeLining.labelZh : activeLining.labelEn,
+            width: totalWidth,
+            height: totalHeight,
+            mount,
+            quantity,
+            lineRetail: pricing.lineRetail,
+          },
+        ];
+    const total = list.reduce((s, x) => s + x.lineRetail, 0);
+    const deposit = Math.round(total * 0.5 * 100) / 100;
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Braun International LLC — Custom Window Estimate</title>
+<style>
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#172420;margin:32px;line-height:1.5}
+  .hdr{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #143e34;padding-bottom:16px}
+  h1{margin:0;color:#143e34;font-size:22px;letter-spacing:1px}
+  .meta{font-size:12px;color:#55665f;text-align:right}
+  table{width:100%;border-collapse:collapse;margin-top:20px;font-size:12px}
+  th{background:#143e34;color:#fff;text-align:left;padding:9px 10px;font-size:11px;text-transform:uppercase}
+  td{border-bottom:1px solid #e2e8e4;padding:9px 10px;vertical-align:top}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  .tot{margin-top:18px;margin-left:auto;width:280px;font-size:13px}
+  .tot div{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #eceae4}
+  .tot .grand{font-size:16px;font-weight:700;color:#143e34;border-top:2px solid #143e34;border-bottom:none;padding-top:8px}
+  .foot{margin-top:28px;font-size:11px;color:#62726b;border-top:1px solid #e2e8e4;padding-top:12px}
+</style></head><body>
+<div class="hdr">
+  <div><h1>BRAUN INTERNATIONAL, LLC</h1><div style="font-size:12px;color:#9b7630;font-weight:700">SUN SHADES · CUSTOM DRAPERY &amp; MOTORIZED WINDOW TREATMENTS</div><div style="font-size:11px;color:#55665f;margin-top:4px">2115 S. Hellman Ave, Unit E, Ontario, CA 91761 · SoCal Showroom &amp; Warehouse</div></div>
+  <div class="meta"><strong>CUSTOM ESTIMATE</strong><br/>Date: ${new Date().toISOString().slice(0, 10)}<br/>Valid: 30 Days<br/>Currency: USD</div>
+</div>
+<table><thead><tr><th>#</th><th>Room</th><th>Product &amp; Fabric</th><th>Dimensions &amp; Mount</th><th>Style &amp; Control</th><th class="num">Qty</th><th class="num">Estimate</th></tr></thead><tbody>
+${list.map((x, i) => `<tr><td>${i + 1}</td><td><strong>${x.room}</strong></td><td>${x.categoryLabel}<br/><span style="color:#62726b">${x.swatchCode} · ${x.swatchName}</span></td><td>${x.width}&quot; W × ${x.height}&quot; H<br/><span style="color:#62726b">${x.mount} Mount</span></td><td>${x.styleLabel}<br/><span style="color:#62726b">${x.controlLabel} · ${x.liningLabel}</span></td><td class="num">${x.quantity}</td><td class="num"><strong>$${x.lineRetail.toFixed(2)}</strong></td></tr>`).join("")}
+</tbody></table>
+<div class="tot">
+  <div><span>Estimated Product Subtotal</span><strong>$${total.toFixed(2)}</strong></div>
+  <div><span>50% Production Deposit</span><span>$${deposit.toFixed(2)}</span></div>
+  <div class="grand"><span>Estimated Total (USD)</span><span>$${total.toFixed(2)}</span></div>
+</div>
+<div class="foot"><strong>Notes:</strong> Estimate excludes applicable CA sales tax (unless resale certificate on file) and on-site installation unless scheduled. Final measurements will be verified during on-site laser measure. Zelle: sundagang91709@gmail.com | Chase Wire: Braun International, LLC.</div>
+<script>window.onload=function(){window.print();}</script></body></html>`;
+    const w = window.open("", "_blank", "width=920,height=720");
+    if (w) {
+      w.document.open();
+      w.document.write(html);
+      w.document.close();
+    } else {
+      showToast(t("Please allow pop-ups to print Estimate PDF", "请允许弹窗以打印/保存 PDF 估算单"));
+    }
   };
 
   return (
@@ -790,15 +864,22 @@ export function StorefrontConfigurator({
                   </button>
                   <button
                     type="button"
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(buildSummaryText());
-                      showToast(t("Estimate copied! Paste to SMS or Email.", "报价明细已复制，可直接发微信/短信"));
-                    }}
+                    onClick={printBrandedEstimatePdf}
                     className="rounded-xl border border-white/25 bg-white/10 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
                   >
-                    {t("Copy Estimate", "一键复制报价")}
+                    📄 {t("Save Estimate PDF", "打印/存 PDF 报价单")}
                   </button>
                 </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(buildSummaryText());
+                    showToast(t("Estimate copied! Paste to SMS or Email.", "报价明细已复制，可直接发微信/短信"));
+                  }}
+                  className="w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-[11px] font-semibold text-[#dce8e2] transition hover:bg-white/15"
+                >
+                  📋 {t("Copy Estimate Text (SMS / WeChat)", "一键复制文本明细（微信/短信）")}
+                </button>
                 <div className="pt-2 text-center text-[11px] text-[#a9c4b8]">
                   {t(
                     "Need dealer pricing or tax-exempt checkout? Sign into our Trade Portal.",
@@ -980,5 +1061,5 @@ export function StorefrontConfigurator({
       )}
     </section>
   );
-}
+});
 

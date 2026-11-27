@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { StorefrontConfigurator } from "@/components/StorefrontConfigurator";
+import { useEffect, useRef, useState } from "react";
+import { StorefrontConfigurator, type StorefrontConfiguratorHandle } from "@/components/StorefrontConfigurator";
 import { VisualFabricGallery } from "@/components/VisualFabricGallery";
-import type { PortalLocale } from "@/lib/us-storefront-catalog";
+import type { PortalLocale, ProductCategoryKey } from "@/lib/us-storefront-catalog";
 
 type AuthSnapshot = {
   authenticated: boolean;
@@ -17,6 +17,7 @@ type AuthSnapshot = {
 };
 
 export default function HomePage() {
+  const configuratorRef = useRef<StorefrontConfiguratorHandle>(null);
   const [lang, setLang] = useState<PortalLocale>("en");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [auth, setAuth] = useState<AuthSnapshot | null>(null);
@@ -334,7 +335,7 @@ export default function HomePage() {
       </section>
 
       {/* Interactive 5-Step Product Configurator */}
-      <StorefrontConfigurator lang={lang} onOpenMeasureModal={openMeasure} />
+      <StorefrontConfigurator ref={configuratorRef} lang={lang} onOpenMeasureModal={openMeasure} />
 
       {/* 2026 Real Collections & Interactive Tools Showcase */}
       <section className="border-t border-[#e5dfd4] bg-[#f4f1ea] py-14">
@@ -353,48 +354,62 @@ export default function HomePage() {
             </a>
           </div>
           <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {[
-              {
-                img: "/media/showcase/drapery-concept-hero.jpg",
-                title: t("Custom Linen & Blackout Drapery", "高端亚麻与全遮光布艺窗帘"),
-                desc: t("Tailored double pinch pleat, ripplefold & two-layer sheer drapery.", "定制双褶、S 折蛇形帘与双层布纱，手工高温定型。"),
-                href: "#configure",
-              },
-              {
-                img: "/media/categories/cat-roman-kitchen.jpg",
-                title: t("Z-Series Roman Shades (800 SKUs)", "Z 系列罗马帘（800 规格）"),
-                desc: t("Square & dual-layer MF Roman shades with 58 real linen swatches.", "方形与双层魔方罗马帘，58 款实拍原厂亚麻/遮光色卡。"),
-                href: "/z-series-quote",
-              },
-              {
-                img: "/media/categories/cat-roller.jpg",
-                title: t("Architectural Roller Shades", "阳光与全遮光卷帘"),
-                desc: t("Solar screen & JL blackout rollers with curved fabric-wrapped cassettes.", "高透景阳光布与 JL 全遮光卷帘，配弧形包布罩壳与 AOK 电机。"),
-                href: "#configure",
-              },
-              {
-                img: "/media/categories/cat-zebra.jpg",
-                title: t("Dual-Sheer Zebra Shades", "双层调光斑马帘"),
-                desc: t("LYNY & MF dual-band zebra blinds for effortless daylight control.", "LYNY / MF 系列双层斑马帘，自由切换柔光与隐私遮光。"),
-                href: "#configure",
-              },
-              {
-                img: "/media/categories/cat-honeycomb.jpg",
-                title: t("Cordless Honeycomb Cellular Shades", "隔热降噪无绳蜂巢帘"),
-                desc: t("38/45mm Top-Down Bottom-Up (TDBU) thermal & acoustic cellular shades.", "38/45mm 上下开合（TDBU）与日夜双层蜂巢，隔热静音。"),
-                href: "#configure",
-              },
-              {
-                img: "/media/showcase/rod-hardware-showcase.jpg",
-                title: t("Brass/Black Rods & Cornice Studio", "高定艺术窗帘杆 & 窗帘盒出图"),
-                desc: t("Solid brushed brass & matte black rods, finials & Cornice Quote App.", "拉丝金与哑光黑重型窗帘杆配件，一键打开窗帘盒尺寸出图工具。"),
-                href: "/cornice.html",
-              },
-            ].map((card) => (
-              <a
+            {(
+              [
+                {
+                  key: "drapery" as ProductCategoryKey,
+                  img: "/media/showcase/drapery-concept-hero.jpg",
+                  title: t("Custom Linen & Blackout Drapery", "高端亚麻与全遮光布艺窗帘"),
+                  desc: t("Tailored double pinch pleat, ripplefold & two-layer sheer drapery.", "定制双褶、S 折蛇形帘与双层布纱，手工高温定型。"),
+                  extraHref: null,
+                  extraLabel: null,
+                },
+                {
+                  key: "z-series" as ProductCategoryKey,
+                  img: "/media/categories/cat-roman-kitchen.jpg",
+                  title: t("Z-Series Roman Shades (800 SKUs)", "Z 系列罗马帘（800 规格）"),
+                  desc: t("Square & dual-layer MF Roman shades with 58 real linen swatches.", "方形与双层魔方罗马帘，58 款实拍原厂亚麻/遮光色卡。"),
+                  extraHref: "/z-series-quote",
+                  extraLabel: t("800-SKU Sheet ↗", "800 规格表 ↗"),
+                },
+                {
+                  key: "roller-zebra" as ProductCategoryKey,
+                  img: "/media/categories/cat-roller.jpg",
+                  title: t("Architectural Roller Shades", "阳光与全遮光卷帘"),
+                  desc: t("Solar screen & JL blackout rollers with curved fabric-wrapped cassettes.", "高透景阳光布与 JL 全遮光卷帘，配弧形包布罩壳与 AOK 电机。"),
+                  extraHref: null,
+                  extraLabel: null,
+                },
+                {
+                  key: "sheer-vertical" as ProductCategoryKey,
+                  img: "/media/categories/cat-zebra.jpg",
+                  title: t("Dual-Sheer Zebra Shades", "双层调光斑马帘"),
+                  desc: t("LYNY & MF dual-band zebra blinds for effortless daylight control.", "LYNY / MF 系列双层斑马帘，自由切换柔光与隐私遮光。"),
+                  extraHref: null,
+                  extraLabel: null,
+                },
+                {
+                  key: "woven-roman" as ProductCategoryKey,
+                  img: "/media/categories/cat-honeycomb.jpg",
+                  title: t("Cordless Honeycomb Cellular Shades", "隔热降噪无绳蜂巢帘"),
+                  desc: t("38/45mm Top-Down Bottom-Up (TDBU) thermal & acoustic cellular shades.", "38/45mm 上下开合（TDBU）与日夜双层蜂巢，隔热静音。"),
+                  extraHref: null,
+                  extraLabel: null,
+                },
+                {
+                  key: "cornice" as ProductCategoryKey,
+                  img: "/media/showcase/rod-hardware-showcase.jpg",
+                  title: t("Brass/Black Rods & Cornice Studio", "高定艺术窗帘杆 & 窗帘盒出图"),
+                  desc: t("Solid brushed brass & matte black rods, finials & Cornice Quote App.", "拉丝金与哑光黑重型窗帘杆配件，一键打开窗帘盒尺寸出图工具。"),
+                  extraHref: "/cornice.html",
+                  extraLabel: t("Cornice Tool ↗", "窗帘盒工具 ↗"),
+                },
+              ] as const
+            ).map((card) => (
+              <div
                 key={card.title}
-                href={card.href}
-                className="group overflow-hidden rounded-2xl border border-[#e3ded3] bg-white shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
+                onClick={() => configuratorRef.current?.jumpToCategory(card.key)}
+                className="group cursor-pointer overflow-hidden rounded-2xl border border-[#e3ded3] bg-white shadow-xs transition hover:-translate-y-0.5 hover:border-[#143e34] hover:shadow-md"
               >
                 <div className="h-52 w-full overflow-hidden bg-[#eae5da]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -407,8 +422,22 @@ export default function HomePage() {
                 <div className="p-4">
                   <div className="font-serif text-lg text-[#143e34]">{card.title}</div>
                   <p className="mt-1 text-xs leading-relaxed text-[#5c6b64]">{card.desc}</p>
+                  <div className="mt-3 flex items-center justify-between text-xs font-bold">
+                    <span className="text-[#9b7630] group-hover:text-[#143e34]">
+                      {t("Configure & Price →", "立即选配报价 →")}
+                    </span>
+                    {card.extraHref && card.extraLabel && (
+                      <a
+                        href={card.extraHref}
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded-md bg-[#eef5f1] px-2 py-0.5 text-[11px] text-[#143e34] hover:bg-[#dcebe3]"
+                      >
+                        {card.extraLabel}
+                      </a>
+                    )}
+                  </div>
                 </div>
-              </a>
+              </div>
             ))}
           </div>
 

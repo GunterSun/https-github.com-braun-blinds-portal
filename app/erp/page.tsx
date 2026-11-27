@@ -123,6 +123,33 @@ type D1InstallationJob = {
 
 type D1Installer = { id: number; name: string; email: string };
 
+type D1CatalogProduct = {
+  id: number;
+  sku: string;
+  productType: string;
+  nameEn: string;
+  nameZh: string;
+  status: string;
+  defaultUom: string;
+  categoryNameEn?: string;
+  categoryNameZh?: string;
+};
+
+type D1HardwarePart = {
+  id: number;
+  sku: string;
+  category: string;
+  nameEn: string;
+  nameZh: string;
+  brand?: string;
+  finishColor?: string;
+  motorProtocol?: string;
+  voltage?: string;
+  supplierCost?: number | null;
+  salesReferencePrice?: number | null;
+  leadTimeDays?: number;
+};
+
 const ORDER_STAGE_OPTIONS: Array<{ value: string; zh: string; en: string }> = [
   { value: "draft", zh: "草稿 (Draft)", en: "Draft" },
   { value: "quoted", zh: "已报价 (Quoted)", en: "Quoted" },
@@ -207,8 +234,12 @@ export default function UnifiedStaffErpPage() {
   const [workOrders, setWorkOrders] = useState<D1FactoryWorkOrder[]>([]);
   const [installJobs, setInstallJobs] = useState<D1InstallationJob[]>([]);
   const [installers, setInstallers] = useState<D1Installer[]>([]);
+  const [d1Products, setD1Products] = useState<D1CatalogProduct[]>([]);
+  const [d1Hardware, setD1Hardware] = useState<D1HardwarePart[]>([]);
   const [fabricCount, setFabricCount] = useState<number | null>(null);
 
+  const [ordersSubView, setOrdersSubView] = useState<"orders" | "customers">("orders");
+  const [customerSearch, setCustomerSearch] = useState("");
   const [orderSearch, setOrderSearch] = useState("");
   const [orderPayFilter, setOrderPayFilter] = useState<"all" | "unpaid" | "paid">("all");
   const [selectedOrder, setSelectedOrder] = useState<D1Order | null>(null);
@@ -261,8 +292,8 @@ export default function UnifiedStaffErpPage() {
   }));
   const [schedulingInstall, setSchedulingInstall] = useState(false);
 
-  // Price Explorer state (800-SKU Z-Series vs 110 Visual Fabrics)
-  const [catalogView, setCatalogView] = useState<"z-series" | "visual-110">("z-series");
+  // Price Explorer state (800-SKU Z-Series vs 110 Visual Fabrics vs Live D1 Catalog)
+  const [catalogView, setCatalogView] = useState<"z-series" | "visual-110" | "d1-catalog">("z-series");
   const [skuSearch, setSkuSearch] = useState("");
   const [explorerW, setExplorerW] = useState(48);
   const [explorerH, setExplorerH] = useState(64);
@@ -374,6 +405,16 @@ export default function UnifiedStaffErpPage() {
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (Array.isArray(d?.fabrics)) setFabricCount(d.fabrics.length);
+        }),
+      fetch("/api/v4/catalog/products", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (Array.isArray(d?.products)) setD1Products(d.products);
+        }),
+      fetch("/api/v4/hardware", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (Array.isArray(d?.parts)) setD1Hardware(d.parts);
         }),
     ]).catch(() => {});
   };
@@ -656,6 +697,92 @@ export default function UnifiedStaffErpPage() {
       // ignore
     }
     notify(t(`已从云端导入 ${additions.length} 笔订单至毛利台账`, `Imported ${additions.length} D1 orders into Margin Ledger`));
+  };
+
+  const deleteOrderLineItem = async (itemId: number) => {
+    if (!selectedOrder) return;
+    try {
+      const res = await fetch(`/api/v4/orders/${encodeURIComponent(selectedOrder.orderNumber)}/items/${itemId}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || t("删除失败", "Failed to delete item"));
+      notify(t("窗位明细已删除并重算订单总价", "Line item deleted & order totals recalculated"));
+      await Promise.all([loadOrderDetails(selectedOrder), refreshAllD1()]);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("删除失败", "Error"));
+    }
+  };
+
+  const printOrderDocument = (mode: "invoice" | "install") => {
+    if (!selectedOrder) return;
+    const isInstall = mode === "install";
+    const title = isInstall
+      ? `BILINGUAL INSTALL WORK ORDER / 安装施工单 — #${selectedOrder.orderNumber}`
+      : `OFFICIAL INVOICE / 正式账单 — #${selectedOrder.orderNumber}`;
+    const rowsHtml =
+      selectedOrderItems.length > 0
+        ? selectedOrderItems
+            .map(
+              (it, i) => `<tr>
+                <td>${i + 1}</td>
+                <td><strong>${it.productType}</strong><br/><span style="color:#5e6d66">${it.style || ""} · SKU: ${it.fabricCode || "TBD"}</span></td>
+                <td>${it.width || "—"}&quot; W × ${it.height || "—"}&quot; H<br/><span style="color:#5e6d66">${it.mountType || "Inside"} · ${it.controlType || "Manual"}</span></td>
+                <td>${it.notes || "—"}</td>
+                <td class="num">${it.quantity}</td>
+                ${isInstall ? `<td>☐ QC / ☐ Installed</td>` : `<td class="num">$${Number(it.unitPrice || 0).toFixed(2)}</td><td class="num"><strong>$${Number(it.lineTotal || 0).toFixed(2)}</strong></td>`}
+              </tr>`,
+            )
+            .join("")
+        : `<tr><td colspan="${isInstall ? 6 : 7}" style="text-align:center;color:#77857f;padding:18px">No itemized windows recorded yet.</td></tr>`;
+
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${title}</title>
+<style>
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC",sans-serif;color:#172420;margin:30px;line-height:1.45}
+  .hdr{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #143e34;padding-bottom:14px}
+  h1{margin:0;color:#143e34;font-size:20px}
+  .sub{font-size:11px;color:#9b7630;font-weight:700;letter-spacing:1px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px;font-size:12px;background:#f7f9f8;padding:12px;border-radius:8px;border:1px solid #e2e8e4}
+  table{width:100%;border-collapse:collapse;margin-top:18px;font-size:12px}
+  th{background:#143e34;color:#fff;text-align:left;padding:8px 9px;font-size:11px}
+  td{border-bottom:1px solid #e3eae6;padding:8px 9px;vertical-align:top}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  .tot{margin-top:16px;margin-left:auto;width:270px;font-size:13px}
+  .tot div{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #eceae4}
+  .tot .grand{font-size:15px;font-weight:700;color:#143e34;border-top:2px solid #143e34;border-bottom:none;padding-top:7px}
+  .sig{margin-top:34px;display:grid;grid-template-columns:1fr 1fr;gap:30px;font-size:12px}
+  .sig div{border-top:1px solid #172420;padding-top:6px}
+</style></head><body>
+<div class="hdr">
+  <div><h1>BRAUN INTERNATIONAL, LLC</h1><div class="sub">${isInstall ? "INSTALLATION & PACKING WORK ORDER · 施工与装箱验收单" : "OFFICIAL ORDER INVOICE · 博朗窗饰正式账单"}</div><div style="font-size:11px;color:#55665f;margin-top:4px">2115 S. Hellman Ave, Unit E, Ontario, CA 91761</div></div>
+  <div style="text-align:right;font-size:12px"><strong>Order #${selectedOrder.externalPrefix ? `${selectedOrder.externalPrefix}-` : ""}${selectedOrder.orderNumber}</strong><br/>Stage: ${selectedOrder.status}<br/>Date: ${new Date().toISOString().slice(0, 10)}</div>
+</div>
+<div class="grid">
+  <div><strong>Customer / 客户:</strong> ${selectedOrder.customerCompany || selectedOrder.customerName || "—"}<br/><strong>Project / Sidemark:</strong> ${selectedOrder.projectName || "—"}</div>
+  <div><strong>Site Address / 地址:</strong> ${selectedOrder.projectAddress || "—"}<br/><strong>Payment Status:</strong> ${selectedOrder.paymentStatus} ${Number(selectedOrder.balanceDue || 0) > 0 ? `(Balance Due: $${Number(selectedOrder.balanceDue).toFixed(2)})` : "(PAID IN FULL)"}</div>
+</div>
+<table><thead><tr><th>#</th><th>Product &amp; Fabric / 品类面料</th><th>Size &amp; Control / 尺寸系统</th><th>Room &amp; Notes / 房间备注</th><th class="num">Qty</th>${isInstall ? `<th>Installer Check / 验收</th>` : `<th class="num">Unit</th><th class="num">Total</th>`}</tr></thead><tbody>${rowsHtml}</tbody></table>
+${
+  isInstall
+    ? `<div style="margin-top:16px;font-size:12px;padding:10px;background:#fff9eb;border:1px solid #e7d4a5;border-radius:8px"><strong>Pre-Departure QC / 出车前防漏件检查：</strong> ☐ Pull-down Handles 透明下拉手柄 &nbsp; ☐ Brackets &amp; Screws 安装角码螺丝 &nbsp; ☐ AOK/NOVO Motors &amp; Remotes 电机遥控器 &nbsp; ☐ Solar Panels / Smart Hub</div>`
+    : `<div class="tot">
+        <div><span>Grand Total / 订单总额</span><strong>$${Number(selectedOrder.grandTotal || 0).toFixed(2)}</strong></div>
+        <div><span>Amount Paid / 已收金额</span><span>$${Number(selectedOrder.amountPaid || 0).toFixed(2)}</span></div>
+        <div class="grand"><span>Balance Due / 待收尾款</span><span>$${Number(selectedOrder.balanceDue || 0).toFixed(2)}</span></div>
+      </div>
+      <div style="margin-top:14px;font-size:11px;color:#55665f"><strong>Payment Instructions:</strong> Zelle: sundagang91709@gmail.com | Chase Wire / Check payable to Braun International, LLC.</div>`
+}
+<div class="sig"><div>Client Signature &amp; Date / 客户验收签字</div><div>Braun Representative / 博朗负责人</div></div>
+<script>window.onload=function(){window.print();}</script></body></html>`;
+
+    const w = window.open("", "_blank", "width=940,height=740");
+    if (w) {
+      w.document.open();
+      w.document.write(html);
+      w.document.close();
+    } else {
+      notify(t("请允许浏览器弹窗以打印 PDF", "Please allow pop-ups to print PDF"));
+    }
   };
 
   const handleLogout = async () => {
@@ -1140,15 +1267,28 @@ export default function UnifiedStaffErpPage() {
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h1 className="font-serif text-2xl text-[#143e34]">{t("一单到底 · 云端订单中心", "Unified Cloud Orders")}</h1>
+                <h1 className="font-serif text-2xl text-[#143e34]">{t("一单到底 · 订单与客户 CRM 中心", "Unified Orders & Customers CRM")}</h1>
                 <p className="text-xs text-[#64736c]">
-                  {t("点击任意订单打开右侧 6 合 1 抽屉：客户、测量、报价签字、广州工厂、物流、安装全在同一处操作。", "Click any order for the 6-in-1 lifecycle drawer: Client, Measure, Quote, Factory PO, Logistics & Install.")}
+                  {t("点击任意订单打开右侧 6 合 1 抽屉（改进度、增删窗位、打发票/施工单、发广州工厂）；也可切换查看全部客户 CRM。", "Click any order for the 6-in-1 drawer (stages, line items, Invoice/Install PDF, Factory PO) or switch to Customer CRM.")}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Link href="/customers" className="rounded-lg border border-[#d6ddd9] bg-white px-3.5 py-2 text-xs font-semibold text-[#143e34]">
-                  {t(`客户档案库 (${customers.length})`, `Customers (${customers.length})`)}
-                </Link>
+                <div className="flex rounded-xl border border-[#d6ddd9] bg-white p-1 text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setOrdersSubView("orders")}
+                    className={`rounded-lg px-3 py-1.5 ${ordersSubView === "orders" ? "bg-[#143e34] text-white" : "text-[#475851]"}`}
+                  >
+                    {t(`全部订单 (${orders.length})`, `Orders (${orders.length})`)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOrdersSubView("customers")}
+                    className={`rounded-lg px-3 py-1.5 ${ordersSubView === "customers" ? "bg-[#143e34] text-white" : "text-[#475851]"}`}
+                  >
+                    {t(`客户 CRM (${customers.length})`, `Customers (${customers.length})`)}
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={() => setNewCustomerOpen(true)}
@@ -1166,6 +1306,106 @@ export default function UnifiedStaffErpPage() {
               </div>
             </div>
 
+            {ordersSubView === "customers" ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dfe6e1] bg-white p-3">
+                  <input
+                    value={customerSearch}
+                    onChange={(e) => setCustomerSearch(e.target.value)}
+                    placeholder={t("搜索客户名、公司、邮箱、电话、类型...", "Search customer name, company, email, phone...")}
+                    className="min-w-[240px] flex-1 rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs"
+                  />
+                  <Link href="/customers" className="rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs font-semibold text-[#143e34]">
+                    {t("高级客户管理页 →", "Full Customer Admin →")}
+                  </Link>
+                </div>
+                <div className="overflow-hidden rounded-2xl border border-[#dfe6e1] bg-white shadow-xs">
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[820px] border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[#e4eae6] bg-[#f8faf8] text-[10px] uppercase text-[#77857f]">
+                          <th className="px-4 py-3">{t("编号", "ID")}</th>
+                          <th className="px-4 py-3">{t("客户 / 公司", "Customer / Company")}</th>
+                          <th className="px-4 py-3">{t("类型", "Type")}</th>
+                          <th className="px-4 py-3">{t("联系方式", "Contact")}</th>
+                          <th className="px-4 py-3 text-right">{t("订单数 / 累计额", "Orders / Spend")}</th>
+                          <th className="px-4 py-3 text-right">{t("待收尾款", "Balance")}</th>
+                          <th className="px-4 py-3 text-right">{t("快捷操作", "Action")}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#edf1ee]">
+                        {customers
+                          .filter((c) => {
+                            const q = customerSearch.trim().toLowerCase();
+                            if (!q) return true;
+                            return `${c.customerNumber} ${c.displayName} ${c.companyName || ""} ${c.email || ""} ${c.phone || ""} ${c.customerType}`
+                              .toLowerCase()
+                              .includes(q);
+                          })
+                          .map((c) => {
+                            const custOrders = orders.filter((o) => o.customerId === c.id);
+                            const spend = custOrders.reduce((s, o) => s + Number(o.grandTotal || 0), 0);
+                            const bal = custOrders.reduce((s, o) => s + Number(o.balanceDue || 0), 0);
+                            return (
+                              <tr key={c.id} className="hover:bg-[#f8faf8]">
+                                <td className="px-4 py-3 font-mono font-bold text-[#143e34]">{c.customerNumber}</td>
+                                <td className="px-4 py-3">
+                                  <div className="font-semibold text-[#143e34]">{c.displayName}</div>
+                                  {c.companyName && c.companyName !== c.displayName && (
+                                    <div className="text-[11px] text-[#7c8a84]">{c.companyName}</div>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3">
+                                  <span className="rounded-full bg-[#eef5f1] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#1b5a47]">
+                                    {c.customerType}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3">
+                                  <div>{c.phone || "—"}</div>
+                                  <div className="text-[11px] text-[#7c8a84]">{c.email || "—"}</div>
+                                </td>
+                                <td className="px-4 py-3 text-right">
+                                  <strong>${spend.toFixed(2)}</strong>
+                                  <div className="text-[11px] text-[#7c8a84]">{custOrders.length} {t("单", "orders")}</div>
+                                </td>
+                                <td className={`px-4 py-3 text-right font-bold ${bal > 0 ? "text-[#b45439]" : "text-[#2c7a5b]"}`}>
+                                  ${bal.toFixed(2)}
+                                </td>
+                                <td className="px-4 py-3 text-right">
+                                  <div className="flex justify-end gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setNewOrderForm({
+                                          customerId: String(c.id),
+                                          projectName: "",
+                                          projectAddress: "",
+                                          externalPrefix: c.customerType === "wholesale" || c.customerType === "contractor" ? "WH" : "SO",
+                                        });
+                                        setNewOrderOpen(true);
+                                      }}
+                                      className="rounded-lg bg-[#143e34] px-2.5 py-1 text-[11px] font-bold text-white"
+                                    >
+                                      + {t("建订单", "New Order")}
+                                    </button>
+                                    <a
+                                      href={`/customers/${c.id}`}
+                                      className="rounded-lg border border-[#d6ddd9] px-2.5 py-1 text-[11px] font-semibold text-[#143e34]"
+                                    >
+                                      {t("档案", "Profile")}
+                                    </a>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <>
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#dfe6e1] bg-white p-3">
               <input
                 value={orderSearch}
@@ -1248,6 +1488,8 @@ export default function UnifiedStaffErpPage() {
                 )}
               </div>
             </div>
+              </>
+            )}
           </div>
         )}
 
@@ -1277,7 +1519,7 @@ export default function UnifiedStaffErpPage() {
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex rounded-xl border border-[#d6ddd9] bg-white p-1 text-xs font-semibold">
+              <div className="flex flex-wrap rounded-xl border border-[#d6ddd9] bg-white p-1 text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => setCatalogView("z-series")}
@@ -1292,12 +1534,64 @@ export default function UnifiedStaffErpPage() {
                 >
                   {t("110 款卷帘/斑马帘实拍色卡", "110 Roller & Zebra Swatches")}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setCatalogView("d1-catalog")}
+                  className={`rounded-lg px-3.5 py-2 ${catalogView === "d1-catalog" ? "bg-[#143e34] text-white" : "text-[#475851]"}`}
+                >
+                  {t(`云端产品与电机五金库 (${d1Products.length + d1Hardware.length})`, `Live D1 Products & Hardware (${d1Products.length + d1Hardware.length})`)}
+                </button>
               </div>
             </div>
 
             {catalogView === "visual-110" ? (
               <div className="overflow-hidden rounded-2xl border border-[#dfe6e1]">
                 <VisualFabricGallery lang={lang} />
+              </div>
+            ) : catalogView === "d1-catalog" ? (
+              <div className="grid gap-6 lg:grid-cols-2">
+                <div className="overflow-hidden rounded-2xl border border-[#dfe6e1] bg-white shadow-xs">
+                  <div className="flex items-center justify-between border-b border-[#e4eae6] bg-[#f8faf8] px-5 py-3.5">
+                    <h3 className="font-serif text-lg text-[#143e34]">{t(`主力窗帘产品目录 (${d1Products.length})`, `Active Product Catalog (${d1Products.length})`)}</h3>
+                    <a href="/catalog" className="text-xs font-bold text-[#1f5b49] underline">{t("编辑目录 →", "Edit →")}</a>
+                  </div>
+                  <div className="divide-y divide-[#edf1ee] text-xs">
+                    {d1Products.map((p) => (
+                      <div key={p.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                        <div>
+                          <div className="font-bold text-[#143e34]">{isZh ? p.nameZh : p.nameEn}</div>
+                          <div className="text-[11px] text-[#6d7b75]">
+                            <span className="font-mono">{p.sku}</span> · {isZh ? p.categoryNameZh : p.categoryNameEn} · {p.defaultUom}
+                          </div>
+                        </div>
+                        <span className="rounded-full bg-[#e8f2ee] px-2.5 py-0.5 text-[10px] font-bold text-[#1b5a47]">{p.status}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="overflow-hidden rounded-2xl border border-[#dfe6e1] bg-white shadow-xs">
+                  <div className="flex items-center justify-between border-b border-[#e4eae6] bg-[#f8faf8] px-5 py-3.5">
+                    <h3 className="font-serif text-lg text-[#143e34]">{t(`电机、轨道与智能配件 (${d1Hardware.length})`, `Motors, Tracks & Hardware (${d1Hardware.length})`)}</h3>
+                    <a href="/hardware" className="text-xs font-bold text-[#1f5b49] underline">{t("管理五金 →", "Manage →")}</a>
+                  </div>
+                  <div className="divide-y divide-[#edf1ee] text-xs">
+                    {d1Hardware.map((h) => (
+                      <div key={h.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                        <div>
+                          <div className="font-bold text-[#143e34]">{isZh ? h.nameZh : h.nameEn}</div>
+                          <div className="text-[11px] text-[#6d7b75]">
+                            <span className="font-mono">{h.sku}</span> · {h.brand || "Braun"} {h.motorProtocol ? `· ${h.motorProtocol}` : ""} {h.voltage ? `(${h.voltage})` : ""}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          {h.salesReferencePrice != null && <div className="font-bold text-[#143e34]">${Number(h.salesReferencePrice).toFixed(0)}</div>}
+                          {h.supplierCost != null && <div className="text-[10px] text-[#7c8a84]">Cost ${Number(h.supplierCost).toFixed(0)}</div>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             ) : (
               <>
@@ -2257,7 +2551,19 @@ export default function UnifiedStaffErpPage() {
                               </div>
                               {it.notes && <div className="text-[10px] text-[#8a9791]">{it.notes}</div>}
                             </div>
-                            <div className="shrink-0 text-right font-bold text-[#143e34]">${Number(it.lineTotal || 0).toFixed(2)}</div>
+                            <div className="flex shrink-0 items-center gap-2 text-right">
+                              <span className="font-bold text-[#143e34]">${Number(it.lineTotal || 0).toFixed(2)}</span>
+                              {(selectedOrder.status === "draft" || selectedOrder.status === "quoted") && (
+                                <button
+                                  type="button"
+                                  title={t("删除此窗位", "Delete item")}
+                                  onClick={() => void deleteOrderLineItem(it.id)}
+                                  className="rounded px-1.5 py-0.5 text-[11px] font-bold text-[#b4432a] hover:bg-[#fdeee9]"
+                                >
+                                  ×
+                                </button>
+                              )}
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -2330,6 +2636,23 @@ export default function UnifiedStaffErpPage() {
                         </button>
                       </form>
                     )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => printOrderDocument("invoice")}
+                      className="rounded-lg bg-[#d6aa58] px-3 py-2 font-bold text-[#143e34] hover:bg-[#e5bc6f]"
+                    >
+                      📄 {t("打印正式发票 PDF", "Print Invoice PDF")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => printOrderDocument("install")}
+                      className="rounded-lg border border-[#143e34] bg-[#eef5f1] px-3 py-2 font-bold text-[#143e34] hover:bg-[#dcebe3]"
+                    >
+                      🔧 {t("打印双语施工单 PDF", "Print Install Sheet PDF")}
+                    </button>
                   </div>
 
                   <div className="flex flex-wrap gap-2">
