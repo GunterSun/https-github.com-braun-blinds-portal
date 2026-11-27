@@ -6,12 +6,12 @@ import {
   customerFulfillments,
   customerPropertyAccess,
   customerQuoteVersions,
-  customerServiceCases,
   measureProperties,
   measureRooms,
   measureWindows,
   measurementVersions,
 } from "@/db/schema";
+import { customerServiceCases } from "@/db/service-schema";
 import { getCurrentAppUser, writeAuditLog } from "@/lib/v4-auth";
 
 export async function GET() {
