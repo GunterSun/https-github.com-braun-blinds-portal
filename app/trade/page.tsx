@@ -12,6 +12,7 @@ import {
   findRemoteChannelOption,
   findRemoteOption,
   findSmartHubOption,
+  LEAD_TIME_PRESETS,
   REMOTE_CHANNEL_OPTIONS,
   REMOTE_OPTIONS,
   SMART_HUB_OPTIONS,
@@ -131,6 +132,15 @@ export default function TradeWholesalePortalPage() {
   const [taxExempt, setTaxExempt] = useState(true);
   const [discountPercent, setDiscountPercent] = useState(20);
   const [shippingMode, setShippingMode] = useState<"air" | "ocean">("air");
+  const [customLeadTime, setCustomLeadTime] = useState(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      const d = JSON.parse(localStorage.getItem("braun-trade-draft-v1") || "null");
+      return d?.customLeadTime || "";
+    } catch {
+      return "";
+    }
+  });
   const [deliveryMode, setDeliveryMode] = useState<"pickup" | "install" | "ship">("pickup");
 
   // Client Proposal White-Label Settings
@@ -172,12 +182,16 @@ export default function TradeWholesalePortalPage() {
     try {
       localStorage.setItem(
         "braun-trade-draft-v1",
-        JSON.stringify({ dealerCompany, sidemark, projectAddress, resalePermit, rows }),
+        JSON.stringify({ dealerCompany, sidemark, projectAddress, resalePermit, customLeadTime, rows }),
       );
     } catch {
       // ignore storage quota
     }
-  }, [dealerCompany, sidemark, projectAddress, resalePermit, rows]);
+  }, [dealerCompany, sidemark, projectAddress, resalePermit, customLeadTime, rows]);
+
+  const effectiveLeadTime =
+    customLeadTime.trim() ||
+    (shippingMode === "ocean" ? t("6–8 Weeks (Ocean)", "6–8 周（海运）") : t("2–3 Weeks (Air)", "2–3 周（空运）"));
 
   useEffect(() => {
     fetch("/api/v4/auth/me", { cache: "no-store" })
@@ -483,6 +497,7 @@ export default function TradeWholesalePortalPage() {
       "Sidemark",
       "Project Address",
       "Shipping",
+      "Lead Time",
       "Delivery",
       "#",
       "Room",
@@ -521,6 +536,7 @@ export default function TradeWholesalePortalPage() {
         sidemark || "TBD",
         projectAddress,
         shippingMode.toUpperCase(),
+        effectiveLeadTime,
         deliveryMode.toUpperCase(),
         i + 1,
         row.room,
@@ -567,6 +583,7 @@ export default function TradeWholesalePortalPage() {
         sidemark: sidemark || "TBD",
         customerName: dealerCompany,
         shippingMode,
+        leadTime: effectiveLeadTime,
         lines: rows.map((r) => {
           const cat = findCategory(r.categoryKey);
           const style = cat.styles.find((s) => s.id === r.styleId);
@@ -602,7 +619,7 @@ export default function TradeWholesalePortalPage() {
     const lines = [
       `BRAUN INTERNATIONAL LLC — WHOLESALE ORDER`,
       `Dealer: ${dealerCompany} ${dealerContact ? `(${dealerContact})` : ""}`,
-      `Sidemark: ${sidemark || "—"} | Delivery: ${deliveryMode.toUpperCase()} | Shipping: ${shippingMode.toUpperCase()}`,
+      `Sidemark: ${sidemark || "—"} | Delivery: ${deliveryMode.toUpperCase()} | Shipping: ${shippingMode.toUpperCase()} | Lead Time: ${effectiveLeadTime}`,
       `Resale Permit: ${taxExempt ? resalePermit || "On File (Tax Exempt)" : "Taxable"}`,
       `------------------------------------------------------------`,
       ...calculatedRows.map(({ row, cat, ctrl, calc }, idx) => {
@@ -774,15 +791,31 @@ export default function TradeWholesalePortalPage() {
                 />
               </label>
               <label className="text-xs font-semibold text-[#3a4d45]">
-                {t("Shipping & Lead Time", "物流方式与交期")}
+                {t("Shipping Method", "物流方式")}
                 <select
                   value={shippingMode}
                   onChange={(e) => setShippingMode(e.target.value as "air" | "ocean")}
                   className="mt-1 w-full rounded-lg border border-[#d6ddd9] bg-white px-3 py-2 text-xs font-normal"
                 >
-                  <option value="air">{t("DHL Air Express (2–3 Weeks)", "DHL 空运直发（2–3 周）")}</option>
-                  <option value="ocean">{t("Ocean Freight (6–8 Weeks, -$50/unit)", "海运拼箱（6–8 周，每套省 $50）")}</option>
+                  <option value="air">{t("DHL Air Express (2–3 Weeks)", "DHL 空运直发（默认 2–3 周）")}</option>
+                  <option value="ocean">{t("Ocean Freight (6–8 Weeks, -$50/unit)", "海运拼箱（默认 6–8 周，每套省 $50）")}</option>
                 </select>
+              </label>
+
+              <label className="text-xs font-semibold text-[#3a4d45]">
+                {t("Custom Lead Time (Editable)", "预计工期（可手动调整）")}
+                <input
+                  list="trade-lead-time-presets"
+                  value={customLeadTime}
+                  onChange={(e) => setCustomLeadTime(e.target.value)}
+                  placeholder={effectiveLeadTime}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] bg-[#fffdf7] px-3 py-2 text-xs font-normal"
+                />
+                <datalist id="trade-lead-time-presets">
+                  {LEAD_TIME_PRESETS.map((lt) => (
+                    <option key={lt} value={lt} />
+                  ))}
+                </datalist>
               </label>
 
               <label className="text-xs font-semibold text-[#3a4d45]">
@@ -1408,7 +1441,7 @@ export default function TradeWholesalePortalPage() {
         {tab === "proposal" && (
           <div className="space-y-6">
             {/* Controls (hidden on print) */}
-            <div className="grid gap-4 rounded-2xl border border-[#dfe6e1] bg-white p-5 shadow-xs md:grid-cols-5 print:hidden">
+            <div className="grid gap-4 rounded-2xl border border-[#dfe6e1] bg-white p-5 shadow-xs md:grid-cols-6 print:hidden">
               <label className="text-xs font-semibold text-[#3a4d45]">
                 {t("Your Markup Over Wholesale (%)", "您的加价比例 (%)")}
                 <input
@@ -1439,6 +1472,16 @@ export default function TradeWholesalePortalPage() {
                   max={15}
                   value={salesTaxRate}
                   onChange={(e) => setSalesTaxRate(Math.max(0, Number(e.target.value) || 0))}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs"
+                />
+              </label>
+              <label className="text-xs font-semibold text-[#3a4d45]">
+                {t("Proposal Lead Time", "对外显示工期（可手改）")}
+                <input
+                  list="trade-lead-time-presets"
+                  value={customLeadTime}
+                  onChange={(e) => setCustomLeadTime(e.target.value)}
+                  placeholder={effectiveLeadTime}
                   className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs"
                 />
               </label>
@@ -1482,8 +1525,7 @@ export default function TradeWholesalePortalPage() {
                   </div>
                   <div className="mt-1">{projectAddress || t("Southern California Residence", "南加州住宅项目")}</div>
                   <div className="mt-1 text-[11px] text-[#7c8a84]">
-                    {t("Estimated Lead Time", "预计工期")}:{" "}
-                    {shippingMode === "ocean" ? t("6–8 Weeks", "6–8 周（海运）") : t("2–3 Weeks", "2–3 周（空运）")}
+                    {t("Estimated Lead Time", "预计工期")}: {effectiveLeadTime}
                   </div>
                 </div>
               </div>

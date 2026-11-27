@@ -9,6 +9,7 @@ import {
   findRemoteChannelOption,
   findRemoteOption,
   findSmartHubOption,
+  LEAD_TIME_PRESETS,
   REMOTE_CHANNEL_OPTIONS,
   REMOTE_OPTIONS,
   SMART_HUB_OPTIONS,
@@ -106,6 +107,7 @@ export default function ZSeriesQuotePage() {
   const [installationFee, setInstallationFee] = useState(0);
   const [shippingFee, setShippingFee] = useState(0);
   const [taxPercent, setTaxPercent] = useState(0);
+  const [leadTime, setLeadTime] = useState("2–3 Weeks (Air Express / 空运直发)");
   const [lines, setLines] = useState<Line[]>([]);
 
   const isZh = lang === "zh";
@@ -616,7 +618,7 @@ export default function ZSeriesQuotePage() {
 
         {/* Totals */}
         <section className="rounded-2xl border border-[#ded9ce] bg-white p-5 shadow-xs">
-          <div className="grid gap-3 text-xs sm:grid-cols-3">
+          <div className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
             <label className="font-bold">
               {t("安装费 / Installation ($)", "Installation ($)")}
               <input
@@ -650,8 +652,26 @@ export default function ZSeriesQuotePage() {
                 className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
               />
             </label>
+            <label className="font-bold">
+              {t("预计工期（可手动调整）", "Lead Time (Editable)")}
+              <input
+                list="z-lead-time-presets"
+                value={leadTime}
+                onChange={(e) => setLeadTime(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
+              />
+              <datalist id="z-lead-time-presets">
+                {LEAD_TIME_PRESETS.map((lt) => (
+                  <option key={lt} value={lt} />
+                ))}
+              </datalist>
+            </label>
           </div>
           <div className="mt-4 ml-auto max-w-md space-y-2 border-t border-[#e5e0d5] pt-4 text-xs">
+            <div className="flex justify-between">
+              <span className="text-[#64736c]">{t("预计工期 / Lead Time", "Estimated Lead Time")}</span>
+              <strong className="text-[#9b7630]">{leadTime || "—"}</strong>
+            </div>
             <div className="flex justify-between">
               <span className="text-[#64736c]">{t("零售小计 / Retail Subtotal", "Retail Subtotal")}</span>
               <strong>USD ${retailSubtotal.toFixed(2)}</strong>

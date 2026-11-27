@@ -9,6 +9,7 @@ import {
   findRemoteChannelOption,
   findRemoteOption,
   findSmartHubOption,
+  LEAD_TIME_PRESETS,
   REMOTE_CHANNEL_OPTIONS,
   REMOTE_OPTIONS,
   SMART_HUB_OPTIONS,
@@ -95,6 +96,7 @@ export const StorefrontConfigurator = forwardRef<
   const [hubId, setHubId] = useState("none");
   const [includeSolarPanel, setIncludeSolarPanel] = useState(false);
   const [shippingMode, setShippingMode] = useState<"air" | "ocean">("air");
+  const [customLeadTime, setCustomLeadTime] = useState("");
 
   const [cart, setCart] = useState<ProjectCartItem[]>(() => {
     if (typeof window === "undefined") return [];
@@ -336,6 +338,14 @@ export const StorefrontConfigurator = forwardRef<
 
   const cartTotal = cart.reduce((sum, item) => sum + item.lineRetail, 0);
 
+  const effectiveLeadTime =
+    customLeadTime.trim() ||
+    (shippingMode === "ocean"
+      ? t("6–8 Weeks (Ocean Freight)", "6–8 周（海运）")
+      : isZh
+        ? cat.leadTimeZh
+        : cat.leadTimeEn);
+
   const buildSummaryText = () => {
     const list = cart.length
       ? cart
@@ -365,6 +375,7 @@ export const StorefrontConfigurator = forwardRef<
     const total = list.reduce((s, x) => s + x.lineRetail, 0);
     return [
       `Braun International LLC — Custom Window Estimate`,
+      `Estimated Lead Time: ${effectiveLeadTime}`,
       ...list.map(
         (x, i) => {
           const smart = [x.remoteLabel, x.remoteChannel ? `Channel: ${x.remoteChannel}` : "", x.hubLabel]
@@ -422,7 +433,7 @@ export const StorefrontConfigurator = forwardRef<
 </style></head><body>
 <div class="hdr">
   <div><h1>BRAUN INTERNATIONAL, LLC</h1><div style="font-size:12px;color:#9b7630;font-weight:700">SUN SHADES · CUSTOM DRAPERY &amp; MOTORIZED WINDOW TREATMENTS</div><div style="font-size:11px;color:#55665f;margin-top:4px">2115 S. Hellman Ave, Unit E, Ontario, CA 91761 · SoCal Showroom &amp; Warehouse</div></div>
-  <div class="meta"><strong>CUSTOM ESTIMATE</strong><br/>Date: ${new Date().toISOString().slice(0, 10)}<br/>Valid: 30 Days<br/>Currency: USD</div>
+  <div class="meta"><strong>CUSTOM ESTIMATE</strong><br/>Date: ${new Date().toISOString().slice(0, 10)}<br/>Lead Time: ${effectiveLeadTime}<br/>Valid: 30 Days · USD</div>
 </div>
 <table><thead><tr><th>#</th><th>Room</th><th>Product &amp; Fabric</th><th>Dimensions &amp; Mount</th><th>Style &amp; Control</th><th class="num">Qty</th><th class="num">Estimate</th></tr></thead><tbody>
 ${list.map((x, i) => {
@@ -1036,8 +1047,8 @@ ${list.map((x, i) => {
               </div>
             )}
 
-            {/* Ocean Freight Savings */}
-            <div className="mt-4 flex flex-wrap gap-3 border-t border-[#edf0ec] pt-4 text-xs text-[#31453e]">
+            {/* Ocean Freight Savings & Custom Adjustable Lead Time */}
+            <div className="mt-4 grid gap-3 border-t border-[#edf0ec] pt-4 text-xs text-[#31453e] sm:grid-cols-2">
               <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#dfe6e1] px-3 py-2">
                 <input
                   type="checkbox"
@@ -1045,6 +1056,21 @@ ${list.map((x, i) => {
                   onChange={(e) => setShippingMode(e.target.checked ? "ocean" : "air")}
                 />
                 <span>{t("Economy Ocean Freight (-$50/unit, 6–8 wks)", "海运省钱方案（每套减 $50，6–8 周）")}</span>
+              </label>
+              <label className="block text-[11px] font-semibold text-[#31453e]">
+                {t("Estimated Lead Time (Editable)", "预计工期（可选或手动修改）")}
+                <input
+                  list="storefront-lead-time-presets"
+                  value={customLeadTime}
+                  onChange={(e) => setCustomLeadTime(e.target.value)}
+                  placeholder={effectiveLeadTime}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-1.5 text-xs font-normal outline-none focus:border-[#143e34]"
+                />
+                <datalist id="storefront-lead-time-presets">
+                  {LEAD_TIME_PRESETS.map((lt) => (
+                    <option key={lt} value={lt} />
+                  ))}
+                </datalist>
               </label>
             </div>
 
@@ -1168,6 +1194,9 @@ ${list.map((x, i) => {
                   {priceGrade.trim() ? ` · ${t("Grade", "级别")} ${priceGrade.trim().toUpperCase()}` : ""}
                   {pricing.isManualPrice ? ` · ${t("Manual $", "手动价")}` : ""} · {totalWidth}&quot; W × {totalHeight}&quot; H ·{" "}
                   {mount} · {isZh ? activeLining.labelZh : activeLining.labelEn}
+                </div>
+                <div className="mt-1 text-[11px] text-[#a9c4b8]">
+                  ⏱ {t("Lead Time", "预计工期")}: <strong className="text-[#f3dfb0]">{effectiveLeadTime}</strong>
                 </div>
                 {activeControl.isMotorized && (
                   <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px] text-[#f3dfb0]">

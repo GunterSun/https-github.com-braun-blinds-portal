@@ -85,6 +85,15 @@ export const WHOLESALE_HARDWARE_PRICING = {
   hubPerUnit: 40,
 } as const;
 
+export const LEAD_TIME_PRESETS: string[] = [
+  "1–2 Weeks (Rush Air / 加急空运)",
+  "2–3 Weeks (Air Express / 空运直发)",
+  "3–4 Weeks (Standard / 标准定制)",
+  "4–6 Weeks (Custom / 异形定制)",
+  "6–8 Weeks (Ocean Freight / 海运拼箱)",
+  "8–10 Weeks (Large Project / 工程大货)",
+];
+
 export const REMOTE_OPTIONS: RemoteOption[] = [
   { id: "none", labelEn: "No Remote (App / Existing Control)", labelZh: "不需要遥控器（手机 App 控制）", addPerOrderLine: 0, channels: 0 },
   { id: "shared", labelEn: "Shared Remote (With Another Window · $0)", labelZh: "共用同单其他窗位遥控器 ($0)", addPerOrderLine: 0, channels: 15 },
@@ -763,6 +772,7 @@ export function buildChinaFactoryPoText(params: {
   sidemark: string;
   customerName: string;
   shippingMode: "air" | "ocean";
+  leadTime?: string;
   lines: Array<{
     room: string;
     category: string;
@@ -789,6 +799,7 @@ export function buildChinaFactoryPoText(params: {
     `项目唛头 Sidemark: ${params.sidemark || "—"}`,
     `客户简称 Dealer/Client: ${params.customerName || "—"}`,
     `发货方式 Shipping: ${params.shippingMode === "ocean" ? "海运 Ocean Freight" : "DHL 空运直发 Air Express"}`,
+    `预计工期 Lead Time: ${params.leadTime?.trim() || (params.shippingMode === "ocean" ? "6–8 Weeks (Ocean)" : "2–3 Weeks (Air)")}`,
     `============================================================`,
   ];
   const body = params.lines.map((line, i) => {
