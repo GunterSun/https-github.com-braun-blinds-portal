@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const HIDDEN_PATHS = new Set(["/", "/trade", "/erp", "/login", "/setup-owner"]);
+const HIDDEN_PATHS = new Set(["/", "/trade", "/erp", "/login", "/setup-owner", "/customer-portal"]);
 
 export function GlobalSubpageBar() {
   const pathname = usePathname();
@@ -59,3 +59,4 @@ export function GlobalSubpageBar() {
     </div>
   );
 }
+

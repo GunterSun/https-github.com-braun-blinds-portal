@@ -70,6 +70,7 @@ INSERT OR IGNORE INTO app_users (id, email, username, password_hash, password_sa
   (3, 'installer@braunblinds.local', 'installer', ${esc(pw.hash)}, ${esc(pw.salt)}, 'Mike Ramirez (SoCal Installer)', '626-555-0188', 'installer', 'active', 'en'),
   (4, 'factory@braunblinds.local', 'factory', ${esc(pw.hash)}, ${esc(pw.salt)}, 'Guangzhou Zhenp Factory QC', '+86-138-0013-8000', 'factory', 'active', 'zh-CN'),
   (5, 'client@braunblinds.local', 'client', ${esc(pw.hash)}, ${esc(pw.salt)}, 'Lily Wang (Client Portal Demo)', '949-555-0199', 'customer', 'active', 'en');
+UPDATE app_users SET customer_id = 1 WHERE id = 5;
 
 -- 2. Product Categories (aligned 100% with the 6 Storefront categories)
 INSERT OR IGNORE INTO product_categories (id, code, name_en, name_zh, status, sort_order) VALUES
@@ -282,6 +283,9 @@ INSERT OR IGNORE INTO customer_fulfillments (id, property_id, customer_id, refer
 INSERT OR IGNORE INTO customer_service_cases (id, property_id, room_id, window_id, customer_user_id, category, description, status, customer_resolution, idempotency_key) VALUES
   (1, 1, 2, 2, 5, 'missing_part', 'Requesting 2 extra clear cordless pull-down handles for Bay Window Roman shades.', 'in_progress', '2 replacement clear handles packed at Ontario warehouse for next delivery.', 'seed-service-case-0001');
 
+INSERT OR IGNORE INTO customer_property_access (id, user_id, customer_id, property_id, access_role, status, granted_by) VALUES
+  (1, 5, 1, 1, 'homeowner', 'active', 1);
+
 COMMIT;
 `;
 
@@ -315,3 +319,4 @@ main().catch((err) => {
   console.error(err);
   process.exit(1);
 });
+

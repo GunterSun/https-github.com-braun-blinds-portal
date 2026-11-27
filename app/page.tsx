@@ -508,6 +508,87 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* SoCal Service Coverage, Warranty & FAQ (The Shade Store / Everhem Trust Pattern) */}
+      <section className="border-t border-[#e5dfd4] bg-[#f4f1ea] py-14">
+        <div className="mx-auto grid max-w-7xl gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
+          <div className="rounded-2xl border border-[#e3ded3] bg-white p-6 shadow-xs lg:col-span-5">
+            <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#9b7630]">
+              {t("SOUTHERN CALIFORNIA COVERAGE & WARRANTY", "南加州服务范围与售后质保")}
+            </span>
+            <h2 className="mt-2 font-serif text-2xl text-[#143e34]">
+              {t("Showroom, Warehouse & White-Glove Service", "本地展厅仓储 + 专业测量安装")}
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-[#5c6b64]">
+              {t(
+                "Visit our Ontario, CA showroom to compare 800+ fabrics in person, or schedule on-site laser measurement & installation across Los Angeles, Orange County, and the Inland Empire.",
+                "欢迎预约莅临加州安大略展厅查看 800+ 实拍布版，或预约我们专业师傅上门激光复尺与安装，服务覆盖大洛杉矶、橙县与内陆帝国。",
+              )}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-1.5 text-[11px] font-semibold text-[#143e34]">
+              {["Irvine", "Newport Beach", "Arcadia", "Pasadena", "Claremont", "Rancho Cucamonga", "Ontario", "Chino Hills", "Yorba Linda", "Beverly Hills"].map((city) => (
+                <span key={city} className="rounded-full border border-[#dce4df] bg-[#f7faf8] px-2.5 py-1">
+                  📍 {city}
+                </span>
+              ))}
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-3 border-t border-[#edf1ee] pt-4 text-xs">
+              <div>
+                <div className="font-bold text-[#143e34]">🛡 {t("5-Year Motor Warranty", "5 年电机质保")}</div>
+                <div className="mt-0.5 text-[11px] text-[#64736c]">{t("AOK & NOVO certified quiet motors", "奥科 / 诺沃静音智能电机")}</div>
+              </div>
+              <div>
+                <div className="font-bold text-[#143e34]">👶 {t("ANSI Child-Safe", "美国儿童安全标准")}</div>
+                <div className="mt-0.5 text-[11px] text-[#64736c]">{t("Cordless & motorized options", "全系支持安全无绳与电动")}</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-3 lg:col-span-7">
+            <div className="text-xs font-bold uppercase tracking-[0.2em] text-[#9b7630]">
+              {t("FREQUENTLY ASKED QUESTIONS", "客户与批发商常见问题")}
+            </div>
+            {[
+              [
+                t("How long does custom production and delivery take?", "定制生产和跨境配送需要多久？"),
+                t(
+                  "Express Air (DHL) orders typically arrive at our Ontario, CA warehouse in 2–3 weeks. Economy Ocean Freight saves $50/unit and arrives in 6–8 weeks.",
+                  "DHL 空运直发通常 2–3 周抵达安大略仓库；海运经济渠道每套立省 $50，约 6–8 周到仓。",
+                ),
+              ],
+              [
+                t("How do interior designers and window dealers get wholesale pricing?", "窗帘公司、设计师和建筑商如何获得批发价？"),
+                t(
+                  "Open our Trade Portal (/trade) to paste multi-window lists, toggle CA Resale Permit tax exemption, export 2026 Excel sheets, and generate white-label Client Proposal PDFs with your markup.",
+                  "直接进入「批发经销商门户（/trade）」，支持一键粘贴短信/微信尺寸清单、开启加州 Resale Permit 免税、导出 2026 订单表并生成不带批发底价的白标客户报价 PDF。",
+                ),
+              ],
+              [
+                t("Do motorized shades work with Alexa, Google Home & Apple Home?", "电动窗帘支持 Alexa 和苹果 HomeKit 吗？"),
+                t(
+                  "Yes. AOK rechargeable motors pair with our AC520 Wi-Fi bridge for Alexa & Google Home, and NOVO N28 Matter motors connect natively to Apple Home, Alexa & Google.",
+                  "全部支持。奥科锂电电机配合 AC520 小黑盒可接入 Alexa 与 Google Home；诺沃 N28 Matter 电机原生支持苹果 HomeKit 与全屋智能。",
+                ),
+              ],
+              [
+                t("What if I'm not sure about inside vs. outside mount measurements?", "自己不会量内装/外装尺寸怎么办？"),
+                t(
+                  "Use our interactive Inside/Outside Mount guide in Step 3 above, or click 'Book Measure' — our SoCal technician verifies every window to 1/16\" precision before production.",
+                  "上方第 3 步内置了内装/外装深度防呆图示与超宽提醒；南加州客户也可直接点「预约测量」，由专业师傅上门激光复尺至 1/16 英寸精度。",
+                ),
+              ],
+            ].map(([q, a]) => (
+              <details key={q} className="group rounded-2xl border border-[#e3ded3] bg-white p-4 shadow-xs">
+                <summary className="cursor-pointer list-none font-serif text-base font-semibold text-[#143e34] flex items-center justify-between gap-3">
+                  <span>{q}</span>
+                  <span className="text-[#9b7630] transition group-open:rotate-45">+</span>
+                </summary>
+                <p className="mt-2 border-t border-[#f0ede6] pt-2 text-xs leading-relaxed text-[#5c6b64]">{a}</p>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* Footer */}
       <footer className="border-t border-[#1e4b3f] bg-[#102f28] text-[#c7d8d0]">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-4 lg:px-8">

@@ -2655,6 +2655,21 @@ ${
                     </button>
                   </div>
 
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const stageLabel =
+                        ORDER_STAGE_OPTIONS.find((x) => x.value === selectedOrder.status)?.en || selectedOrder.status;
+                      const bal = Number(selectedOrder.balanceDue || 0);
+                      const msg = `Hi ${selectedOrder.customerName || selectedOrder.customerCompany || "there"}, quick update from Braun International (Sun Shades) on Order #${selectedOrder.orderNumber} (${selectedOrder.projectName || "Custom Window Treatments"}): Current status is "${stageLabel}".${bal > 0 ? ` Remaining balance is $${bal.toFixed(2)} (Zelle: sundagang91709@gmail.com).` : " Balance is paid in full."} Feel free to reply here or visit our Ontario, CA showroom if you have any questions!`;
+                      await navigator.clipboard.writeText(msg);
+                      notify(t("客户进度通知短信已复制，可直接发送", "Client status update SMS copied!"));
+                    }}
+                    className="w-full rounded-lg border border-[#c99d46] bg-[#fdf8ec] px-3 py-2 font-bold text-[#8c6419] hover:bg-[#f6ead0]"
+                  >
+                    💬 {t("一键复制客户英文进度短信 / 微信通知", "Copy Client Status Update SMS / Message")}
+                  </button>
+
                   <div className="flex flex-wrap gap-2">
                     <a href={`/orders/${selectedOrder.orderNumber}`} className="rounded-lg bg-[#143e34] px-4 py-2 font-bold text-white">
                       {t("打开完整云端订单页 →", "Open Full Order Page →")}
