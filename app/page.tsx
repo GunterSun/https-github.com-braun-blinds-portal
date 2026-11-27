@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { StorefrontConfigurator } from "@/components/StorefrontConfigurator";
+import { VisualFabricGallery } from "@/components/VisualFabricGallery";
 import type { PortalLocale } from "@/lib/us-storefront-catalog";
 
 type AuthSnapshot = {
@@ -311,27 +312,31 @@ export default function HomePage() {
           <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {[
               {
-                img: "/z-roman/system_images/our_collections/collection_roman_2026.jpg",
-                title: t("2026 Roman & Z-Series", "2026 罗马帘 & Z 系列"),
-                desc: t("58 real linen & blackout swatches with cordless, TDBU & no-drill tracks.", "58 款实拍麻布/遮光面料，无绳、上下合与免打孔全覆盖。"),
-                href: "/z-series-quote",
+                img: "/media/showcase/drapery-concept-hero.jpg",
+                pos: "object-center",
+                title: t("Custom Linen & Blackout Drapery", "高定亚麻与全遮光布艺窗帘"),
+                desc: t("Tailored double pinch pleat, ripplefold & two-layer sheer panels.", "定制双褶、S 折蛇形帘与双层布纱，手工垂感定型。"),
+                href: "#configure",
               },
               {
-                img: "/z-roman/system_images/our_collections/collection_roller_2026.jpg",
-                title: t("2026 Architectural Rollers", "2026 建筑极简卷帘"),
-                desc: t("1% & 3% solar screens, curved fabric-wrapped cassettes & Alexa AOK motors.", "1%/3% 阳光面料、弧形包布罩壳与 Alexa 智能锂电。"),
+                img: "/z-roman/system_images/our_collections/collection_roman_2026.jpg",
+                pos: "object-right",
+                title: t("HD Dual-Layer Roller Shades", "高清双层卷帘与斑马帘"),
+                desc: t("Curved fabric-wrapped cassettes, cordless handles & AOK Alexa motors.", "弧形包布罩壳、标配无绳手柄与 AOK 锂电智能操控。"),
                 href: "#configure",
               },
               {
                 img: "/z-roman/system_images/our_collections/collection_zebra_2026.jpg",
-                title: t("2026 Zebra & Sheer Vertical", "2026 斑马帘与梦幻帘"),
-                desc: t("Dual-layer light control & walk-through sliding door sheer verticals.", "双层柔光调光与大跨度推拉门梦幻帘。"),
-                href: "/trade",
+                pos: "object-left",
+                title: t("Honeycomb & Roman Z-Series", "隔热蜂巢帘 & Z 系列罗马帘"),
+                desc: t("Top-Down Bottom-Up (TDBU), acoustic insulation & 58 real linen swatches.", "上下开合（TDBU）、隔热降噪，直连 800 个 Z 系列官方规格。"),
+                href: "/z-series-quote",
               },
               {
-                img: "/z-roman/system_images/guides/manual_aok_ac520_02.png",
-                title: t("Cornice & Smart Motor Tools", "窗帘盒出图 & 订单转换器"),
-                desc: t("Launch responsive Cornice Drawing Studio or 2026 Excel Order Converter.", "一键打开窗帘盒尺寸出图工具与 2026 客户订单转换器。"),
+                img: "/media/showcase/rod-hardware-showcase.jpg",
+                pos: "object-center",
+                title: t("Brass/Black Rods & Cornice Studio", "拉丝金/哑黑五金杆 & 窗帘盒出图"),
+                desc: t("Heavy-duty finials, rings, brackets & interactive Cornice Quote App.", "高定实心装饰杆配件，一键打开窗帘盒尺寸出图报价工具。"),
                 href: "/cornice.html",
               },
             ].map((card) => (
@@ -340,12 +345,12 @@ export default function HomePage() {
                 href={card.href}
                 className="group overflow-hidden rounded-2xl border border-[#e3ded3] bg-white shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
               >
-                <div className="h-44 w-full overflow-hidden bg-[#eae5da]">
+                <div className="h-48 w-full overflow-hidden bg-[#eae5da]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={card.img}
                     alt={card.title}
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    className={`h-full w-full object-cover ${card.pos} transition duration-300 group-hover:scale-105`}
                   />
                 </div>
                 <div className="p-4">
@@ -355,8 +360,29 @@ export default function HomePage() {
               </a>
             ))}
           </div>
+
+          {/* Real Factory Quality & Supply Chain Strip */}
+          <div className="mt-8 overflow-hidden rounded-2xl border border-[#e3ded3] bg-white shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edf1ee] px-5 py-3">
+              <div className="text-xs font-bold text-[#143e34]">
+                {t("Direct Factory Craftsmanship · 100% Pre-Shipment QC · Express Air & Ocean Logistics", "广州工厂直供 · 出厂 100% 质检 · 空运/海运直达南加州")}
+              </div>
+              <a href="/trade" className="text-xs font-semibold text-[#9b7630] hover:underline">
+                {t("Apply for Trade Pricing →", "申请经销商批发折扣 →")}
+              </a>
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/z-roman/system_images/our_collections/collection_roller_2026.jpg"
+              alt="Braun Direct Factory Quality Control"
+              className="h-auto w-full object-cover"
+            />
+          </div>
         </div>
       </section>
+
+      {/* Visual 110-Swatch Real Fabric Library */}
+      <VisualFabricGallery lang={lang} />
 
       {/* How Our End-to-End Service Works */}
       <section className="border-t border-[#e5dfd4] bg-white py-14">

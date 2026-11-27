@@ -1,0 +1,442 @@
+[
+  {
+    "code": "FWB01",
+    "url": "/media/fabrics/FWB01.jpg"
+  },
+  {
+    "code": "FWB03",
+    "url": "/media/fabrics/FWB03.jpg"
+  },
+  {
+    "code": "FWB06",
+    "url": "/media/fabrics/FWB06.jpg"
+  },
+  {
+    "code": "FWB10",
+    "url": "/media/fabrics/FWB10.jpg"
+  },
+  {
+    "code": "FWB13",
+    "url": "/media/fabrics/FWB13.jpg"
+  },
+  {
+    "code": "FWB15",
+    "url": "/media/fabrics/FWB15.jpg"
+  },
+  {
+    "code": "JL0101",
+    "url": "/media/fabrics/JL0101.jpg"
+  },
+  {
+    "code": "JL0106",
+    "url": "/media/fabrics/JL0106.jpg"
+  },
+  {
+    "code": "JL0109",
+    "url": "/media/fabrics/JL0109.jpg"
+  },
+  {
+    "code": "JL0110",
+    "url": "/media/fabrics/JL0110.jpg"
+  },
+  {
+    "code": "JL0201",
+    "url": "/media/fabrics/JL0201.jpg"
+  },
+  {
+    "code": "JL0206",
+    "url": "/media/fabrics/JL0206.jpg"
+  },
+  {
+    "code": "JL0209",
+    "url": "/media/fabrics/JL0209.jpg"
+  },
+  {
+    "code": "JL0212",
+    "url": "/media/fabrics/JL0212.jpg"
+  },
+  {
+    "code": "JL0213",
+    "url": "/media/fabrics/JL0213.jpg"
+  },
+  {
+    "code": "JL0301",
+    "url": "/media/fabrics/JL0301.jpg"
+  },
+  {
+    "code": "JL0306",
+    "url": "/media/fabrics/JL0306.jpg"
+  },
+  {
+    "code": "JL0309",
+    "url": "/media/fabrics/JL0309.jpg"
+  },
+  {
+    "code": "JL0310",
+    "url": "/media/fabrics/JL0310.jpg"
+  },
+  {
+    "code": "JL0312",
+    "url": "/media/fabrics/JL0312.jpg"
+  },
+  {
+    "code": "JL0315",
+    "url": "/media/fabrics/JL0315.jpg"
+  },
+  {
+    "code": "JL0320",
+    "url": "/media/fabrics/JL0320.jpg"
+  },
+  {
+    "code": "JL0701",
+    "url": "/media/fabrics/JL0701.jpg"
+  },
+  {
+    "code": "JL0706",
+    "url": "/media/fabrics/JL0706.jpg"
+  },
+  {
+    "code": "JL0709",
+    "url": "/media/fabrics/JL0709.jpg"
+  },
+  {
+    "code": "JL0710",
+    "url": "/media/fabrics/JL0710.jpg"
+  },
+  {
+    "code": "JL0791",
+    "url": "/media/fabrics/JL0791.jpg"
+  },
+  {
+    "code": "JL0801",
+    "url": "/media/fabrics/JL0801.jpg"
+  },
+  {
+    "code": "JL0806",
+    "url": "/media/fabrics/JL0806.jpg"
+  },
+  {
+    "code": "JL0809",
+    "url": "/media/fabrics/JL0809.jpg"
+  },
+  {
+    "code": "JL0810",
+    "url": "/media/fabrics/JL0810.jpg"
+  },
+  {
+    "code": "JL0813",
+    "url": "/media/fabrics/JL0813.jpg"
+  },
+  {
+    "code": "JL0901",
+    "url": "/media/fabrics/JL0901.jpg"
+  },
+  {
+    "code": "JL0906",
+    "url": "/media/fabrics/JL0906.jpg"
+  },
+  {
+    "code": "JL0908",
+    "url": "/media/fabrics/JL0908.jpg"
+  },
+  {
+    "code": "JL0909",
+    "url": "/media/fabrics/JL0909.jpg"
+  },
+  {
+    "code": "JL0910",
+    "url": "/media/fabrics/JL0910.jpg"
+  },
+  {
+    "code": "JL0913",
+    "url": "/media/fabrics/JL0913.jpg"
+  },
+  {
+    "code": "JL1006",
+    "url": "/media/fabrics/JL1006.jpg"
+  },
+  {
+    "code": "JL1008",
+    "url": "/media/fabrics/JL1008.jpg"
+  },
+  {
+    "code": "JL1009",
+    "url": "/media/fabrics/JL1009.jpg"
+  },
+  {
+    "code": "JL1013",
+    "url": "/media/fabrics/JL1013.jpg"
+  },
+  {
+    "code": "JL1801",
+    "url": "/media/fabrics/JL1801.jpg"
+  },
+  {
+    "code": "JL1806",
+    "url": "/media/fabrics/JL1806.jpg"
+  },
+  {
+    "code": "JL1809",
+    "url": "/media/fabrics/JL1809.jpg"
+  },
+  {
+    "code": "JL1813",
+    "url": "/media/fabrics/JL1813.jpg"
+  },
+  {
+    "code": "JL1916",
+    "url": "/media/fabrics/JL1916.jpg"
+  },
+  {
+    "code": "JL1917",
+    "url": "/media/fabrics/JL1917.jpg"
+  },
+  {
+    "code": "JL2016",
+    "url": "/media/fabrics/JL2016.jpg"
+  },
+  {
+    "code": "JL2017",
+    "url": "/media/fabrics/JL2017.jpg"
+  },
+  {
+    "code": "JL2103",
+    "url": "/media/fabrics/JL2103.jpg"
+  },
+  {
+    "code": "JL2106",
+    "url": "/media/fabrics/JL2106.jpg"
+  },
+  {
+    "code": "JL2108",
+    "url": "/media/fabrics/JL2108.jpg"
+  },
+  {
+    "code": "JL2120",
+    "url": "/media/fabrics/JL2120.jpg"
+  },
+  {
+    "code": "JL2121",
+    "url": "/media/fabrics/JL2121.jpg"
+  },
+  {
+    "code": "JL2201",
+    "url": "/media/fabrics/JL2201.jpg"
+  },
+  {
+    "code": "JL2208",
+    "url": "/media/fabrics/JL2208.jpg"
+  },
+  {
+    "code": "JL2210",
+    "url": "/media/fabrics/JL2210.jpg"
+  },
+  {
+    "code": "JL2216",
+    "url": "/media/fabrics/JL2216.jpg"
+  },
+  {
+    "code": "JL2217",
+    "url": "/media/fabrics/JL2217.jpg"
+  },
+  {
+    "code": "JL2308",
+    "url": "/media/fabrics/JL2308.jpg"
+  },
+  {
+    "code": "JL2313",
+    "url": "/media/fabrics/JL2313.jpg"
+  },
+  {
+    "code": "JL2316",
+    "url": "/media/fabrics/JL2316.jpg"
+  },
+  {
+    "code": "JL2317",
+    "url": "/media/fabrics/JL2317.jpg"
+  },
+  {
+    "code": "JL2601",
+    "url": "/media/fabrics/JL2601.jpg"
+  },
+  {
+    "code": "JL2603",
+    "url": "/media/fabrics/JL2603.jpg"
+  },
+  {
+    "code": "JL2606",
+    "url": "/media/fabrics/JL2606.jpg"
+  },
+  {
+    "code": "JL2610",
+    "url": "/media/fabrics/JL2610.jpg"
+  },
+  {
+    "code": "JL2620",
+    "url": "/media/fabrics/JL2620.jpg"
+  },
+  {
+    "code": "JL2701",
+    "url": "/media/fabrics/JL2701.jpg"
+  },
+  {
+    "code": "JL2703",
+    "url": "/media/fabrics/JL2703.jpg"
+  },
+  {
+    "code": "JL2706",
+    "url": "/media/fabrics/JL2706.jpg"
+  },
+  {
+    "code": "JL2710",
+    "url": "/media/fabrics/JL2710.jpg"
+  },
+  {
+    "code": "JL2720",
+    "url": "/media/fabrics/JL2720.jpg"
+  },
+  {
+    "code": "JL2801",
+    "url": "/media/fabrics/JL2801.jpg"
+  },
+  {
+    "code": "JL2806",
+    "url": "/media/fabrics/JL2806.jpg"
+  },
+  {
+    "code": "JL2809",
+    "url": "/media/fabrics/JL2809.jpg"
+  },
+  {
+    "code": "JL2812",
+    "url": "/media/fabrics/JL2812.jpg"
+  },
+  {
+    "code": "JL2901",
+    "url": "/media/fabrics/JL2901.jpg"
+  },
+  {
+    "code": "JL2906",
+    "url": "/media/fabrics/JL2906.jpg"
+  },
+  {
+    "code": "JL2909",
+    "url": "/media/fabrics/JL2909.jpg"
+  },
+  {
+    "code": "JL2912",
+    "url": "/media/fabrics/JL2912.jpg"
+  },
+  {
+    "code": "MFB03",
+    "url": "/media/fabrics/MFB03.jpg"
+  },
+  {
+    "code": "MFB06",
+    "url": "/media/fabrics/MFB06.jpg"
+  },
+  {
+    "code": "MFB09",
+    "url": "/media/fabrics/MFB09.jpg"
+  },
+  {
+    "code": "MFB17",
+    "url": "/media/fabrics/MFB17.jpg"
+  },
+  {
+    "code": "MSB03",
+    "url": "/media/fabrics/MSB03.jpg"
+  },
+  {
+    "code": "MSB06",
+    "url": "/media/fabrics/MSB06.jpg"
+  },
+  {
+    "code": "MSB09",
+    "url": "/media/fabrics/MSB09.jpg"
+  },
+  {
+    "code": "MSB13",
+    "url": "/media/fabrics/MSB13.jpg"
+  },
+  {
+    "code": "MSB15",
+    "url": "/media/fabrics/MSB15.jpg"
+  },
+  {
+    "code": "SSB01",
+    "url": "/media/fabrics/SSB01.jpg"
+  },
+  {
+    "code": "SSB09",
+    "url": "/media/fabrics/SSB09.jpg"
+  },
+  {
+    "code": "SSB10",
+    "url": "/media/fabrics/SSB10.jpg"
+  },
+  {
+    "code": "SSL01",
+    "url": "/media/fabrics/SSL01.jpg"
+  },
+  {
+    "code": "SSL06",
+    "url": "/media/fabrics/SSL06.jpg"
+  },
+  {
+    "code": "SSL08",
+    "url": "/media/fabrics/SSL08.jpg"
+  },
+  {
+    "code": "SSL09",
+    "url": "/media/fabrics/SSL09.jpg"
+  },
+  {
+    "code": "SSL10",
+    "url": "/media/fabrics/SSL10.jpg"
+  },
+  {
+    "code": "SSL14",
+    "url": "/media/fabrics/SSL14.jpg"
+  },
+  {
+    "code": "XKL01",
+    "url": "/media/fabrics/XKL01.jpg"
+  },
+  {
+    "code": "XKL09",
+    "url": "/media/fabrics/XKL09.jpg"
+  },
+  {
+    "code": "XKL10",
+    "url": "/media/fabrics/XKL10.jpg"
+  },
+  {
+    "code": "XKL16",
+    "url": "/media/fabrics/XKL16.jpg"
+  },
+  {
+    "code": "XKL17",
+    "url": "/media/fabrics/XKL17.jpg"
+  },
+  {
+    "code": "YSL01",
+    "url": "/media/fabrics/YSL01.jpg"
+  },
+  {
+    "code": "YSL08",
+    "url": "/media/fabrics/YSL08.jpg"
+  },
+  {
+    "code": "YSL09",
+    "url": "/media/fabrics/YSL09.jpg"
+  },
+  {
+    "code": "YSL11",
+    "url": "/media/fabrics/YSL11.jpg"
+  },
+  {
+    "code": "YSL18",
+    "url": "/media/fabrics/YSL18.jpg"
+  }
+]

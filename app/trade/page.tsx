@@ -22,7 +22,12 @@ type GridWindowRow = {
   liningId: string;
   width: number;
   height: number;
+  depth: number;
   mount: "Inside" | "Outside";
+  panels: "Pair (Split)" | "Single Left" | "Single Right";
+  returns: string;
+  trim: string;
+  sideBySide: boolean;
   quantity: number;
   notes: string;
 };
@@ -50,7 +55,12 @@ function makeBlankRow(index: number): GridWindowRow {
     liningId: cat.linings[0].id,
     width: 120,
     height: 102,
+    depth: 3,
     mount: "Outside",
+    panels: "Pair (Split)",
+    returns: "4\" Standard",
+    trim: "None",
+    sideBySide: false,
     quantity: 1,
     notes: "",
   };
@@ -247,6 +257,74 @@ export default function TradeWholesalePortalPage() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const export2026OrderSheetCsv = () => {
+    const headers = [
+      "Dealer Name",
+      "Sidemark",
+      "Project Address",
+      "Shipping",
+      "Delivery",
+      "#",
+      "Room",
+      "Category",
+      "Fabric Pattern Code",
+      "Style / Header",
+      "Control / Lift",
+      "In/Out Mount",
+      "Width (in)",
+      "Height (in)",
+      "Depth (in)",
+      "Panels / Draw",
+      "Returns",
+      "Trim / Tieband",
+      "Side By Side",
+      "Qty",
+      "Wholesale (USD)",
+      "Client Price (USD)",
+      "Special Instructions",
+    ];
+    const esc = (v: string | number | boolean) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+    const body = calculatedRows.map(({ row, calc, clientLinePrice }, i) => {
+      const cat = findCategory(row.categoryKey);
+      const st = cat.styles.find((s) => s.id === row.styleId);
+      const ctrl = cat.controls.find((c) => c.id === row.controlId);
+      return [
+        dealerCompany,
+        sidemark || "TBD",
+        projectAddress,
+        shippingMode.toUpperCase(),
+        deliveryMode.toUpperCase(),
+        i + 1,
+        row.room,
+        cat.titleEn,
+        row.swatchCode,
+        st?.labelEn || row.styleId,
+        ctrl?.labelEn || row.controlId,
+        row.mount,
+        row.width,
+        row.height,
+        row.depth,
+        row.panels,
+        row.returns,
+        row.trim,
+        row.sideBySide ? "Yes" : "No",
+        row.quantity,
+        calc.lineWholesale.toFixed(2),
+        clientLinePrice.toFixed(2),
+        row.notes,
+      ]
+        .map(esc)
+        .join(",");
+    });
+    const csv = "\ufeff" + [headers.map(esc).join(","), ...body].join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+    a.download = `Braun-2026-Order-${(sidemark || "Draft").replace(/[^a-zA-Z0-9_-]/g, "_")}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    notify(t("Exported 2026 Order Sheet (Excel-compatible CSV)!", "已导出 2026 标准订单表（Excel 直接打开）！"));
   };
 
   const copyFactoryOrPoSummary = async (mode: "wholesale" | "factory") => {
@@ -535,8 +613,9 @@ export default function TradeWholesalePortalPage() {
                       <th className="px-3 py-3">{t("Product", "品类")}</th>
                       <th className="px-3 py-3">{t("Fabric / SKU", "面料号")}</th>
                       <th className="px-3 py-3">{t("Style & Control", "款式与操控")}</th>
-                      <th className="px-3 py-3">{t("W\" × H\"", "宽 × 高 (英寸)")}</th>
-                      <th className="px-3 py-3">{t("Mount", "安装")}</th>
+                      <th className="px-3 py-3">{t("W\" × H\" × D\"", "宽 × 高 × 深 (in)")}</th>
+                      <th className="px-3 py-3">{t("Mount & Draw", "装法与开向")}</th>
+                      <th className="px-3 py-3">{t("2026 Specs", "2026 工艺细节")}</th>
                       <th className="px-3 py-3">{t("Qty", "数量")}</th>
                       <th className="px-3 py-3">{t("Wholesale", "批发价")}</th>
                       <th className="px-3 py-3">{t("Check", "校验")}</th>
@@ -615,7 +694,8 @@ export default function TradeWholesalePortalPage() {
                                 step="0.125"
                                 value={row.width}
                                 onChange={(e) => updateRow(row.id, { width: Number(e.target.value) || 0 })}
-                                className="w-16 rounded border border-[#d6ddd9] px-2 py-1.5 text-xs"
+                                className="w-14 rounded border border-[#d6ddd9] px-1.5 py-1.5 text-xs"
+                                title="Width"
                               />
                               <span className="text-[#8a9892]">×</span>
                               <input
@@ -623,19 +703,58 @@ export default function TradeWholesalePortalPage() {
                                 step="0.125"
                                 value={row.height}
                                 onChange={(e) => updateRow(row.id, { height: Number(e.target.value) || 0 })}
-                                className="w-16 rounded border border-[#d6ddd9] px-2 py-1.5 text-xs"
+                                className="w-14 rounded border border-[#d6ddd9] px-1.5 py-1.5 text-xs"
+                                title="Height"
+                              />
+                              <span className="text-[#8a9892]">×</span>
+                              <input
+                                type="number"
+                                step="0.25"
+                                value={row.depth}
+                                onChange={(e) => updateRow(row.id, { depth: Number(e.target.value) || 0 })}
+                                className="w-12 rounded border border-[#d6ddd9] px-1.5 py-1.5 text-xs"
+                                title="Depth"
                               />
                             </div>
                           </td>
                           <td className="px-3 py-2.5">
-                            <select
-                              value={row.mount}
-                              onChange={(e) => updateRow(row.id, { mount: e.target.value as "Inside" | "Outside" })}
-                              className="rounded border border-[#d6ddd9] bg-white px-2 py-1.5 text-xs"
-                            >
-                              <option value="Inside">IM</option>
-                              <option value="Outside">OM</option>
-                            </select>
+                            <div className="flex flex-col gap-1">
+                              <select
+                                value={row.mount}
+                                onChange={(e) => updateRow(row.id, { mount: e.target.value as "Inside" | "Outside" })}
+                                className="rounded border border-[#d6ddd9] bg-white px-2 py-1 text-[11px]"
+                              >
+                                <option value="Inside">IM ({t("Inside", "内装")})</option>
+                                <option value="Outside">OM ({t("Outside", "外装")})</option>
+                              </select>
+                              <select
+                                value={row.panels}
+                                onChange={(e) => updateRow(row.id, { panels: e.target.value as GridWindowRow["panels"] })}
+                                className="rounded border border-[#d6ddd9] bg-white px-2 py-1 text-[11px]"
+                              >
+                                <option value="Pair (Split)">{t("Pair / Split", "双开 / 对开")}</option>
+                                <option value="Single Left">{t("Single Left", "单开向左")}</option>
+                                <option value="Single Right">{t("Single Right", "单开向右")}</option>
+                              </select>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <div className="flex flex-col gap-1">
+                              <input
+                                value={row.returns}
+                                onChange={(e) => updateRow(row.id, { returns: e.target.value })}
+                                placeholder={t("Return / Trim", "回边 / 花边")}
+                                className="w-28 rounded border border-[#d6ddd9] px-2 py-1 text-[11px]"
+                              />
+                              <label className="flex items-center gap-1 text-[10px] text-[#586761]">
+                                <input
+                                  type="checkbox"
+                                  checked={row.sideBySide}
+                                  onChange={(e) => updateRow(row.id, { sideBySide: e.target.checked })}
+                                />
+                                <span>{t("Side-by-Side", "并排齐平")}</span>
+                              </label>
+                            </div>
                           </td>
                           <td className="px-3 py-2.5">
                             <input
@@ -719,6 +838,13 @@ export default function TradeWholesalePortalPage() {
                     className="rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/20"
                   >
                     {t("Copy PO", "复制批发单")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={export2026OrderSheetCsv}
+                    className="rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/20"
+                  >
+                    ⬇ {t("Export 2026 Excel CSV", "导出 2026 订单表")}
                   </button>
                   <button
                     type="button"
