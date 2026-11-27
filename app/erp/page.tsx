@@ -36,11 +36,27 @@ type D1Order = {
   projectAddress?: string;
   status: string;
   paymentStatus: string;
+  subtotal?: number;
+  discountAmount?: number;
+  taxAmount?: number;
+  installationFee?: number;
+  shippingCharge?: number;
   grandTotal: number;
   amountPaid: number;
   balanceDue: number;
   createdAt: string;
   updatedAt: string;
+};
+
+type D1TeamUser = {
+  id: number;
+  email: string;
+  username?: string | null;
+  displayName: string;
+  phone?: string;
+  role: AppRole;
+  status: string;
+  lastLoginAt?: string | null;
 };
 
 type D1Customer = {
@@ -248,12 +264,29 @@ export default function UnifiedStaffErpPage() {
   const [ordersSubView, setOrdersSubView] = useState<"orders" | "customers">("orders");
   const [customerSearch, setCustomerSearch] = useState("");
   const [orderSearch, setOrderSearch] = useState("");
+  const [globalQuery, setGlobalQuery] = useState("");
   const [orderPayFilter, setOrderPayFilter] = useState<"all" | "unpaid" | "paid">("all");
   const [selectedOrder, setSelectedOrder] = useState<D1Order | null>(null);
   const [selectedOrderItems, setSelectedOrderItems] = useState<D1OrderItem[]>([]);
   const [loadingOrderItems, setLoadingOrderItems] = useState(false);
   const [updatingStage, setUpdatingStage] = useState(false);
   const [drawerTab, setDrawerTab] = useState<OrderDrawerTab>("overview");
+  const [drawerPayAmount, setDrawerPayAmount] = useState("");
+  const [drawerFees, setDrawerFees] = useState({ discountAmount: "0", taxAmount: "0", installationFee: "0", shippingCharge: "0" });
+  const [savingOrderFin, setSavingOrderFin] = useState(false);
+
+  // Team & Staff User Management (Owner only)
+  const [teamOpen, setTeamOpen] = useState(false);
+  const [teamUsers, setTeamUsers] = useState<D1TeamUser[]>([]);
+  const [teamForm, setTeamForm] = useState({
+    displayName: "",
+    username: "",
+    email: "",
+    phone: "",
+    role: "sales" as AppRole,
+    password: "",
+  });
+  const [savingTeam, setSavingTeam] = useState(false);
   const [newItemForm, setNewItemForm] = useState({
     productType: "Custom Drapery",
     style: "Ripplefold",
@@ -456,6 +489,15 @@ export default function UnifiedStaffErpPage() {
         if (Array.isArray(d?.items)) setSelectedOrderItems(d.items);
         if (d?.order) {
           setSelectedOrder((prev) => (prev ? { ...prev, ...d.order } : prev));
+          setDrawerFees({
+            discountAmount: String(Number(d.order.discountAmount || 0)),
+            taxAmount: String(Number(d.order.taxAmount || 0)),
+            installationFee: String(Number(d.order.installationFee || 0)),
+            shippingCharge: String(Number(d.order.shippingCharge || 0)),
+          });
+          setDrawerPayAmount(
+            Number(d.order.balanceDue || 0) > 0 ? String(Number(d.order.balanceDue || 0).toFixed(2)) : "",
+          );
         }
       } else {
         setSelectedOrderItems([]);
@@ -792,6 +834,104 @@ ${
     }
   };
 
+  const loadTeamUsers = async () => {
+    setTeamOpen(true);
+    try {
+      const res = await fetch("/api/v4/users", { cache: "no-store" });
+      if (res.ok) {
+        const d = await res.json();
+        if (Array.isArray(d?.users)) setTeamUsers(d.users);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const createTeamUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingTeam(true);
+    try {
+      const res = await fetch("/api/v4/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(teamForm),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || t("创建失败", "Failed to create user"));
+      setTeamForm({ displayName: "", username: "", email: "", phone: "", role: "sales", password: "" });
+      notify(t(`新账号 ${d.user?.username} (${d.user?.role}) 已创建`, `Account ${d.user?.username} created`));
+      await Promise.all([loadTeamUsers(), refreshAllD1()]);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("创建失败", "Error"));
+    } finally {
+      setSavingTeam(false);
+    }
+  };
+
+  const toggleTeamUserStatus = async (u: D1TeamUser) => {
+    const nextStatus = u.status === "active" ? "disabled" : "active";
+    try {
+      const res = await fetch("/api/v4/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: u.id, status: nextStatus }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || t("操作失败", "Failed"));
+      setTeamUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, status: nextStatus } : x)));
+      notify(t(`账号 ${u.username || u.email} 已设为 ${nextStatus}`, `Account set to ${nextStatus}`));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("操作失败", "Error"));
+    }
+  };
+
+  const recordDirectOrderPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedOrder || !drawerPayAmount) return;
+    setSavingOrderFin(true);
+    try {
+      const res = await fetch(`/api/v4/orders/${encodeURIComponent(selectedOrder.orderNumber)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ addPayment: Number(drawerPayAmount) }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || t("入账失败", "Payment failed"));
+      notify(t(`订单 #${selectedOrder.orderNumber} 已入账 $${Number(drawerPayAmount).toFixed(2)}`, `Recorded $${Number(drawerPayAmount).toFixed(2)} payment`));
+      await Promise.all([loadOrderDetails(selectedOrder), refreshAllD1()]);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("入账失败", "Error"));
+    } finally {
+      setSavingOrderFin(false);
+    }
+  };
+
+  const saveOrderFinancials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedOrder) return;
+    setSavingOrderFin(true);
+    try {
+      const res = await fetch(`/api/v4/orders/${encodeURIComponent(selectedOrder.orderNumber)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          discountAmount: Number(drawerFees.discountAmount) || 0,
+          taxAmount: Number(drawerFees.taxAmount) || 0,
+          installationFee: Number(drawerFees.installationFee) || 0,
+          shippingCharge: Number(drawerFees.shippingCharge) || 0,
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || t("保存失败", "Save failed"));
+      notify(t(`订单 #${selectedOrder.orderNumber} 费用与总额已更新`, `Order #${selectedOrder.orderNumber} totals updated`));
+      await Promise.all([loadOrderDetails(selectedOrder), refreshAllD1()]);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("保存失败", "Error"));
+    } finally {
+      setSavingOrderFin(false);
+    }
+  };
+
   const handleLogout = async () => {
     await fetch("/api/v4/auth/logout", { method: "POST" }).catch(() => {});
     setUser(null);
@@ -978,14 +1118,91 @@ ${
           </div>
 
           <div className="flex items-center gap-2 text-xs">
+            <div className="relative hidden md:block">
+              <input
+                value={globalQuery}
+                onChange={(e) => setGlobalQuery(e.target.value)}
+                placeholder={t("🔍 快搜订单/客户...", "🔍 Quick search...")}
+                className="w-44 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs text-white placeholder-[#a7c2b7] outline-none focus:w-56 focus:border-[#d6aa58] focus:bg-[#0d2721]"
+              />
+              {globalQuery.trim().length >= 2 && (
+                <div className="absolute right-0 top-10 z-50 w-80 overflow-hidden rounded-xl border border-[#d6ddd9] bg-white text-[#172420] shadow-2xl">
+                  <div className="border-b border-[#edf1ee] bg-[#f8faf8] px-3 py-1.5 text-[10px] font-bold uppercase text-[#6d7b75]">
+                    {t("快捷搜索结果", "Instant Matches")}
+                  </div>
+                  <div className="max-h-72 overflow-y-auto divide-y divide-[#edf1ee]">
+                    {orders
+                      .filter((o) =>
+                        `${o.orderNumber} ${o.customerCompany || ""} ${o.customerName || ""} ${o.projectName || ""} ${o.projectAddress || ""}`
+                          .toLowerCase()
+                          .includes(globalQuery.trim().toLowerCase()),
+                      )
+                      .slice(0, 5)
+                      .map((o) => (
+                        <button
+                          key={`go-${o.id}`}
+                          type="button"
+                          onClick={() => {
+                            setGlobalQuery("");
+                            setTab("orders");
+                            void loadOrderDetails(o);
+                          }}
+                          className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-[#f2f7f4]"
+                        >
+                          <div>
+                            <div className="font-bold text-[#143e34]">#{o.orderNumber} · {o.projectName || o.customerCompany}</div>
+                            <div className="text-[10px] text-[#6d7b75]">{o.customerCompany || o.customerName} · {o.status}</div>
+                          </div>
+                          <span className="font-mono font-bold text-[#143e34]">${Number(o.grandTotal || 0).toFixed(0)}</span>
+                        </button>
+                      ))}
+                    {customers
+                      .filter((c) =>
+                        `${c.customerNumber} ${c.displayName} ${c.companyName || ""} ${c.phone || ""} ${c.email || ""}`
+                          .toLowerCase()
+                          .includes(globalQuery.trim().toLowerCase()),
+                      )
+                      .slice(0, 4)
+                      .map((c) => (
+                        <button
+                          key={`gc-${c.id}`}
+                          type="button"
+                          onClick={() => {
+                            setCustomerSearch(c.displayName);
+                            setGlobalQuery("");
+                            setTab("orders");
+                            setOrdersSubView("customers");
+                          }}
+                          className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-[#f2f7f4]"
+                        >
+                          <div>
+                            <div className="font-bold text-[#143e34]">👤 {c.displayName}</div>
+                            <div className="text-[10px] text-[#6d7b75]">{c.phone || c.email} · {c.customerType}</div>
+                          </div>
+                          <span className="text-[10px] font-semibold text-[#9b7630]">{c.customerNumber}</span>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
+            </div>
             <Link href="/" className="rounded-lg px-2.5 py-1.5 text-[#c7dbd2] hover:bg-white/10">
               {t("公开官网", "Storefront")}
             </Link>
             <a href="/trade" className="rounded-lg px-2.5 py-1.5 text-[#c7dbd2] hover:bg-white/10">
               {t("批发门户", "Trade")}
             </a>
-            <a href="/hub" className="hidden rounded-lg px-2.5 py-1.5 text-[#c7dbd2] hover:bg-white/10 sm:inline-block">
-              {t("全部模块", "All 42 Modules")}
+            {user?.role === "owner" && (
+              <button
+                type="button"
+                onClick={() => void loadTeamUsers()}
+                className="hidden rounded-lg px-2.5 py-1.5 text-[#ecd091] hover:bg-white/10 sm:inline-block"
+              >
+                👥 {t("团队账号", "Team")}
+              </button>
+            )}
+            <a href="/hub" className="hidden rounded-lg px-2.5 py-1.5 text-[#c7dbd2] hover:bg-white/10 lg:inline-block">
+              {t("全部模块", "All Modules")}
             </a>
             <button
               type="button"
@@ -2700,7 +2917,96 @@ ${
               )}
 
               {drawerTab === "quote" && (
-                <div className="space-y-2.5">
+                <div className="space-y-4">
+                  {/* Direct Record Payment on Unified Order */}
+                  <form onSubmit={recordDirectOrderPayment} className="rounded-xl border border-[#dfe6e1] bg-[#f4f9f6] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-[#143e34]">💳 {t("直接登记订单收款（定金 / 尾款）", "Record Order Payment (Deposit / Balance)")}</span>
+                      <span className="font-mono text-[11px] font-bold text-[#b45439]">
+                        {t("待收", "Due")} ${Number(selectedOrder.balanceDue || 0).toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        required
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        value={drawerPayAmount}
+                        onChange={(e) => setDrawerPayAmount(e.target.value)}
+                        placeholder={t("输入本次实收金额 ($)", "Payment amount ($)")}
+                        className="flex-1 rounded-lg border border-[#cfd9d3] bg-white px-3 py-2 text-xs"
+                      />
+                      <button
+                        type="submit"
+                        disabled={savingOrderFin}
+                        className="rounded-lg bg-[#143e34] px-4 py-2 text-xs font-bold text-white hover:bg-[#1e5749]"
+                      >
+                        {savingOrderFin ? t("入账中...", "Posting...") : t("确认入账", "Post Payment")}
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Adjust Discount, Tax, Install & Shipping */}
+                  <form onSubmit={saveOrderFinancials} className="rounded-xl border border-[#dfe6e1] bg-white p-4 space-y-2.5">
+                    <div className="font-bold text-[#143e34]">
+                      🧮 {t("调整订单折扣、税费、安装费与运费", "Adjust Discount, Tax, Install & Shipping")}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="text-[11px] text-[#55665f]">
+                        {t("折扣金额 ($)", "Discount ($)")}
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={drawerFees.discountAmount}
+                          onChange={(e) => setDrawerFees({ ...drawerFees, discountAmount: e.target.value })}
+                          className="mt-0.5 w-full rounded-lg border border-[#d6ddd9] px-2.5 py-1.5 text-xs text-[#172420]"
+                        />
+                      </label>
+                      <label className="text-[11px] text-[#55665f]">
+                        {t("销售税 ($)", "Sales Tax ($)")}
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={drawerFees.taxAmount}
+                          onChange={(e) => setDrawerFees({ ...drawerFees, taxAmount: e.target.value })}
+                          className="mt-0.5 w-full rounded-lg border border-[#d6ddd9] px-2.5 py-1.5 text-xs text-[#172420]"
+                        />
+                      </label>
+                      <label className="text-[11px] text-[#55665f]">
+                        {t("上门安装费 ($)", "Install Fee ($)")}
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={drawerFees.installationFee}
+                          onChange={(e) => setDrawerFees({ ...drawerFees, installationFee: e.target.value })}
+                          className="mt-0.5 w-full rounded-lg border border-[#d6ddd9] px-2.5 py-1.5 text-xs text-[#172420]"
+                        />
+                      </label>
+                      <label className="text-[11px] text-[#55665f]">
+                        {t("跨境运费 ($)", "Shipping ($)")}
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={drawerFees.shippingCharge}
+                          onChange={(e) => setDrawerFees({ ...drawerFees, shippingCharge: e.target.value })}
+                          className="mt-0.5 w-full rounded-lg border border-[#d6ddd9] px-2.5 py-1.5 text-xs text-[#172420]"
+                        />
+                      </label>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={savingOrderFin}
+                      className="w-full rounded-lg border border-[#143e34] bg-[#eef5f1] py-2 text-xs font-bold text-[#143e34] hover:bg-[#dcebe3]"
+                    >
+                      {t("保存费用并重算订单总额", "Save Fees & Recalculate Grand Total")}
+                    </button>
+                  </form>
+
                   <div className="grid gap-2">
                     <a href="/quote-issuance" className="rounded-xl border border-[#dfe6e1] p-3 font-semibold text-[#143e34] hover:bg-[#f2f7f4]">📄 {t("签发客户正式报价单 →", "Issue Customer Quote →")}</a>
                     <a href="/invoices" className="rounded-xl border border-[#dfe6e1] p-3 font-semibold text-[#143e34] hover:bg-[#f2f7f4]">✍️ {t("管理 Invoice 电子签字链接 →", "Manage Invoice E-Signatures →")}</a>
@@ -2969,6 +3275,125 @@ ${
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* ==================== OWNER TEAM & STAFF ACCOUNTS MODAL ==================== */}
+      {teamOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setTeamOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-start justify-between">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-widest text-[#9b7630]">
+                  {t("老板专属权限 · 团队与角色管理", "OWNER ADMIN · TEAM & ROLES")}
+                </div>
+                <h3 className="mt-1 font-serif text-2xl text-[#143e34]">{t("公司员工、安装师傅与工厂账号管理", "Staff, Installer & Factory Accounts")}</h3>
+              </div>
+              <button type="button" onClick={() => setTeamOpen(false)} className="rounded-full border border-[#d6ddd9] px-2.5 py-1 text-sm">
+                ×
+              </button>
+            </div>
+
+            <form onSubmit={createTeamUser} className="mt-4 grid gap-2.5 rounded-xl border border-[#dfe6e1] bg-[#f8faf8] p-4 text-xs sm:grid-cols-3">
+              <div className="sm:col-span-3 font-bold text-[#143e34]">+ {t("开通新员工 / 安装师傅 / 经销商账号", "Create New Account")}</div>
+              <input
+                required
+                value={teamForm.displayName}
+                onChange={(e) => setTeamForm({ ...teamForm, displayName: e.target.value })}
+                placeholder={t("显示姓名 *", "Display Name *")}
+                className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
+              />
+              <input
+                required
+                value={teamForm.username}
+                onChange={(e) => setTeamForm({ ...teamForm, username: e.target.value })}
+                placeholder={t("登录用户名 *", "Username *")}
+                className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
+              />
+              <select
+                value={teamForm.role}
+                onChange={(e) => setTeamForm({ ...teamForm, role: e.target.value as AppRole })}
+                className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
+              >
+                <option value="sales">Sales / 销售顾问</option>
+                <option value="installer">Installer / 安装师傅</option>
+                <option value="factory">Factory / 广州工厂</option>
+                <option value="customer">Customer / 客户账号</option>
+                <option value="owner">Owner / 管理员</option>
+              </select>
+              <input
+                required
+                type="email"
+                value={teamForm.email}
+                onChange={(e) => setTeamForm({ ...teamForm, email: e.target.value })}
+                placeholder={t("邮箱 *", "Email *")}
+                className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
+              />
+              <input
+                value={teamForm.phone}
+                onChange={(e) => setTeamForm({ ...teamForm, phone: e.target.value })}
+                placeholder={t("手机号", "Phone")}
+                className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
+              />
+              <input
+                required
+                minLength={8}
+                type="password"
+                value={teamForm.password}
+                onChange={(e) => setTeamForm({ ...teamForm, password: e.target.value })}
+                placeholder={t("初始密码 (至少8位) *", "Password (min 8 chars) *")}
+                className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
+              />
+              <button
+                type="submit"
+                disabled={savingTeam}
+                className="rounded-lg bg-[#143e34] py-2 font-bold text-white hover:bg-[#1e5749] sm:col-span-3"
+              >
+                {savingTeam ? t("创建中...", "Creating...") : t("立即开通账号 (写入 D1)", "Create Account (D1)")}
+              </button>
+            </form>
+
+            <div className="mt-4 divide-y divide-[#edf1ee] text-xs">
+              {teamUsers.map((u) => (
+                <div key={u.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                  <div>
+                    <div className="font-bold text-[#143e34]">
+                      {u.displayName}{" "}
+                      <span className="ml-1 rounded-full bg-[#eef5f1] px-2 py-0.5 text-[10px] uppercase text-[#1b5a47]">{u.role}</span>
+                    </div>
+                    <div className="text-[11px] text-[#6d7b75]">
+                      {u.username ? `@${u.username} · ` : ""}
+                      {u.email} {u.phone ? `· ${u.phone}` : ""}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        u.status === "active" ? "bg-[#e4f3eb] text-[#1a6244]" : "bg-[#fdeee9] text-[#a53b2a]"
+                      }`}
+                    >
+                      {u.status}
+                    </span>
+                    {u.id !== user?.id && (
+                      <button
+                        type="button"
+                        onClick={() => void toggleTeamUserStatus(u)}
+                        className="rounded-lg border border-[#d6ddd9] px-2.5 py-1 text-[11px] font-semibold text-[#143e34] hover:bg-[#f2f6f4]"
+                      >
+                        {u.status === "active" ? t("停用", "Disable") : t("启用", "Enable")}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 

@@ -99,6 +99,58 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ o
     if (prefix && !/^[A-Z0-9-]{1,12}$/.test(prefix)) return NextResponse.json({ error: "外部编号前缀无效" }, { status: 400 });
     patch.externalPrefix = prefix;
   }
+
+  // Owner-only financial adjustments & direct payment recording on the unified order
+  let financialsChanged = false;
+  const nextDiscount =
+    user.role === "owner" && body.discountAmount !== undefined ? parseMoney(body.discountAmount) : existing[0].discountAmount;
+  const nextTax =
+    user.role === "owner" && body.taxAmount !== undefined ? parseMoney(body.taxAmount) : existing[0].taxAmount;
+  const nextInstall =
+    user.role === "owner" && body.installationFee !== undefined ? parseMoney(body.installationFee) : existing[0].installationFee;
+  const nextShipping =
+    user.role === "owner" && body.shippingCharge !== undefined ? parseMoney(body.shippingCharge) : existing[0].shippingCharge;
+  let nextPaid = existing[0].amountPaid;
+
+  if (
+    user.role === "owner" &&
+    (body.discountAmount !== undefined ||
+      body.taxAmount !== undefined ||
+      body.installationFee !== undefined ||
+      body.shippingCharge !== undefined)
+  ) {
+    if (nextDiscount === null || nextTax === null || nextInstall === null || nextShipping === null) {
+      return NextResponse.json({ error: "折扣、税费、安装费或运费金额无效" }, { status: 400 });
+    }
+    patch.discountAmount = nextDiscount;
+    patch.taxAmount = nextTax;
+    patch.installationFee = nextInstall;
+    patch.shippingCharge = nextShipping;
+    financialsChanged = true;
+  }
+
+  if (user.role === "owner" && body.addPayment !== undefined && body.addPayment !== "") {
+    const delta = parseMoney(body.addPayment);
+    if (delta === null || delta <= 0) {
+      return NextResponse.json({ error: "收款金额必须大于 0" }, { status: 400 });
+    }
+    nextPaid = Math.round((existing[0].amountPaid + delta) * 100) / 100;
+    patch.amountPaid = nextPaid;
+    financialsChanged = true;
+  }
+
+  if (financialsChanged && nextDiscount !== null && nextTax !== null && nextInstall !== null && nextShipping !== null) {
+    const grandTotal = Math.max(
+      0,
+      Math.round((existing[0].subtotal - nextDiscount + nextTax + nextInstall + nextShipping) * 100) / 100,
+    );
+    const balanceDue = Math.max(0, Math.round((grandTotal - nextPaid) * 100) / 100);
+    patch.grandTotal = grandTotal;
+    patch.balanceDue = balanceDue;
+    patch.paymentStatus =
+      grandTotal > 0 && balanceDue <= 0.01 ? "paid" : nextPaid > 0.01 ? "partial" : "unpaid";
+  }
+
   if (!Object.keys(patch).length) return NextResponse.json({ error: "没有可更新字段" }, { status: 400 });
   patch.updatedAt = new Date().toISOString();
 
@@ -129,6 +181,12 @@ function normalizeOrderNumber(value: unknown) {
 
 function cleanText(value: unknown, maxLength: number) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, maxLength);
+}
+
+function parseMoney(value: unknown): number | null {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0 || n > 10_000_000) return null;
+  return Math.round(n * 100) / 100;
 }
 
 function omit<T extends Record<string, unknown>, K extends keyof T>(value: T, keys: readonly K[]): Omit<T, K> {
