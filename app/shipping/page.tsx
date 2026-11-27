@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 
 type PackageRow = {
@@ -20,36 +20,40 @@ const emptyPackage = (id: string): PackageRow => ({
 });
 
 export default function ShippingPage() {
-  const [packages, setPackages] = useState<PackageRow[]>([
-    emptyPackage("PKG-1"),
-    emptyPackage("PKG-2"),
-  ]);
-  const [destination, setDestination] = useState({
-    name: "",
-    company: "",
-    address: "1060 Southcenter Mall",
-    city: "Tukwila",
-    state: "WA",
-    zip: "98188",
-  });
-  const [service, setService] = useState("cheapest");
-  const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
+  const [packages, setPackages] = useState<PackageRow[]>(() => {
+    if (typeof window === "undefined") return [emptyPackage("PKG-1"), emptyPackage("PKG-2")];
     try {
-      const raw = localStorage.getItem("braun-shipping-draft-v1");
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      // Restoring an external localStorage draft after hydration intentionally
-      // synchronizes the client state once on mount.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (parsed.packages) setPackages(parsed.packages);
-      if (parsed.destination) setDestination(parsed.destination);
-      if (parsed.service) setService(parsed.service);
+      const parsed = JSON.parse(localStorage.getItem("braun-shipping-draft-v1") || "null");
+      if (Array.isArray(parsed?.packages) && parsed.packages.length > 0) return parsed.packages;
     } catch {
-      // Ignore malformed local drafts.
+      // ignore
     }
-  }, []);
+    return [emptyPackage("PKG-1"), emptyPackage("PKG-2")];
+  });
+
+  const [destination, setDestination] = useState(() => {
+    const def = { name: "", company: "", address: "", city: "", state: "CA", zip: "" };
+    if (typeof window === "undefined") return def;
+    try {
+      const parsed = JSON.parse(localStorage.getItem("braun-shipping-draft-v1") || "null");
+      if (parsed?.destination) return { ...def, ...parsed.destination };
+    } catch {
+      // ignore
+    }
+    return def;
+  });
+
+  const [service, setService] = useState(() => {
+    if (typeof window === "undefined") return "cheapest";
+    try {
+      const parsed = JSON.parse(localStorage.getItem("braun-shipping-draft-v1") || "null");
+      return parsed?.service || "cheapest";
+    } catch {
+      return "cheapest";
+    }
+  });
+  const [saved, setSaved] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const dimensional = useMemo(
     () =>
@@ -63,6 +67,8 @@ export default function ShippingPage() {
   );
 
   const hasLongPackage = packages.some((pkg) => Number(pkg.length) >= 48);
+  const totalActualWeight = packages.reduce((s, p) => s + (Number(p.weight) || 0), 0);
+  const totalBillableWeight = packages.reduce((s, p, idx) => s + Math.max(Number(p.weight) || 0, dimensional[idx] || 0), 0);
   const allReady = packages.every((pkg) => Number(pkg.weight) > 0) && destination.zip.length >= 5;
 
   function updatePackage(id: string, field: keyof PackageRow, value: string) {
@@ -71,95 +77,231 @@ export default function ShippingPage() {
   }
 
   function saveDraft() {
-    localStorage.setItem(
-      "braun-shipping-draft-v1",
-      JSON.stringify({ packages, destination, service, savedAt: new Date().toISOString() }),
-    );
-    setSaved(true);
+    try {
+      localStorage.setItem(
+        "braun-shipping-draft-v1",
+        JSON.stringify({ packages, destination, service, savedAt: new Date().toISOString() }),
+      );
+      setSaved(true);
+    } catch {
+      // ignore
+    }
   }
 
+  const copySummary = async () => {
+    const text = [
+      `BRAUN BLINDS SHIPMENT SPECS (From Ontario, CA 91761)`,
+      `Ship To: ${destination.name || "—"} ${destination.company ? `(${destination.company})` : ""}`,
+      `Address: ${destination.address || "—"}, ${destination.city || "—"}, ${destination.state} ${destination.zip}`,
+      `Service: ${service.toUpperCase()}`,
+      ...packages.map(
+        (p, i) => `Box ${i + 1}: ${p.length}"L × ${p.width}"W × ${p.height}"H | Actual ${p.weight || "?"} lb | Dim ${dimensional[i]} lb`,
+      ),
+      `Total Boxes: ${packages.length} | Actual: ${totalActualWeight.toFixed(1)} lb | Est Billable: ${totalBillableWeight.toFixed(1)} lb`,
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2200);
+    } catch {
+      // ignore
+    }
+  };
+
   return (
-    <main className="shipping-shell">
-      <header className="topbar">
-        <div>
-          <span className="eyebrow">BRAUN BLINDS SHIPPING CENTER</span>
-          <h1>物流比价与超长件发货</h1>
-          <p>Shipping comparison and long-package workflow</p>
-        </div>
-        <Link className="back" href="/">← 返回业务门户</Link>
-      </header>
-
-      <section className="notice">
-        <strong>第一阶段已经建立</strong>
-        <span>先统一保存收货地址、箱数、尺寸和重量；下一阶段接入 Shippo 或 EasyPost 实时报价与购买运单。</span>
-      </section>
-
-      <div className="layout">
-        <section className="card">
-          <div className="section-head">
-            <div><span>STEP 1</span><h2>收货地址 / Ship To</h2></div>
-          </div>
-          <div className="grid two">
-            <label>客户姓名 / Name<input value={destination.name} onChange={(e) => setDestination({ ...destination, name: e.target.value })} /></label>
-            <label>公司 / Company<input value={destination.company} onChange={(e) => setDestination({ ...destination, company: e.target.value })} /></label>
-            <label className="full">地址 / Address<input value={destination.address} onChange={(e) => setDestination({ ...destination, address: e.target.value })} /></label>
-            <label>城市 / City<input value={destination.city} onChange={(e) => setDestination({ ...destination, city: e.target.value })} /></label>
-            <label>州 / State<input value={destination.state} maxLength={2} onChange={(e) => setDestination({ ...destination, state: e.target.value.toUpperCase() })} /></label>
-            <label>邮编 / ZIP<input value={destination.zip} onChange={(e) => setDestination({ ...destination, zip: e.target.value })} /></label>
-          </div>
-        </section>
-
-        <section className="card">
-          <div className="section-head">
-            <div><span>STEP 2</span><h2>包裹尺寸和重量 / Packages</h2></div>
-            <button className="small" onClick={() => setPackages((rows) => [...rows, emptyPackage(`PKG-${rows.length + 1}`)])}>＋ 增加一箱</button>
-          </div>
-
-          {packages.map((pkg, index) => (
-            <div className="package" key={pkg.id}>
-              <div className="package-title"><b>第 {index + 1} 箱</b><span>{pkg.id}</span>{packages.length > 1 && <button onClick={() => setPackages((rows) => rows.filter((row) => row.id !== pkg.id))}>删除</button>}</div>
-              <div className="measure-grid">
-                <label>长 L（英寸）<input inputMode="decimal" value={pkg.length} onChange={(e) => updatePackage(pkg.id, "length", e.target.value)} /></label>
-                <label>宽 W（英寸）<input inputMode="decimal" value={pkg.width} onChange={(e) => updatePackage(pkg.id, "width", e.target.value)} /></label>
-                <label>高 H（英寸）<input inputMode="decimal" value={pkg.height} onChange={(e) => updatePackage(pkg.id, "height", e.target.value)} /></label>
-                <label>实际重量（lb）<input inputMode="decimal" placeholder="必须填写" value={pkg.weight} onChange={(e) => updatePackage(pkg.id, "weight", e.target.value)} /></label>
-                <div className="dim"><span>参考体积重量</span><b>{dimensional[index]} lb</b><small>按除数 139 估算，承运商最终计费为准</small></div>
-              </div>
+    <main className="min-h-screen bg-[#f4f1ea] px-4 py-6 text-[#18352c] sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-5">
+        <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl bg-[#143e34] p-6 text-white shadow-sm">
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#ecd091]">
+              BRAUN INTERNATIONAL · SHIPPING &amp; LONG-PACKAGE CALCULATOR
             </div>
-          ))}
-
-          {hasLongPackage && <div className="long-alert"><b>超长件提醒</b><span>当前包裹长度达到 48 英寸以上。购买运单前必须比较 UPS、FedEx、USPS 和零担/专线，并核对额外处理费。</span></div>}
-        </section>
-
-        <section className="card">
-          <div className="section-head"><div><span>STEP 3</span><h2>运输要求 / Delivery</h2></div></div>
-          <div className="service-options">
-            <button className={service === "cheapest" ? "active" : ""} onClick={() => setService("cheapest")}><b>最便宜</b><span>Cheapest available</span></button>
-            <button className={service === "next-day" ? "active" : ""} onClick={() => setService("next-day")}><b>次日到达</b><span>Next business day</span></button>
-            <button className={service === "ground" ? "active" : ""} onClick={() => setService("ground")}><b>陆运</b><span>Ground / economy</span></button>
+            <h1 className="mt-1 font-serif text-3xl">包裹尺寸、体积重与超长件发货工作台</h1>
+            <p className="mt-1 text-xs text-[#cde0d8]">
+              自动计算每箱体积重（L×W×H / 139）与 48 英寸以上超长件提醒，一键复制发给货代或打开 Pirate Ship 比价。
+            </p>
           </div>
-        </section>
+          <Link href="/logistics" className="rounded-lg bg-[#d6aa58] px-4 py-2 text-xs font-bold text-[#143e34]">
+            超长杆 LTL 货运比价 →
+          </Link>
+        </header>
 
-        <aside className="card summary">
-          <span className="eyebrow">SHIPMENT SUMMARY</span>
-          <h2>发货摘要</h2>
-          <dl>
-            <div><dt>目的地</dt><dd>{destination.city || "—"}, {destination.state} {destination.zip}</dd></div>
-            <div><dt>包裹数量</dt><dd>{packages.length} 箱</dd></div>
-            <div><dt>最长尺寸</dt><dd>{Math.max(...packages.map((p) => Number(p.length) || 0))} in</dd></div>
-            <div><dt>运输要求</dt><dd>{service === "next-day" ? "次日到达" : service === "ground" ? "陆运" : "最便宜"}</dd></div>
-          </dl>
-          {!allReady && <p className="missing">请填写每一箱的实际重量，才能准确比价。</p>}
-          <button className="primary" onClick={saveDraft}>{saved ? "已保存 ✓" : "保存发货资料"}</button>
-          <a className="pirate" href="https://ship.pirateship.com/ship" target="_blank" rel="noreferrer">打开 Pirate Ship 手工比价 ↗</a>
-          <p className="security">付款信息和平台密码不会保存在 Braun 网站中。</p>
-        </aside>
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="space-y-5 lg:col-span-8">
+            <section className="rounded-2xl border border-[#ded9ce] bg-white p-5 shadow-xs">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#9b7630]">STEP 1 · DESTINATION</div>
+              <h2 className="mt-1 font-serif text-xl text-[#143e34]">收货地址 / Ship To</h2>
+              <div className="mt-4 grid gap-3 text-xs sm:grid-cols-2">
+                <label className="font-bold">
+                  客户姓名 / Name
+                  <input value={destination.name} onChange={(e) => setDestination({ ...destination, name: e.target.value })} className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal" />
+                </label>
+                <label className="font-bold">
+                  公司 / Company
+                  <input value={destination.company} onChange={(e) => setDestination({ ...destination, company: e.target.value })} className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal" />
+                </label>
+                <label className="font-bold sm:col-span-2">
+                  详细街道地址 / Street Address
+                  <input value={destination.address} onChange={(e) => setDestination({ ...destination, address: e.target.value })} className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal" />
+                </label>
+                <div className="grid grid-cols-3 gap-2 sm:col-span-2">
+                  <label className="font-bold">
+                    城市 / City
+                    <input value={destination.city} onChange={(e) => setDestination({ ...destination, city: e.target.value })} className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal" />
+                  </label>
+                  <label className="font-bold">
+                    州 / State
+                    <input value={destination.state} maxLength={2} onChange={(e) => setDestination({ ...destination, state: e.target.value.toUpperCase() })} className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal" />
+                  </label>
+                  <label className="font-bold">
+                    邮编 / ZIP *
+                    <input value={destination.zip} onChange={(e) => setDestination({ ...destination, zip: e.target.value })} className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal" />
+                  </label>
+                </div>
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-[#ded9ce] bg-white p-5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#9b7630]">STEP 2 · PACKAGES</div>
+                  <h2 className="mt-0.5 font-serif text-xl text-[#143e34]">包裹尺寸与重量 ({packages.length} 箱)</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPackages((rows) => [...rows, emptyPackage(`PKG-${rows.length + 1}`)])}
+                  className="rounded-lg bg-[#143e34] px-3.5 py-2 text-xs font-bold text-white"
+                >
+                  + 增加一箱
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                {packages.map((pkg, index) => (
+                  <div key={pkg.id} className="rounded-xl border border-[#e3ded3] bg-[#faf8f4] p-4">
+                    <div className="flex items-center justify-between">
+                      <div className="text-xs font-bold text-[#143e34]">
+                        第 {index + 1} 箱 <span className="ml-1 font-mono text-[#8a9892]">{pkg.id}</span>
+                      </div>
+                      {packages.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setPackages((rows) => rows.filter((row) => row.id !== pkg.id))}
+                          className="rounded bg-[#fbece8] px-2 py-0.5 text-[11px] font-bold text-[#9e3622]"
+                        >
+                          删除
+                        </button>
+                      )}
+                    </div>
+                    <div className="mt-3 grid gap-2.5 text-xs sm:grid-cols-5">
+                      <label className="font-semibold">
+                        长 L (in)
+                        <input inputMode="decimal" value={pkg.length} onChange={(e) => updatePackage(pkg.id, "length", e.target.value)} className="mt-1 w-full rounded-lg border border-[#cfd7d2] bg-white px-2.5 py-1.5" />
+                      </label>
+                      <label className="font-semibold">
+                        宽 W (in)
+                        <input inputMode="decimal" value={pkg.width} onChange={(e) => updatePackage(pkg.id, "width", e.target.value)} className="mt-1 w-full rounded-lg border border-[#cfd7d2] bg-white px-2.5 py-1.5" />
+                      </label>
+                      <label className="font-semibold">
+                        高 H (in)
+                        <input inputMode="decimal" value={pkg.height} onChange={(e) => updatePackage(pkg.id, "height", e.target.value)} className="mt-1 w-full rounded-lg border border-[#cfd7d2] bg-white px-2.5 py-1.5" />
+                      </label>
+                      <label className="font-semibold">
+                        实重 (lb) *
+                        <input inputMode="decimal" placeholder="必填" value={pkg.weight} onChange={(e) => updatePackage(pkg.id, "weight", e.target.value)} className="mt-1 w-full rounded-lg border border-[#cfd7d2] bg-white px-2.5 py-1.5" />
+                      </label>
+                      <div className="rounded-lg border border-[#e3eae6] bg-white p-2 text-center">
+                        <div className="text-[10px] text-[#64736c]">估算体积重</div>
+                        <div className="font-serif text-lg font-bold text-[#143e34]">{dimensional[index]} lb</div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {hasLongPackage && (
+                <div className="mt-4 rounded-xl border border-[#e9d5a1] bg-[#fdf8e8] p-3 text-xs text-[#72561e]">
+                  <strong>⚠ 超长件提醒：</strong>当前包裹长度 ≥ 48 英寸。下单前建议对比 UPS、FedEx、Pirate Ship 与 LTL 专线并核对超长附加费。
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-2xl border border-[#ded9ce] bg-white p-5 shadow-xs">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#9b7630]">STEP 3 · SERVICE LEVEL</div>
+              <h2 className="mt-0.5 font-serif text-xl text-[#143e34]">运输时效要求</h2>
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                {[
+                  ["cheapest", "最省钱", "Cheapest available"],
+                  ["ground", "陆运经济", "Ground / economy"],
+                  ["next-day", "次日加急", "Next business day"],
+                ].map(([k, zh, en]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setService(k)}
+                    className={`rounded-xl border p-3.5 text-left text-xs transition ${
+                      service === k ? "border-[#143e34] bg-[#eef5f1] font-bold text-[#143e34]" : "border-[#e0ddd5] bg-white text-[#55665f]"
+                    }`}
+                  >
+                    <div className="text-sm font-bold">{zh}</div>
+                    <div className="mt-0.5 text-[11px] font-normal text-[#64736c]">{en}</div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          <aside className="lg:col-span-4">
+            <div className="sticky top-16 space-y-4 rounded-2xl border border-[#ded9ce] bg-white p-6 shadow-sm">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#9b7630]">SHIPMENT SUMMARY</div>
+              <h2 className="font-serif text-2xl text-[#143e34]">发货汇总</h2>
+              <dl className="divide-y divide-[#eeeae2] text-xs">
+                <div className="flex justify-between py-2.5">
+                  <dt className="text-[#64736c]">目的地</dt>
+                  <dd className="font-bold">
+                    {destination.city || "—"}, {destination.state} {destination.zip || "—"}
+                  </dd>
+                </div>
+                <div className="flex justify-between py-2.5">
+                  <dt className="text-[#64736c]">总箱数</dt>
+                  <dd className="font-bold">{packages.length} 箱</dd>
+                </div>
+                <div className="flex justify-between py-2.5">
+                  <dt className="text-[#64736c]">最长单箱</dt>
+                  <dd className="font-bold">{Math.max(...packages.map((p) => Number(p.length) || 0))} in</dd>
+                </div>
+                <div className="flex justify-between py-2.5">
+                  <dt className="text-[#64736c]">实重 / 估算计费重</dt>
+                  <dd className="font-bold text-[#143e34]">
+                    {totalActualWeight.toFixed(1)} / {totalBillableWeight.toFixed(1)} lb
+                  </dd>
+                </div>
+              </dl>
+
+              {!allReady && (
+                <div className="rounded-xl bg-[#fdf0ec] p-3 text-xs font-semibold text-[#9e3622]">
+                  请填写每一箱实际重量与 5 位收货邮编以便准确比价。
+                </div>
+              )}
+
+              <button type="button" onClick={saveDraft} className="w-full rounded-xl bg-[#143e34] py-2.5 text-xs font-bold text-white hover:bg-[#1e5749]">
+                {saved ? "✓ 已保存本机草稿" : "保存发货资料草稿"}
+              </button>
+              <button type="button" onClick={() => void copySummary()} className="w-full rounded-xl border border-[#d6ddd9] bg-[#f8faf8] py-2.5 text-xs font-bold text-[#143e34]">
+                {copied ? "✓ 装箱单已复制" : "📋 复制装箱尺寸发给货代"}
+              </button>
+              <a
+                href="https://ship.pirateship.com/ship"
+                target="_blank"
+                rel="noreferrer"
+                className="block w-full rounded-xl bg-[#d6aa58] py-2.5 text-center text-xs font-bold text-[#143e34] hover:bg-[#e5bc6f]"
+              >
+                打开 Pirate Ship 实时比价 ↗
+              </a>
+            </div>
+          </aside>
+        </div>
       </div>
-
-      <style jsx>{`
-        :global(*){box-sizing:border-box} :global(body){margin:0;background:#f5f3ee;color:#17211d;font-family:Arial,"PingFang SC",sans-serif}
-        .shipping-shell{min-height:100vh;padding:32px;max-width:1440px;margin:auto}.topbar{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:22px}.eyebrow,.section-head span{font-size:12px;letter-spacing:.16em;font-weight:800;color:#8a6c3d}.topbar h1{font-size:36px;margin:8px 0 4px}.topbar p{margin:0;color:#6f7772}.back{color:#1f5b49;text-decoration:none;font-weight:700;padding:12px 16px;background:white;border-radius:12px;border:1px solid #dedbd2}.notice{display:flex;gap:18px;align-items:center;background:#173f34;color:white;padding:16px 20px;border-radius:16px;margin-bottom:20px}.notice span{opacity:.82}.layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px}.card{background:white;border:1px solid #e2ded5;border-radius:18px;padding:22px;box-shadow:0 12px 34px rgba(28,38,33,.06)}.layout>.card:not(.summary){grid-column:1}.summary{grid-column:2;grid-row:1 / span 3;position:sticky;top:24px;height:max-content}.section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}.section-head h2,.summary h2{margin:4px 0 0;font-size:22px}.grid{display:grid;gap:14px}.grid.two{grid-template-columns:1fr 1fr}.full{grid-column:1/-1}label{display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:700;color:#4c5751}input{border:1px solid #d8d4ca;border-radius:10px;padding:12px 13px;font-size:15px;background:#fff}.small,.package-title button{border:0;background:#edf4f1;color:#1f5b49;border-radius:9px;padding:9px 12px;font-weight:700;cursor:pointer}.package{border:1px solid #e1ddd4;border-radius:14px;padding:16px;margin-top:12px}.package-title{display:flex;gap:10px;align-items:center;margin-bottom:14px}.package-title span{color:#8b918d;font-size:12px}.package-title button{margin-left:auto;color:#9f3d33;background:#fff1ef}.measure-grid{display:grid;grid-template-columns:repeat(4,1fr) 1.15fr;gap:12px;align-items:end}.dim{background:#f4f1e8;border-radius:11px;padding:10px 12px;display:flex;flex-direction:column}.dim span,.dim small{font-size:11px;color:#737a76}.dim b{font-size:20px;margin:3px 0}.long-alert{margin-top:14px;background:#fff6dc;border:1px solid #eed78f;border-radius:12px;padding:13px 15px;display:flex;gap:12px;color:#72561e}.service-options{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.service-options button{padding:15px;text-align:left;border:1px solid #ddd8cf;background:white;border-radius:12px;cursor:pointer}.service-options button.active{border-color:#1f5b49;box-shadow:inset 0 0 0 1px #1f5b49;background:#f0f6f3}.service-options b,.service-options span{display:block}.service-options span{font-size:12px;color:#777;margin-top:4px}.summary dl{margin:18px 0}.summary dl div{display:flex;justify-content:space-between;gap:14px;padding:13px 0;border-bottom:1px solid #ece9e2}.summary dt{color:#777}.summary dd{margin:0;text-align:right;font-weight:700}.missing{background:#fff1ef;color:#973f35;padding:11px;border-radius:10px;font-size:13px}.primary,.pirate{width:100%;display:block;text-align:center;border:0;border-radius:11px;padding:13px 15px;font-weight:800;text-decoration:none;cursor:pointer}.primary{background:#1f5b49;color:white}.pirate{margin-top:10px;background:#eef1ef;color:#17211d}.security{font-size:11px;color:#828883;text-align:center;margin:12px 0 0}@media(max-width:900px){.shipping-shell{padding:18px}.topbar{flex-direction:column;gap:14px}.topbar h1{font-size:29px}.layout{grid-template-columns:1fr}.layout>.card,.summary{grid-column:1;grid-row:auto}.summary{position:static}.measure-grid{grid-template-columns:1fr 1fr}.dim{grid-column:1/-1}.service-options{grid-template-columns:1fr}.grid.two{grid-template-columns:1fr}.full{grid-column:auto}.notice{align-items:flex-start;flex-direction:column;gap:6px}}
-      `}</style>
     </main>
   );
 }

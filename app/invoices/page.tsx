@@ -2,26 +2,308 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { paymentBadge } from "@/lib/erp-ui-helpers";
 
-type SignatureRequest={id:number;status:string;signerEmail:string;expiresAt:string;viewedAt:string|null;signedAt:string|null;declinedAt:string|null;revokedAt:string|null;createdAt:string};
-type Invoice={id:number;orderNumber:string;invoiceNumber:string;customerEmail:string;projectName:string;wholesaleTotal:number;paymentCurrency:string;paymentStatus:string;amountPaid:number;confirmedAt:string|null;signatureRequest:SignatureRequest|null};
-type LinkRecord={url:string;requestId:number};
+type SignatureRequest = {
+  id: number;
+  status: string;
+  signerEmail: string;
+  expiresAt: string;
+  viewedAt: string | null;
+  signedAt: string | null;
+  declinedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+};
 
-const statusText:Record<string,string>={pending:"等待客户查看",viewed:"客户已查看",signed:"已签署",declined:"客户已拒签",expired:"已过期",revoked:"已撤销"};
+type Invoice = {
+  id: number;
+  orderNumber: string;
+  invoiceNumber: string;
+  customerEmail: string;
+  projectName: string;
+  wholesaleTotal: number;
+  paymentCurrency: string;
+  paymentStatus: string;
+  amountPaid: number;
+  confirmedAt: string | null;
+  signatureRequest: SignatureRequest | null;
+};
 
-export default function InvoicesPage(){
-  const [invoices,setInvoices]=useState<Invoice[]>([]),[query,setQuery]=useState(""),[loading,setLoading]=useState(true),[error,setError]=useState(""),[working,setWorking]=useState<string|null>(null),[links,setLinks]=useState<Record<string,LinkRecord>>({}),[message,setMessage]=useState("");
-  const load=useCallback(async()=>{setLoading(true);setError("");try{const response=await fetch("/api/v4/invoices",{cache:"no-store"});const data=await response.json();if(!response.ok)throw new Error(data.error||"无法读取 Invoice");setInvoices(data.invoices||[])}catch(reason){setError(reason instanceof Error?reason.message:"无法读取 Invoice")}finally{setLoading(false)}},[]);
-  // Keep this protected management view synchronized with the latest D1 records.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(()=>{void load()},[load]);
-  const filtered=useMemo(()=>{const value=query.trim().toLowerCase();if(!value)return invoices;return invoices.filter(invoice=>[invoice.invoiceNumber,invoice.orderNumber,invoice.customerEmail,invoice.projectName].some(field=>String(field||"").toLowerCase().includes(value)))},[invoices,query]);
-  const copy=async(invoiceNumber:string)=>{const record=links[invoiceNumber];if(!record)return;try{await navigator.clipboard.writeText(record.url);setMessage(`Invoice ${invoiceNumber} 的客户签名链接已复制`)}catch{setError("浏览器无法复制，请手动复制显示的链接")}};
-  const requestSignature=async(invoice:Invoice)=>{setWorking(invoice.invoiceNumber);setError("");setMessage("");try{const response=await fetch(`/api/v4/invoices/${encodeURIComponent(invoice.invoiceNumber)}/signature-requests`,{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()}});const data=await response.json();if(!response.ok)throw new Error(data.error||"无法创建签名请求");const url=new URL(data.signaturePath,location.origin).toString();setLinks(current=>({...current,[invoice.invoiceNumber]:{url,requestId:data.request.id}}));try{await navigator.clipboard.writeText(url);setMessage(`Invoice ${invoice.invoiceNumber} 的签名请求已建立，客户链接已复制`)}catch{setMessage(`Invoice ${invoice.invoiceNumber} 的签名请求已建立，请复制下方链接`)}await load()}catch(reason){setError(reason instanceof Error?reason.message:"无法创建签名请求")}finally{setWorking(null)}};
-  return <main className="page"><header><div><small>INVOICE SIGNATURE CONTROL</small><h1>Invoice 与客户签名</h1><p>从真实订单读取五位数 Invoice，由老板发起客户签名并跟踪查看、签署或拒签状态。</p></div><div className="actions"><Link href="/hub">返回老板门户</Link><button onClick={()=>void load()}>刷新状态</button></div></header>
-    <section className="toolbar"><input aria-label="搜索 Invoice" value={query} onChange={event=>setQuery(event.target.value)} placeholder="搜索 Invoice、订单、客户邮箱或项目"/><b>{filtered.length} 个 Invoice</b></section>
-    {message&&<div className="message" role="status">{message}</div>}{error&&<div className="error" role="alert">{error}</div>}
-    <section className="card"><div className="table"><table><thead><tr><th>Invoice / 订单</th><th>客户 / 项目</th><th>金额 / 付款</th><th>签名状态</th><th>操作</th></tr></thead><tbody>{filtered.map(invoice=>{const request=invoice.signatureRequest,record=links[invoice.invoiceNumber],active=request&&["pending","viewed"].includes(request.status);return <tr key={invoice.id}><td><b>Invoice {invoice.invoiceNumber}</b><small>Order {invoice.orderNumber}</small></td><td>{invoice.customerEmail}<small>{invoice.projectName||"—"}</small></td><td><b>{invoice.paymentCurrency.toUpperCase()} {Number(invoice.wholesaleTotal).toFixed(2)}</b><small>{invoice.paymentStatus} · 已付 {Number(invoice.amountPaid).toFixed(2)}</small></td><td>{request?<><span className={`pill ${request.status}`}>{statusText[request.status]||request.status}</span><small>{request.signedAt?`签署于 ${new Date(request.signedAt).toLocaleString()}`:`有效至 ${new Date(request.expiresAt).toLocaleString()}`}</small></>:<span className="muted">尚未请求</span>}</td><td><div className="row-actions">{record?<button onClick={()=>void copy(invoice.invoiceNumber)}>复制客户链接</button>:<button disabled={working===invoice.invoiceNumber||Boolean(active)} onClick={()=>void requestSignature(invoice)}>{working===invoice.invoiceNumber?"正在建立…":active?"已有有效请求":"请求客户签名"}</button>}</div>{record&&<a className="signature-url" href={record.url} target="_blank" rel="noreferrer">打开客户签名页</a>}{active&&!record&&<small className="notice">为保护安全，旧链接不能从数据库恢复；请使用创建时保存的链接。</small>}</td></tr>})}</tbody></table>{loading&&<div className="empty">正在读取真实 Invoice…</div>}{!loading&&!filtered.length&&<div className="empty">没有符合条件的 Invoice</div>}</div></section>
-    <style jsx>{`.page{min-height:100vh;background:#f4f2ed;color:#18352c;padding:30px;font-family:Arial,"PingFang SC",sans-serif}header,.toolbar,.message,.error,.card{max-width:1450px;margin-left:auto;margin-right:auto}header{display:flex;justify-content:space-between;gap:20px}h1{font-size:36px;margin:7px 0}small{display:block;color:#6b7a74;margin-top:5px}.actions,.row-actions{display:flex;gap:9px;align-items:flex-start;flex-wrap:wrap}a,button{border:0;border-radius:9px;padding:10px 14px;background:#1f5b49;color:white;text-decoration:none;font-weight:800;cursor:pointer}.toolbar{display:flex;gap:15px;align-items:center;margin-top:22px}.toolbar input{box-sizing:border-box;flex:1;border:1px solid #cfd7d2;border-radius:10px;padding:12px;background:white}.message,.error{box-sizing:border-box;margin-top:14px;padding:13px;border-radius:10px}.message{background:#e5f3eb;color:#17603f}.error{background:#fff0ec;color:#95392e}.card{box-sizing:border-box;background:white;border:1px solid #dedbd3;border-radius:18px;padding:20px;margin-top:16px}.table{overflow:auto}table{border-collapse:collapse;width:100%;min-width:1050px}th,td{padding:13px;border-bottom:1px solid #e8e5de;text-align:left;font-size:13px;vertical-align:top}.pill{display:inline-block;background:#e8f0eb;border-radius:999px;padding:6px 9px}.pill.signed{background:#dff3e7;color:#17603f}.pill.declined,.pill.expired,.pill.revoked{background:#f3e9e4;color:#873d31}.muted{color:#77817c}.signature-url{display:inline-block;background:none;color:#174f3e;padding:7px 0 0}.notice{max-width:260px;color:#8a5a00}button:disabled{opacity:.5;cursor:not-allowed}.empty{text-align:center;padding:35px;color:#74817b}@media(max-width:760px){.page{padding:15px}header{display:block}.actions{margin-top:12px}.toolbar{align-items:stretch;flex-direction:column}.card{padding:12px}}`}</style>
-  </main>;
+type LinkRecord = { url: string; requestId: number };
+
+const statusText: Record<string, { label: string; cls: string }> = {
+  pending: { label: "等待客户查看", cls: "bg-[#fef3d6] text-[#8c6115]" },
+  viewed: { label: "客户已查看", cls: "bg-[#e3effd] text-[#1d4e89]" },
+  signed: { label: "已签署 ✓", cls: "bg-[#dff3e7] text-[#17603f]" },
+  declined: { label: "客户已拒签", cls: "bg-[#fbece8] text-[#9e3622]" },
+  expired: { label: "已过期", cls: "bg-[#f1ece8] text-[#7a4b3a]" },
+  revoked: { label: "已撤销", cls: "bg-[#f1ece8] text-[#7a4b3a]" },
+};
+
+export default function InvoicesPage() {
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [working, setWorking] = useState<string | null>(null);
+  const [links, setLinks] = useState<Record<string, LinkRecord>>({});
+  const [message, setMessage] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch("/api/v4/invoices", { cache: "no-store" });
+      if (response.status === 401) {
+        location.href = "/login";
+        return;
+      }
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "无法读取 Invoice");
+      setInvoices(data.invoices || []);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "无法读取 Invoice");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(id);
+  }, [load]);
+
+  const filtered = useMemo(() => {
+    const value = query.trim().toLowerCase();
+    if (!value) return invoices;
+    return invoices.filter((invoice) =>
+      [invoice.invoiceNumber, invoice.orderNumber, invoice.customerEmail, invoice.projectName].some((field) =>
+        String(field || "")
+          .toLowerCase()
+          .includes(value),
+      ),
+    );
+  }, [invoices, query]);
+
+  const stats = useMemo(() => {
+    const total = invoices.reduce((s, i) => s + Number(i.wholesaleTotal || 0), 0);
+    const paid = invoices.reduce((s, i) => s + Number(i.amountPaid || 0), 0);
+    const signedCount = invoices.filter((i) => i.signatureRequest?.status === "signed").length;
+    return { total, paid, balance: Math.max(0, total - paid), signedCount };
+  }, [invoices]);
+
+  const copyText = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setMessage(label);
+    } catch {
+      setError("浏览器无法自动复制，请手动复制链接");
+    }
+  };
+
+  const requestSignature = async (invoice: Invoice) => {
+    setWorking(invoice.invoiceNumber);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch(`/api/v4/invoices/${encodeURIComponent(invoice.invoiceNumber)}/signature-requests`, {
+        method: "POST",
+        headers: { "Idempotency-Key": crypto.randomUUID() },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "无法创建签名请求");
+      const url = new URL(data.signaturePath, location.origin).toString();
+      setLinks((current) => ({ ...current, [invoice.invoiceNumber]: { url, requestId: data.request.id } }));
+      await copyText(url, `Invoice ${invoice.invoiceNumber} 电子签名链接已生成并复制`);
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "无法创建签名请求");
+    } finally {
+      setWorking(null);
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-[#f4f1ea] px-4 py-6 text-[#18352c] sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-5">
+        <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl bg-[#143e34] p-6 text-white shadow-sm">
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#ecd091]">
+              BRAUN INTERNATIONAL · INVOICE &amp; E-SIGNATURE CONTROL
+            </div>
+            <h1 className="mt-1 font-serif text-3xl">Invoice 账单、在线收款与客户电子签名</h1>
+            <p className="mt-1 text-xs text-[#cde0d8]">
+              从真实订单读取五位数 Invoice，一键生成客户电子签名链接与在线支付链接，实时追踪签署和回款状态。
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-white hover:bg-white/20"
+            >
+              ↻ 刷新状态
+            </button>
+            <Link href="/billing-admin" className="rounded-lg bg-[#d6aa58] px-4 py-2 text-[#143e34] hover:bg-[#e5bc6f]">
+              收款与财务管理 →
+            </Link>
+          </div>
+        </header>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-2xl border border-[#ded9ce] bg-white p-4 shadow-xs">
+            <div className="text-[11px] font-semibold text-[#64736c]">Invoice 总数 / 已签署</div>
+            <div className="mt-1 font-serif text-2xl font-bold text-[#143e34]">
+              {invoices.length} <span className="text-sm font-normal text-[#17603f]">({stats.signedCount} 已签)</span>
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[#ded9ce] bg-white p-4 shadow-xs">
+            <div className="text-[11px] font-semibold text-[#64736c]">账单总额</div>
+            <div className="mt-1 font-serif text-2xl font-bold text-[#143e34]">${stats.total.toLocaleString("en-US", { minimumFractionDigits: 2 })}</div>
+          </div>
+          <div className="rounded-2xl border border-[#ded9ce] bg-white p-4 shadow-xs">
+            <div className="text-[11px] font-semibold text-[#64736c]">累计已收款</div>
+            <div className="mt-1 font-serif text-2xl font-bold text-[#17603f]">${stats.paid.toLocaleString("en-US", { minimumFractionDigits: 2 })}</div>
+          </div>
+          <div className="rounded-2xl border border-[#ded9ce] bg-white p-4 shadow-xs">
+            <div className="text-[11px] font-semibold text-[#64736c]">应收未付余额</div>
+            <div className="mt-1 font-serif text-2xl font-bold text-[#9e3622]">${stats.balance.toLocaleString("en-US", { minimumFractionDigits: 2 })}</div>
+          </div>
+        </div>
+
+        <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#ded9ce] bg-white p-4 shadow-xs">
+          <input
+            aria-label="搜索 Invoice"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="搜索 Invoice 号、订单号、客户邮箱或项目名..."
+            className="min-w-[240px] flex-1 rounded-xl border border-[#cfd7d2] px-3.5 py-2 text-xs outline-none focus:border-[#143e34]"
+          />
+          <span className="text-xs font-bold text-[#143e34]">共 {filtered.length} 条记录</span>
+        </section>
+
+        {message && (
+          <div className="rounded-xl border border-[#b9d6c8] bg-[#e6f3ec] px-4 py-2.5 text-xs font-semibold text-[#16593f]" role="status">
+            ✓ {message}
+          </div>
+        )}
+        {error && (
+          <div className="rounded-xl border border-[#e7b7ab] bg-[#fdf0ec] px-4 py-2.5 text-xs font-semibold text-[#95392e]" role="alert">
+            ⚠ {error}
+          </div>
+        )}
+
+        <section className="overflow-hidden rounded-2xl border border-[#ded9ce] bg-white shadow-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[980px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#e5e0d5] bg-[#faf8f4] text-[10px] uppercase tracking-wider text-[#64736c]">
+                  <th className="px-4 py-3">Invoice / 订单</th>
+                  <th className="px-4 py-3">客户 / 项目</th>
+                  <th className="px-4 py-3">金额与付款状态</th>
+                  <th className="px-4 py-3">电子签名状态</th>
+                  <th className="px-4 py-3">快捷操作</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#edf1ee]">
+                {filtered.map((invoice) => {
+                  const request = invoice.signatureRequest;
+                  const record = links[invoice.invoiceNumber];
+                  const active = request && ["pending", "viewed"].includes(request.status);
+                  const payBadge = paymentBadge(invoice.paymentStatus);
+                  const sigBadge = request ? statusText[request.status] || { label: request.status, cls: "bg-[#eef2f0] text-[#31453e]" } : null;
+                  const payUrl = typeof window !== "undefined" ? `${window.location.origin}/pay/${encodeURIComponent(invoice.invoiceNumber)}` : `/pay/${invoice.invoiceNumber}`;
+                  return (
+                    <tr key={invoice.id} className="hover:bg-[#faf9f6]">
+                      <td className="px-4 py-3">
+                        <div className="font-mono font-bold text-[#143e34]">Invoice #{invoice.invoiceNumber}</div>
+                        <Link href={`/orders/${encodeURIComponent(invoice.orderNumber)}`} className="mt-0.5 inline-block text-[11px] font-semibold text-[#9b7630] hover:underline">
+                          Order #{invoice.orderNumber} →
+                        </Link>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-[#143e34]">{invoice.projectName || "—"}</div>
+                        <div className="mt-0.5 text-[11px] text-[#64736c]">{invoice.customerEmail}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-bold text-[#143e34]">
+                          {invoice.paymentCurrency.toUpperCase()} ${Number(invoice.wholesaleTotal).toFixed(2)}
+                        </div>
+                        <div className="mt-1 flex items-center gap-2">
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${payBadge.badge}`}>{payBadge.label}</span>
+                          <span className="text-[11px] text-[#64736c]">已付 ${Number(invoice.amountPaid).toFixed(2)}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        {request && sigBadge ? (
+                          <div>
+                            <span className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${sigBadge.cls}`}>{sigBadge.label}</span>
+                            <div className="mt-1 text-[11px] text-[#64736c]">
+                              {request.signedAt ? `签署于 ${new Date(request.signedAt).toLocaleString()}` : `有效至 ${new Date(request.expiresAt).toLocaleString()}`}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-[#8a9892]">尚未发起签名</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1.5">
+                          {record ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => void copyText(record.url, `Invoice ${invoice.invoiceNumber} 客户签名链接已复制`)}
+                                className="rounded-lg bg-[#143e34] px-2.5 py-1.5 text-[11px] font-bold text-white"
+                              >
+                                复制签名链接
+                              </button>
+                              <a
+                                href={record.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#143e34]"
+                              >
+                                打开签名页 ↗
+                              </a>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={working === invoice.invoiceNumber || Boolean(active)}
+                              onClick={() => void requestSignature(invoice)}
+                              className="rounded-lg bg-[#143e34] px-2.5 py-1.5 text-[11px] font-bold text-white disabled:opacity-45"
+                            >
+                              {working === invoice.invoiceNumber ? "生成中…" : active ? "签名已发出" : "发起客户签名"}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void copyText(payUrl, `Invoice ${invoice.invoiceNumber} 客户付款链接已复制`)}
+                            className="rounded-lg border border-[#d6aa58] bg-[#fdf8ec] px-2.5 py-1.5 text-[11px] font-bold text-[#8c6419]"
+                          >
+                            复制付款链接
+                          </button>
+                          <Link
+                            href={`/pay/${encodeURIComponent(invoice.invoiceNumber)}`}
+                            className="rounded-lg border border-[#d6ddd9] bg-[#f8faf8] px-2.5 py-1.5 text-[11px] font-semibold text-[#143e34]"
+                          >
+                            付款页 ↗
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {loading && <div className="p-8 text-center text-xs text-[#64736c]">正在读取云端 Invoice…</div>}
+            {!loading && !filtered.length && <div className="p-8 text-center text-xs text-[#64736c]">没有符合条件的 Invoice</div>}
+          </div>
+        </section>
+      </div>
+    </main>
+  );
 }
