@@ -62,9 +62,9 @@ function makeBlankRow(index: number): GridWindowRow {
   const cat = STOREFRONT_CATEGORIES[0];
   return {
     id: `ROW-${Date.now()}-${index}`,
-    room: index === 1 ? "Living Room" : index === 2 ? "Master Bedroom" : `Window ${index}`,
+    room: "",
     categoryKey: "drapery",
-    swatchCode: cat.swatches[0].code,
+    swatchCode: "",
     priceGrade: "",
     manualUnitPrice: "",
     styleId: cat.styles[0].id,
@@ -73,8 +73,8 @@ function makeBlankRow(index: number): GridWindowRow {
     remoteId: "none",
     remoteChannel: "unassigned",
     hubId: "none",
-    width: 120,
-    height: 102,
+    width: 0,
+    height: 0,
     depth: 3,
     mount: "Outside",
     panels: "Pair (Split)",
@@ -93,12 +93,13 @@ export default function TradeWholesalePortalPage() {
 
   const [tab, setTab] = useState<"grid" | "proposal" | "orders">("grid");
   const [dealerCompany, setDealerCompany] = useState(() => {
-    if (typeof window === "undefined") return "Purrfect Shutters / Trade Partner";
+    if (typeof window === "undefined") return "";
     try {
       const d = JSON.parse(localStorage.getItem("braun-trade-draft-v1") || "null");
-      return d?.dealerCompany || "Purrfect Shutters / Trade Partner";
+      const val = d?.dealerCompany || "";
+      return val === "Purrfect Shutters / Trade Partner" ? "" : val;
     } catch {
-      return "Purrfect Shutters / Trade Partner";
+      return "";
     }
   });
   const [dealerContact, setDealerContact] = useState("");
@@ -168,7 +169,7 @@ export default function TradeWholesalePortalPage() {
         // ignore
       }
     }
-    return [makeBlankRow(1), makeBlankRow(2)];
+    return [makeBlankRow(1)];
   });
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
@@ -767,6 +768,7 @@ export default function TradeWholesalePortalPage() {
                 <input
                   value={dealerCompany}
                   onChange={(e) => setDealerCompany(e.target.value)}
+                  placeholder={t("Enter dealer or client name", "请输入经销商 / 客户名称")}
                   className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs font-normal"
                 />
               </label>
@@ -1081,6 +1083,7 @@ export default function TradeWholesalePortalPage() {
                             <input
                               value={row.room}
                               onChange={(e) => updateRow(row.id, { room: e.target.value })}
+                              placeholder={t("Room / Window", "房间 / 窗位")}
                               className="w-28 rounded border border-[#d6ddd9] px-2 py-1.5 text-xs"
                             />
                           </td>
