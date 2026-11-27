@@ -352,34 +352,42 @@ export default function HomePage() {
               {t("Browse All 800 Z-Series SKUs →", "浏览全部 800 个 Z 系列规格 →")}
             </a>
           </div>
-          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {[
               {
                 img: "/media/showcase/drapery-concept-hero.jpg",
-                pos: "object-center",
-                title: t("Custom Linen & Blackout Drapery", "高定亚麻与全遮光布艺窗帘"),
-                desc: t("Tailored double pinch pleat, ripplefold & two-layer sheer panels.", "定制双褶、S 折蛇形帘与双层布纱，手工垂感定型。"),
+                title: t("Custom Linen & Blackout Drapery", "高端亚麻与全遮光布艺窗帘"),
+                desc: t("Tailored double pinch pleat, ripplefold & two-layer sheer drapery.", "定制双褶、S 折蛇形帘与双层布纱，手工高温定型。"),
                 href: "#configure",
               },
               {
-                img: "/z-roman/system_images/our_collections/collection_roman_2026.jpg",
-                pos: "object-right",
-                title: t("HD Dual-Layer Roller Shades", "高清双层卷帘与斑马帘"),
-                desc: t("Curved fabric-wrapped cassettes, cordless handles & AOK Alexa motors.", "弧形包布罩壳、标配无绳手柄与 AOK 锂电智能操控。"),
-                href: "#configure",
-              },
-              {
-                img: "/z-roman/system_images/our_collections/collection_zebra_2026.jpg",
-                pos: "object-left",
-                title: t("Honeycomb & Roman Z-Series", "隔热蜂巢帘 & Z 系列罗马帘"),
-                desc: t("Top-Down Bottom-Up (TDBU), acoustic insulation & 58 real linen swatches.", "上下开合（TDBU）、隔热降噪，直连 800 个 Z 系列官方规格。"),
+                img: "/media/categories/cat-roman-kitchen.jpg",
+                title: t("Z-Series Roman Shades (800 SKUs)", "Z 系列罗马帘（800 规格）"),
+                desc: t("Square & dual-layer MF Roman shades with 58 real linen swatches.", "方形与双层魔方罗马帘，58 款实拍原厂亚麻/遮光色卡。"),
                 href: "/z-series-quote",
               },
               {
+                img: "/media/categories/cat-roller.jpg",
+                title: t("Architectural Roller Shades", "阳光与全遮光卷帘"),
+                desc: t("Solar screen & JL blackout rollers with curved fabric-wrapped cassettes.", "高透景阳光布与 JL 全遮光卷帘，配弧形包布罩壳与 AOK 电机。"),
+                href: "#configure",
+              },
+              {
+                img: "/media/categories/cat-zebra.jpg",
+                title: t("Dual-Sheer Zebra Shades", "双层调光斑马帘"),
+                desc: t("LYNY & MF dual-band zebra blinds for effortless daylight control.", "LYNY / MF 系列双层斑马帘，自由切换柔光与隐私遮光。"),
+                href: "#configure",
+              },
+              {
+                img: "/media/categories/cat-honeycomb.jpg",
+                title: t("Cordless Honeycomb Cellular Shades", "隔热降噪无绳蜂巢帘"),
+                desc: t("38/45mm Top-Down Bottom-Up (TDBU) thermal & acoustic cellular shades.", "38/45mm 上下开合（TDBU）与日夜双层蜂巢，隔热静音。"),
+                href: "#configure",
+              },
+              {
                 img: "/media/showcase/rod-hardware-showcase.jpg",
-                pos: "object-center",
-                title: t("Brass/Black Rods & Cornice Studio", "拉丝金/哑黑五金杆 & 窗帘盒出图"),
-                desc: t("Heavy-duty finials, rings, brackets & interactive Cornice Quote App.", "高定实心装饰杆配件，一键打开窗帘盒尺寸出图报价工具。"),
+                title: t("Brass/Black Rods & Cornice Studio", "高定艺术窗帘杆 & 窗帘盒出图"),
+                desc: t("Solid brushed brass & matte black rods, finials & Cornice Quote App.", "拉丝金与哑光黑重型窗帘杆配件，一键打开窗帘盒尺寸出图工具。"),
                 href: "/cornice.html",
               },
             ].map((card) => (
@@ -388,12 +396,12 @@ export default function HomePage() {
                 href={card.href}
                 className="group overflow-hidden rounded-2xl border border-[#e3ded3] bg-white shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
               >
-                <div className="h-48 w-full overflow-hidden bg-[#eae5da]">
+                <div className="h-52 w-full overflow-hidden bg-[#eae5da]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={card.img}
                     alt={card.title}
-                    className={`h-full w-full object-cover ${card.pos} transition duration-300 group-hover:scale-105`}
+                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                   />
                 </div>
                 <div className="p-4">

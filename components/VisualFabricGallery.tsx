@@ -6,13 +6,13 @@ import type { PortalLocale } from "@/lib/us-storefront-catalog";
 type FabricEntry = { code: string; url: string };
 
 const SERIES_FILTERS = [
-  { key: "ALL", en: "All 110 Fabrics", zh: "全部 110 款实拍" },
-  { key: "JL", en: "JL Roller & Zebra", zh: "JL 卷帘 / 斑马帘" },
-  { key: "FWB", en: "FWB Linen", zh: "FWB 麻布" },
-  { key: "MSB", en: "MSB Drapery", zh: "MSB 布帘" },
-  { key: "MFB", en: "MFB Woven", zh: "MFB 编织/蜂巢" },
-  { key: "SS", en: "SSL / SSB Sheer", zh: "SSL / SSB 柔纱" },
-  { key: "YSL", en: "YSL / XKL", zh: "YSL / XKL 精选" },
+  { key: "ALL", en: "All 110 Roller & Zebra Fabrics", zh: "全部 110 款卷帘/斑马帘色卡" },
+  { key: "JL", en: "JL Roller Shades", zh: "JL 卷帘面料" },
+  { key: "FWB", en: "FWB Zebra Shades", zh: "FWB 斑马帘" },
+  { key: "MSB", en: "MSB Zebra Shades", zh: "MSB 斑马帘" },
+  { key: "MFB", en: "MFB Zebra Shades", zh: "MFB 75%遮光斑马" },
+  { key: "SS", en: "SSL / SSB Zebra Shades", zh: "SSL / SSB 斑马帘" },
+  { key: "YSL", en: "YSL / XKL Zebra Shades", zh: "YSL / XKL 斑马帘" },
 ];
 
 export function VisualFabricGallery({ lang }: { lang: PortalLocale }) {
@@ -58,7 +58,7 @@ export function VisualFabricGallery({ lang }: { lang: PortalLocale }) {
               {t("VISUAL SWATCH LIBRARY", "高清实拍面料色卡总库")}
             </span>
             <h2 className="mt-2 font-serif text-3xl text-[#143e34]">
-              {t(`Browse ${fabrics.length} Real Braun Fabric Swatches`, `在线浏览 ${fabrics.length} 款真实面料高清色卡`)}
+              {t(`Browse ${fabrics.length} Roller & Zebra Fabric Swatches`, `在线浏览 ${fabrics.length} 款原厂卷帘与斑马帘高清色卡`)}
             </h2>
             <p className="mt-1 text-xs text-[#64736c]">
               {t(
@@ -173,3 +173,4 @@ export function VisualFabricGallery({ lang }: { lang: PortalLocale }) {
     </section>
   );
 }
+

@@ -840,7 +840,7 @@ export default function UnifiedStaffErpPage() {
                   onClick={() => setCatalogView("visual-110")}
                   className={`rounded-lg px-3.5 py-2 ${catalogView === "visual-110" ? "bg-[#143e34] text-white" : "text-[#475851]"}`}
                 >
-                  {t("110 款全品类实拍面料色卡", "110 Visual Fabric Swatches")}
+                  {t("110 款卷帘/斑马帘实拍色卡", "110 Roller & Zebra Swatches")}
                 </button>
               </div>
             </div>

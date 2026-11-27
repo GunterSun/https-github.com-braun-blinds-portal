@@ -50,9 +50,9 @@ function parseDim(raw: string): number {
 export function parseSmartWindowText(rawText: string, defaultCategory: ProductCategoryKey = "drapery"): ParsedWindowDraft[] {
   const globalLower = rawText.toLowerCase();
   let inferredCat: ProductCategoryKey = defaultCategory;
-  if (/zebra|斑马|roller|卷帘|omega|jl\d{4}/i.test(rawText)) inferredCat = "roller-zebra";
-  else if (/dream|sheer vertical|veilette|梦幻帘/i.test(rawText)) inferredCat = "sheer-vertical";
-  else if (/woven|bamboo|honeycomb|蜂巢|编织/i.test(rawText)) inferredCat = "woven-roman";
+  if (/zebra|斑马|fwb|msb|mfb|ssl|ssb|ysl|xkl/i.test(rawText)) inferredCat = "sheer-vertical";
+  else if (/roller|卷帘|omega|jl\d{4}/i.test(rawText)) inferredCat = "roller-zebra";
+  else if (/honeycomb|cellular|蜂巢/i.test(rawText)) inferredCat = "woven-roman";
   else if (/roman|罗马帘|bzm|btm|bsm|lm00/i.test(rawText)) inferredCat = "z-series";
   else if (/cornice|窗帘盒/i.test(rawText)) inferredCat = "cornice";
   else if (/drape|curtain|窗帘|布帘|纱帘|pinch|ripple/i.test(rawText)) inferredCat = "drapery";
@@ -82,9 +82,12 @@ export function parseSmartWindowText(rawText: string, defaultCategory: ProductCa
 
     // Row-level category override
     let rowCat: ProductCategoryKey = inferredCat;
-    if (/zebra|斑马|roller|卷帘/i.test(context)) rowCat = "roller-zebra";
+    if (/zebra|斑马|fwb|msb|mfb|ssl|ssb|ysl|xkl/i.test(context)) rowCat = "sheer-vertical";
+    else if (/roller|卷帘|jl\d{4}/i.test(context)) rowCat = "roller-zebra";
+    else if (/honeycomb|cellular|蜂巢/i.test(context)) rowCat = "woven-roman";
     else if (/roman|罗马/i.test(context)) rowCat = "z-series";
-    else if (/drape|curtain|布帘|窗帘|sheer/i.test(context)) rowCat = "drapery";
+    else if (/cornice|窗帘盒/i.test(context)) rowCat = "cornice";
+    else if (/drape|curtain|布帘|窗帘/i.test(context)) rowCat = "drapery";
 
     const cat = findCategory(rowCat);
 
@@ -175,3 +178,4 @@ export function parseSmartWindowText(rawText: string, defaultCategory: ProductCa
 
   return results;
 }
+
