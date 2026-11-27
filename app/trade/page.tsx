@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { parseSmartWindowText } from "@/lib/smart-paste-parser";
 import {
   buildChinaFactoryPoText,
   calculateConfiguredWindow,
@@ -89,6 +90,8 @@ export default function TradeWholesalePortalPage() {
   const [hideWholesaleCost, setHideWholesaleCost] = useState(true);
 
   const [rows, setRows] = useState<GridWindowRow[]>(() => [makeBlankRow(1), makeBlankRow(2)]);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState("");
   const [remoteOrders, setRemoteOrders] = useState<RemoteOrderSummary[]>([]);
   const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -582,6 +585,13 @@ export default function TradeWholesalePortalPage() {
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
+                    onClick={() => setPasteOpen((v) => !v)}
+                    className="rounded-lg border border-[#c99d46] bg-[#fdf8ec] px-3.5 py-1.5 text-xs font-bold text-[#8c6419] hover:bg-[#f6ead0]"
+                  >
+                    ⚡ {t("Smart Paste SMS / WeChat", "粘贴短信/微信一键生成窗位")}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setRows((prev) => [...prev, makeBlankRow(prev.length + 1)])}
                     className="rounded-lg bg-[#143e34] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#1f594b]"
                   >
@@ -603,6 +613,67 @@ export default function TradeWholesalePortalPage() {
                   </button>
                 </div>
               </div>
+
+              {pasteOpen && (
+                <div className="border-b border-[#e4eae6] bg-[#fffdf7] px-5 py-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-[#143e34]">
+                      ⚡ {t("Paste client SMS, WeChat, or email specs — auto-detects W×H, fractions (32 1/2), ft/m, IM/OM, blackout & motorization", "直接粘贴客户短信/微信/邮件原文 — 自动识别宽高、分数英寸(32 1/2)、英尺/米、内外装、遮光与电动")}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPasteText(
+                          "Living Room 250 x 104 no liner, Master 150 x 104 blackout motorized, Bay window 32 1/2 x 73 1/2 IM roller shade JL2606",
+                        )
+                      }
+                      className="text-[11px] font-semibold text-[#9b7630] underline"
+                    >
+                      {t("Try Sample Message", "填入示例文本试试")}
+                    </button>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={pasteText}
+                    onChange={(e) => setPasteText(e.target.value)}
+                    placeholder={t(
+                      'Example: "Liv 250 x 104 no liner, Master 150 x 104 blackout" or "窗帘 遮光 84x98 1个 122x98 2 layer"',
+                      '示例："Liv 250 x 104 no liner, Master 150 x 104 blackout" 或 "窗帘 遮光的 84x98 1个 122x98 2 layer"',
+                    )}
+                    className="mt-2 w-full rounded-lg border border-[#d6ddd9] bg-white p-3 text-xs outline-none focus:border-[#143e34]"
+                  />
+                  <div className="mt-2.5 flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPasteOpen(false)}
+                      className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-1.5 text-xs font-semibold text-[#586761]"
+                    >
+                      {t("Close", "关闭")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const parsed = parseSmartWindowText(pasteText);
+                        if (parsed.length === 0) {
+                          notify(t("No dimensions like 84x98 or 32 1/2 x 73 1/2 detected", "未识别到类似 84x98 或 32 1/2 x 73 1/2 的尺寸"));
+                          return;
+                        }
+                        setRows(
+                          parsed.map((p, i) => ({
+                            id: `PARSE-${Date.now()}-${i}`,
+                            ...p,
+                          })),
+                        );
+                        setPasteOpen(false);
+                        notify(t(`Parsed ${parsed.length} window rows automatically!`, `已自动解析并生成 ${parsed.length} 行窗位报价！`));
+                      }}
+                      className="rounded-lg bg-[#143e34] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#1e5749]"
+                    >
+                      {t("Parse & Fill Grid →", "一键解析填充表格 →")}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[1060px] border-collapse text-left text-xs">
@@ -974,12 +1045,24 @@ export default function TradeWholesalePortalPage() {
                         <td className="py-3 font-mono text-[#7c8a84]">{idx + 1}</td>
                         <td className="py-3 font-semibold text-[#143e34]">{row.room}</td>
                         <td className="py-3">
-                          <div className="font-semibold text-[#172420]">
-                            {isZh ? cat.titleZh : cat.titleEn} — {sw ? (isZh ? sw.nameZh : sw.nameEn) : row.swatchCode}
-                          </div>
-                          <div className="text-[11px] text-[#6a7872]">
-                            {st ? (isZh ? st.labelZh : st.labelEn) : ""} · {ctrl ? (isZh ? ctrl.labelZh : ctrl.labelEn) : ""} ·{" "}
-                            {row.mount} Mount
+                          <div className="flex items-center gap-2.5">
+                            {sw?.imageUrl && (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={sw.imageUrl}
+                                alt={sw.code}
+                                className="h-9 w-9 shrink-0 rounded-md border border-black/15 object-cover"
+                              />
+                            )}
+                            <div>
+                              <div className="font-semibold text-[#172420]">
+                                {isZh ? cat.titleZh : cat.titleEn} — {sw ? (isZh ? sw.nameZh : sw.nameEn) : row.swatchCode}
+                              </div>
+                              <div className="text-[11px] text-[#6a7872]">
+                                {st ? (isZh ? st.labelZh : st.labelEn) : ""} · {ctrl ? (isZh ? ctrl.labelZh : ctrl.labelEn) : ""} ·{" "}
+                                {row.mount} Mount · {row.panels}
+                              </div>
+                            </div>
                           </div>
                         </td>
                         <td className="py-3 font-mono">

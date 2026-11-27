@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Z_SERIES_CATALOG, zSeriesWholesalePrice } from "@/app/z-series-data";
+import { VisualFabricGallery } from "@/components/VisualFabricGallery";
 import { CompanyBookkeepingPage } from "@/lib/smart-agent-workspace";
 import {
   buildChinaFactoryPoText,
@@ -91,6 +92,27 @@ type StorefrontLead = {
   createdAt?: string;
 };
 
+type TradeSubmittedOrder = {
+  id: string;
+  dealerCompany: string;
+  sidemark: string;
+  shippingMode: "air" | "ocean";
+  wholesaleTotal: number;
+  windowCount: number;
+  createdAt: string;
+};
+
+type ShipmentEntry = {
+  id: string;
+  trackingNumber: string;
+  carrier: "DHL Express" | "Ocean Freight" | "UPS";
+  sender: string;
+  sidemark: string;
+  eta: string;
+  dutyPaid: boolean;
+  received: boolean;
+};
+
 const RECEIVING_CHECKLIST = [
   { id: "handles", zh: "无绳卷帘/罗马帘：逐套核对透明下拉手柄（Pull-down Handles）是否齐全", en: "Cordless shades: Verify clear pull-down handles included for every unit" },
   { id: "motors", zh: "电动订单：核对 AOK/NOVO 电机、遥控器、充电线及太阳能板数量", en: "Motorized orders: Verify AOK/NOVO motors, remotes, chargers & solar panels" },
@@ -122,14 +144,40 @@ export default function UnifiedStaffErpPage() {
   const [newOrderForm, setNewOrderForm] = useState({ customerId: "", projectName: "", projectAddress: "", externalPrefix: "SO" });
   const [creatingOrder, setCreatingOrder] = useState(false);
 
-  // Price Explorer state (800-SKU Z-Series)
+  // Price Explorer state (800-SKU Z-Series vs 110 Visual Fabrics)
+  const [catalogView, setCatalogView] = useState<"z-series" | "visual-110">("z-series");
   const [skuSearch, setSkuSearch] = useState("");
   const [explorerW, setExplorerW] = useState(48);
   const [explorerH, setExplorerH] = useState(64);
   const [explorerDiscount, setExplorerDiscount] = useState(20);
 
-  // Receiving Checklist
+  // Receiving Checklist & DHL / Ocean Shipment Tracker
   const [checkedParts, setCheckedParts] = useState<Record<string, boolean>>({});
+  const [shipments, setShipments] = useState<ShipmentEntry[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      return JSON.parse(localStorage.getItem("braun-erp-shipments-v1") || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [shipForm, setShipForm] = useState({
+    trackingNumber: "",
+    carrier: "DHL Express" as ShipmentEntry["carrier"],
+    sender: "GUANGZHOU ZHENP",
+    sidemark: "",
+    eta: "",
+  });
+
+  // Submitted Trade Portal Orders
+  const [tradeOrders] = useState<TradeSubmittedOrder[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      return JSON.parse(localStorage.getItem("braun-trade-orders-v1") || "[]");
+    } catch {
+      return [];
+    }
+  });
 
   // Finance sub-view: margin ledger vs company bookkeeping
   const [financeView, setFinanceView] = useState<"margin" | "invoices" | "bookkeeping">("margin");
@@ -520,6 +568,57 @@ export default function UnifiedStaffErpPage() {
               </div>
             </div>
 
+            {/* Storefront Leads & Trade Portal Drafts */}
+            {tradeOrders.length > 0 && (
+              <div className="rounded-2xl border border-[#d6aa58]/60 bg-[#fffdf7] p-5 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-serif text-lg text-[#143e34]">
+                    ⚡ {t(`来自批发门户 (/trade) 的新提交订单 (${tradeOrders.length})`, `New Orders From Trade Portal (${tradeOrders.length})`)}
+                  </h2>
+                  <a href="/trade" className="text-xs font-bold text-[#9b7630] underline">
+                    {t("打开批发门户 →", "Open Trade Portal →")}
+                  </a>
+                </div>
+                <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {tradeOrders.slice(0, 6).map((to) => (
+                    <div key={to.id} className="rounded-xl border border-[#e7dcc4] bg-white p-3.5 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono font-bold text-[#143e34]">{to.id}</span>
+                        <span className="font-bold text-[#1c6b4e]">${Number(to.wholesaleTotal || 0).toFixed(2)}</span>
+                      </div>
+                      <div className="mt-1 font-semibold">{to.dealerCompany} · {to.sidemark}</div>
+                      <div className="mt-0.5 text-[11px] text-[#6d7b75]">
+                        {to.windowCount} {t("套", "units")} · {to.shippingMode.toUpperCase()}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMarginForm({
+                            invoiceNumber: to.id,
+                            customer: to.dealerCompany,
+                            sidemark: to.sidemark,
+                            revenue: String(to.wholesaleTotal || ""),
+                            paid: "0",
+                            factoryCost: "",
+                            freightDuty: "",
+                            installCost: "",
+                            commission: "",
+                            commissionRecipient: "",
+                          });
+                          setTab("finance");
+                          setFinanceView("margin");
+                          notify(t(`已将 ${to.id} 带入财务毛利核算表`, `Loaded ${to.id} into Finance Margin Ledger`));
+                        }}
+                        className="mt-2.5 w-full rounded-lg bg-[#eef5f1] py-1.5 font-semibold text-[#143e34] hover:bg-[#dcebe3]"
+                      >
+                        {t("转入财务毛利核算 →", "Send to Margin Ledger →")}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Two-column: Storefront Leads + Unpaid Receivables */}
             <div className="grid gap-6 lg:grid-cols-2">
               <div className="rounded-2xl border border-[#dfe6e1] bg-white p-6 shadow-xs">
@@ -727,6 +826,31 @@ export default function UnifiedStaffErpPage() {
               </div>
             </div>
 
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex rounded-xl border border-[#d6ddd9] bg-white p-1 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setCatalogView("z-series")}
+                  className={`rounded-lg px-3.5 py-2 ${catalogView === "z-series" ? "bg-[#143e34] text-white" : "text-[#475851]"}`}
+                >
+                  {t("800 个 Z 系列实时比价表", "800 Z-Series Price Explorer")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCatalogView("visual-110")}
+                  className={`rounded-lg px-3.5 py-2 ${catalogView === "visual-110" ? "bg-[#143e34] text-white" : "text-[#475851]"}`}
+                >
+                  {t("110 款全品类实拍面料色卡", "110 Visual Fabric Swatches")}
+                </button>
+              </div>
+            </div>
+
+            {catalogView === "visual-110" ? (
+              <div className="overflow-hidden rounded-2xl border border-[#dfe6e1]">
+                <VisualFabricGallery lang={lang} />
+              </div>
+            ) : (
+              <>
             <div className="grid gap-3 rounded-2xl border border-[#dfe6e1] bg-white p-4 sm:grid-cols-4">
               <label className="text-xs font-semibold text-[#3a4d45]">
                 {t("搜索布料号 / 颜色 / 系统", "Search Fabric / Color / System")}
@@ -823,6 +947,8 @@ export default function UnifiedStaffErpPage() {
                 </table>
               </div>
             </div>
+              </>
+            )}
           </div>
         )}
 
@@ -905,6 +1031,136 @@ export default function UnifiedStaffErpPage() {
                   ))}
                 </div>
               </div>
+            </div>
+
+            {/* Live DHL Express & Ocean Shipment Tracker */}
+            <div className="rounded-2xl border border-[#dfe6e1] bg-white p-6 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-serif text-xl text-[#143e34]">
+                    {t("DHL 空运 / 海运在途包裹追踪台", "Live DHL Express & Ocean Freight Tracker")}
+                  </h2>
+                  <p className="text-xs text-[#64736c]">
+                    {t("录入广州发货单号，一键跳 DHL 官网查实时派送，到仓后一键复制中/英文取货通知发给客户。", "Track Guangzhou shipments, check live DHL status, and copy arrival notifications in 1 click.")}
+                  </p>
+                </div>
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!shipForm.trackingNumber.trim()) return;
+                  const item: ShipmentEntry = {
+                    id: `SHP-${Date.now().toString().slice(-6)}`,
+                    trackingNumber: shipForm.trackingNumber.trim(),
+                    carrier: shipForm.carrier,
+                    sender: shipForm.sender.trim() || "GUANGZHOU ZHENP",
+                    sidemark: shipForm.sidemark.trim() || "—",
+                    eta: shipForm.eta || "TBD",
+                    dutyPaid: false,
+                    received: false,
+                  };
+                  const next = [item, ...shipments];
+                  setShipments(next);
+                  try {
+                    localStorage.setItem("braun-erp-shipments-v1", JSON.stringify(next));
+                  } catch {
+                    // ignore
+                  }
+                  setShipForm({ trackingNumber: "", carrier: "DHL Express", sender: "GUANGZHOU ZHENP", sidemark: "", eta: "" });
+                  notify(t(`运单 ${item.trackingNumber} 已加入追踪台`, `Added tracking #${item.trackingNumber}`));
+                }}
+                className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-6"
+              >
+                <input
+                  required
+                  value={shipForm.trackingNumber}
+                  onChange={(e) => setShipForm({ ...shipForm, trackingNumber: e.target.value })}
+                  placeholder={t("DHL / 海运单号 *", "Tracking # *")}
+                  className="rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs"
+                />
+                <select
+                  value={shipForm.carrier}
+                  onChange={(e) => setShipForm({ ...shipForm, carrier: e.target.value as ShipmentEntry["carrier"] })}
+                  className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2 text-xs"
+                >
+                  <option value="DHL Express">DHL Express</option>
+                  <option value="Ocean Freight">Ocean Freight</option>
+                  <option value="UPS">UPS</option>
+                </select>
+                <input
+                  value={shipForm.sender}
+                  onChange={(e) => setShipForm({ ...shipForm, sender: e.target.value })}
+                  placeholder={t("发货工厂", "Factory / Sender")}
+                  className="rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs"
+                />
+                <input
+                  value={shipForm.sidemark}
+                  onChange={(e) => setShipForm({ ...shipForm, sidemark: e.target.value })}
+                  placeholder={t("对应客户 / Sidemark", "Client / Sidemark")}
+                  className="rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs"
+                />
+                <input
+                  type="date"
+                  value={shipForm.eta}
+                  onChange={(e) => setShipForm({ ...shipForm, eta: e.target.value })}
+                  className="rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs"
+                />
+                <button type="submit" className="rounded-lg bg-[#143e34] px-4 py-2 text-xs font-bold text-white hover:bg-[#1e5749]">
+                  + {t("添加包裹", "Add Shipment")}
+                </button>
+              </form>
+
+              {shipments.length > 0 && (
+                <div className="mt-4 divide-y divide-[#edf1ee] text-xs">
+                  {shipments.map((s) => (
+                    <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                      <div>
+                        <span className="font-mono font-bold text-[#143e34]">{s.trackingNumber}</span>
+                        <span className="ml-2 rounded bg-[#edf3ef] px-2 py-0.5 text-[10px] font-semibold text-[#1c5748]">{s.carrier}</span>
+                        <div className="mt-0.5 text-[11px] text-[#64736c]">
+                          {s.sidemark} · {s.sender} · ETA: {s.eta}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {s.carrier === "DHL Express" && (
+                          <a
+                            href={`https://www.dhl.com/us-en/home/tracking.html?tracking-id=${encodeURIComponent(s.trackingNumber)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="rounded-lg border border-[#d6ddd9] px-2.5 py-1 text-[11px] font-semibold text-[#143e34]"
+                          >
+                            DHL 查件 ↗
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const msg = `Hi! Good news — your order (${s.sidemark}, Tracking #${s.trackingNumber}) has arrived at our Ontario warehouse (2115 S. Hellman Ave, Unit E) and passed QC. Pickup hours are 10:00 AM – 5:00 PM. Please let us know when you'd like to pick up or schedule installation!`;
+                            await navigator.clipboard.writeText(msg);
+                            notify(t("英文到货取货通知已复制，可直接发短信！", "Arrival pickup SMS copied!"));
+                          }}
+                          className="rounded-lg bg-[#fdf8ec] px-2.5 py-1 text-[11px] font-semibold text-[#8c6419]"
+                        >
+                          📋 {t("复制到货通知", "Copy Pickup SMS")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = shipments.map((x) => (x.id === s.id ? { ...x, received: !x.received } : x));
+                            setShipments(next);
+                            localStorage.setItem("braun-erp-shipments-v1", JSON.stringify(next));
+                          }}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                            s.received ? "bg-[#e4f3eb] text-[#196347]" : "bg-[#f2f5f3] text-[#45564f]"
+                          }`}
+                        >
+                          {s.received ? t("已签收 ✓", "Received ✓") : t("标记已到仓", "Mark Received")}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Warehouse Receiving Anti-Missing Checklist */}
@@ -1105,17 +1361,33 @@ export default function UnifiedStaffErpPage() {
                                 ${profit.toFixed(2)} ({pct.toFixed(1)}%)
                               </td>
                               <td className="px-4 py-3 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const next = margins.filter((x) => x.id !== m.id);
-                                    setMargins(next);
-                                    localStorage.setItem("braun-erp-margins-v1", JSON.stringify(next));
-                                  }}
-                                  className="text-[#a54c38] hover:underline"
-                                >
-                                  {t("删除", "Del")}
-                                </button>
+                                <div className="flex justify-end gap-2">
+                                  {!settled && (
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        const bal = Math.max(0, m.revenue - m.paid).toFixed(2);
+                                        const reminder = `Hi ${m.customer}, friendly reminder regarding order #${m.invoiceNumber} (${m.sidemark || "Window Treatments"}). The remaining balance is $${bal}. You may send payment via Zelle to sundagang91709@gmail.com (or Chase Wire to Braun International LLC). Thank you for your business!`;
+                                        await navigator.clipboard.writeText(reminder);
+                                        notify(t(`已复制 ${m.customer} 的英文催款短信 ($${bal})`, `Copied payment reminder ($${bal})`));
+                                      }}
+                                      className="rounded bg-[#fdf8ec] px-2 py-0.5 text-[10px] font-semibold text-[#8c6419] hover:bg-[#f6ead0]"
+                                    >
+                                      {t("复制催款", "Remind")}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = margins.filter((x) => x.id !== m.id);
+                                      setMargins(next);
+                                      localStorage.setItem("braun-erp-margins-v1", JSON.stringify(next));
+                                    }}
+                                    className="text-[#a54c38] hover:underline"
+                                  >
+                                    {t("删除", "Del")}
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                           );

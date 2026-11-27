@@ -18,6 +18,7 @@ type AuthSnapshot = {
 
 export default function HomePage() {
   const [lang, setLang] = useState<PortalLocale>("en");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [auth, setAuth] = useState<AuthSnapshot | null>(null);
   const [measureOpen, setMeasureOpen] = useState(false);
   const [measureNotes, setMeasureNotes] = useState("");
@@ -92,15 +93,16 @@ export default function HomePage() {
       <header className="sticky top-0 z-30 border-b border-[#e5dfd4] bg-[#faf8f4]/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <Link href="/" className="flex items-center gap-3 no-underline">
-            <div className="flex h-9 w-9 items-center justify-center gap-1 rounded-xl bg-[#143e34] px-1.5">
-              <span className="h-4 w-1.5 -skew-x-12 rounded-full bg-[#d5a853]" />
-              <span className="h-6 w-1.5 -skew-x-12 rounded-full bg-[#f4eee1]" />
-              <span className="h-5 w-1.5 -skew-x-12 rounded-full bg-[#8baa96]" />
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/media/showcase/studio-render-2.jpg"
+              alt="Sun Shades · Braun International"
+              className="h-10 w-10 rounded-xl border border-[#e3ded3] bg-white object-cover"
+            />
             <div>
               <div className="font-serif text-lg font-bold tracking-wider text-[#143e34]">BRAUN BLINDS</div>
-              <div className="text-[9px] uppercase tracking-[0.26em] text-[#7a8983]">
-                {t("Custom Shades & Drapery", "博朗国际窗饰")}
+              <div className="text-[9px] uppercase tracking-[0.22em] text-[#7a8983]">
+                {t("Sun Shades · Custom Drapery", "博朗国际窗饰 · Sun Shades")}
               </div>
             </div>
           </Link>
@@ -153,8 +155,49 @@ export default function HomePage() {
                 {t("Sign In", "登录")}
               </a>
             )}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="Toggle menu"
+              className="rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-1.5 text-sm font-bold text-[#143e34] md:hidden"
+            >
+              {mobileMenuOpen ? "×" : "☰"}
+            </button>
           </div>
         </div>
+
+        {/* Mobile Dropdown Menu */}
+        {mobileMenuOpen && (
+          <div className="border-t border-[#e5dfd4] bg-white px-4 py-3 text-xs font-semibold text-[#143e34] md:hidden">
+            <div className="grid grid-cols-2 gap-2">
+              <a href="#configure" onClick={() => setMobileMenuOpen(false)} className="rounded-lg bg-[#f5f8f6] px-3 py-2.5">
+                {t("Shop & Price", "选品与实时报价")}
+              </a>
+              <a href="#swatches" onClick={() => setMobileMenuOpen(false)} className="rounded-lg bg-[#f5f8f6] px-3 py-2.5">
+                {t("Free Swatches", "免费色卡")}
+              </a>
+              <a href="/trade" className="rounded-lg bg-[#fdf8ec] px-3 py-2.5 text-[#8c6419]">
+                {t("Trade / Wholesale", "批发极速批单")}
+              </a>
+              <a href="/customer-portal" className="rounded-lg bg-[#f5f8f6] px-3 py-2.5">
+                {t("Track Order", "客户查单")}
+              </a>
+              <a href="/erp" className="rounded-lg bg-[#143e34] px-3 py-2.5 text-white">
+                {t("Staff 5-Module ERP", "员工 5 大 ERP")}
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  openMeasure();
+                }}
+                className="rounded-lg bg-[#d6aa58] px-3 py-2.5 text-left font-bold text-[#143e34]"
+              >
+                {t("Book Measure", "预约上门测量")}
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Hero Section — Everhem & The Shade Store Aesthetic */}

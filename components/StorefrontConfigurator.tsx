@@ -499,6 +499,59 @@ export function StorefrontConfigurator({
               </div>
             </div>
 
+            {/* Interactive Inside vs Outside Mount Visual Diagram (Blinds.com Benchmark) */}
+            <div className="mt-4 grid items-center gap-4 rounded-xl border border-[#e3eae6] bg-[#f8faf8] p-4 sm:grid-cols-12">
+              <div className="flex justify-center sm:col-span-5">
+                <svg viewBox="0 0 220 135" className="h-28 w-full max-w-[210px]">
+                  {/* Wall */}
+                  <rect x="6" y="6" width="208" height="123" rx="8" fill="#efeae0" stroke="#d5cec0" strokeWidth="1.5" />
+                  {/* Window Frame */}
+                  <rect x="46" y="24" width="128" height="86" fill="#ffffff" stroke="#8a9a92" strokeWidth="2" />
+                  <line x1="110" y1="24" x2="110" y2="110" stroke="#c7d0cb" strokeWidth="1.5" />
+                  <line x1="46" y1="67" x2="174" y2="67" stroke="#c7d0cb" strokeWidth="1.5" />
+                  {mount === "Inside" ? (
+                    <>
+                      <rect x="49" y="27" width="122" height="44" fill="#143e34" fillOpacity="0.82" rx="2" />
+                      <line x1="49" y1="15" x2="171" y2="15" stroke="#b45439" strokeWidth="2" />
+                      <text x="110" y="13" textAnchor="middle" fontSize="9" fontWeight="700" fill="#b45439">
+                        W: {totalWidth}&quot; (Inside Frame)
+                      </text>
+                      <line x1="186" y1="26" x2="186" y2="109" stroke="#143e34" strokeWidth="2" />
+                      <text x="190" y="70" fontSize="9" fontWeight="700" fill="#143e34">
+                        H: {totalHeight}&quot;
+                      </text>
+                    </>
+                  ) : (
+                    <>
+                      <rect x="28" y="16" width="164" height="58" fill="#143e34" fillOpacity="0.82" rx="3" />
+                      <line x1="28" y1="10" x2="192" y2="10" stroke="#9b7630" strokeWidth="2" />
+                      <text x="110" y="124" textAnchor="middle" fontSize="9" fontWeight="700" fill="#9b7630">
+                        Outside Overlap W: {totalWidth}&quot; × H: {totalHeight}&quot;
+                      </text>
+                    </>
+                  )}
+                </svg>
+              </div>
+              <div className="space-y-1.5 text-xs text-[#43554e] sm:col-span-7">
+                <div className="font-bold text-[#143e34]">
+                  {mount === "Inside"
+                    ? t("Inside Mount (IM) Measuring Rule", "窗框内装 (IM) 测量与扣尺说明")
+                    : t("Outside Mount (OM) Measuring Rule", "墙面外装 (OM) 遮光加宽建议")}
+                </div>
+                <p className="text-[11px] leading-relaxed text-[#5c6b64]">
+                  {mount === "Inside"
+                    ? t(
+                        "Measure exact window opening width at top, middle & bottom — enter the narrowest width. Factory automatically deducts 1/8\"–1/4\" for smooth clearance.",
+                        "分别测量窗框内口上、中、下三处宽度并取最小值填入。工厂生产时会自动扣除 1/8\"–1/4\" 安装间隙，无需自己减尺。",
+                      )
+                    : t(
+                        "Recommended for drapery, shallow frames & maximum blackout. Add 3\"–5\" on each side of the window opening (+10\" total for sliding doors).",
+                        "适合布艺窗帘、窗框深度不足或追求极佳遮光效果。建议比窗框每侧多加 3–5 英寸（推拉门总宽通常加宽 10 英寸）。",
+                      )}
+                </p>
+              </div>
+            </div>
+
             {/* Built-in US Error-Proofing Messages */}
             {pricing.issues.length > 0 && (
               <div className="mt-4 space-y-2">
