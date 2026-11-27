@@ -353,7 +353,7 @@ export default function HomePage() {
               {t("Browse All 800 Z-Series SKUs →", "浏览全部 800 个 Z 系列规格 →")}
             </a>
           </div>
-          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {(
               [
                 {
@@ -397,10 +397,26 @@ export default function HomePage() {
                   extraLabel: null,
                 },
                 {
-                  key: "cornice" as ProductCategoryKey,
+                  key: "drapery-rod" as ProductCategoryKey,
                   img: "/media/showcase/rod-hardware-showcase.jpg",
-                  title: t("Brass/Black Rods & Cornice Studio", "高定艺术窗帘杆 & 窗帘盒出图"),
-                  desc: t("Solid brushed brass & matte black rods, finials & Cornice Quote App.", "拉丝金与哑光黑重型窗帘杆配件，一键打开窗帘盒尺寸出图工具。"),
+                  title: t("Custom Drapery Rods & Manual Tracks", "高定窗帘杆与手动轨道（独立选配）"),
+                  desc: t("Brushed brass, matte black & satin nickel rods, double rod sets & heavy-duty silent manual tracks.", "拉丝金/哑光黑/拉丝镍艺术罗马杆、双层杆套装与重型静音手动滑轨，按长度英寸单独计价。"),
+                  extraHref: null,
+                  extraLabel: null,
+                },
+                {
+                  key: "motorized-track" as ProductCategoryKey,
+                  img: "/media/showcase/drapery-concept-hero.jpg",
+                  title: t("Smart Motorized Drapery Tracks", "智能电动窗帘轨道（独立选配）"),
+                  desc: t("AOK battery/AC & NOVO Matter motorized straight/curved/dual tracks with remote channels & Hub.", "奥科锂电/插电与诺沃 Matter 智能直轨、弯轨与双层电动轨，配遥控频道与网关 Hub。"),
+                  extraHref: null,
+                  extraLabel: null,
+                },
+                {
+                  key: "cornice" as ProductCategoryKey,
+                  img: "/media/showcase/studio-render-2.jpg",
+                  title: t("Upholstered Cornice Box (7 Profiles)", "软包窗帘盒（7 款造型出图）"),
+                  desc: t("Linear, Arch, Casual, Deco, Wide Scallop, Scallop & Partial Arch with live production drawing tool.", "支持直线、拱形、休闲凹口、阶梯、波浪等 7 大造型，在线实时出正/侧视图并核算报价。"),
                   extraHref: "/cornice.html",
                   extraLabel: t("Cornice Tool ↗", "窗帘盒工具 ↗"),
                 },

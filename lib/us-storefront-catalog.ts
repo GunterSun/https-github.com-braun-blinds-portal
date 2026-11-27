@@ -8,6 +8,8 @@ export type ProductCategoryKey =
   | "roller-zebra"
   | "sheer-vertical"
   | "woven-roman"
+  | "drapery-rod"
+  | "motorized-track"
   | "cornice";
 
 export type SwatchOption = {
@@ -201,6 +203,7 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
       { id: "two-layer", labelEn: "2-Layer (Drape + Sheer)", labelZh: "双层（布帘 + 纱帘）", addPerUnit: 185 },
     ],
     controls: [
+      { id: "panels-only", labelEn: "Curtain Panels Only (No Rod / Track)", labelZh: "仅定制布帘（不含杆/轨道，可单独选购）", addPerUnit: 0 },
       { id: "manual-track", labelEn: "Manual Heavy-Duty Track", labelZh: "静音手动轨道", addPerUnit: 70 },
       { id: "black-rod", labelEn: "Matte Black Decorative Rod", labelZh: "哑光黑艺术杆", addPerUnit: 95 },
       { id: "gold-rod", labelEn: "Brushed Brass Rod", labelZh: "拉丝金艺术杆", addPerUnit: 135 },
@@ -376,9 +379,87 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
     ],
   },
   {
+    key: "drapery-rod",
+    titleEn: "Drapery Rods & Manual Tracks",
+    titleZh: "高定窗帘杆与手动轨道",
+    taglineEn: "Standalone custom-cut architectural drapery rods (brushed brass, matte black, satin nickel) & silent heavy-duty manual tracks.",
+    taglineZh: "独立下单定制尺寸：哑光黑、拉丝古铜金、拉丝镍艺术罗马杆与重型静音手动滑轨（按总长度英寸计价）。",
+    leadTimeEn: "1–2 weeks",
+    leadTimeZh: "1–2 周",
+    heroImage: "/media/showcase/rod-hardware-showcase.jpg",
+    startingPrice: 75,
+    minWidth: 24,
+    maxWidth: 360,
+    minHeight: 1,
+    maxHeight: 300,
+    minInsideDepth: 2.0,
+    swatches: [
+      { code: "ROD-BLK", nameEn: "Matte Black 1-1/8\" Heavy Wall Rod", nameZh: "哑光黑加厚艺术罗马杆 (ROD-BLK)", colorHex: "#252627", opacity: "Blackout", opacityZh: "哑光黑", ratePerPanelInch: 0.85 },
+      { code: "ROD-BRS", nameEn: "Brushed Brass Architectural Rod", nameZh: "拉丝古铜金艺术罗马杆 (ROD-BRS)", colorHex: "#B89352", opacity: "Blackout", opacityZh: "拉丝金", ratePerPanelInch: 1.1 },
+      { code: "ROD-NKL", nameEn: "Satin Nickel / Brushed Silver Rod", nameZh: "拉丝镍/银色现代罗马杆 (ROD-NKL)", colorHex: "#BFC4C6", opacity: "Blackout", opacityZh: "拉丝银", ratePerPanelInch: 1.0 },
+      { code: "ROD-GLD", nameEn: "Champagne Gold Slim Rod", nameZh: "香槟金轻奢艺术杆 (ROD-GLD)", colorHex: "#D1BA8E", opacity: "Blackout", opacityZh: "香槟金", ratePerPanelInch: 1.05 },
+      { code: "TRK-WHT", nameEn: "Silent White Heavy-Duty Manual Track", nameZh: "白色重型纳米静音手动轨道 (TRK-WHT)", colorHex: "#F5F5F3", opacity: "Blackout", opacityZh: "哑光白轨", ratePerPanelInch: 0.7 },
+      { code: "TRK-BLK", nameEn: "Matte Black Heavy-Duty Manual Track", nameZh: "哑光黑重型静音手动轨道 (TRK-BLK)", colorHex: "#2C2E30", opacity: "Blackout", opacityZh: "哑光黑轨", ratePerPanelInch: 0.78 },
+    ],
+    styles: [
+      { id: "single-rod", labelEn: "Single Decorative Rod Set (Finials + Rings)", labelZh: "单层艺术罗马杆套装（含堵头+静音环）", addPerUnit: 0 },
+      { id: "double-rod", labelEn: "Double Decorative Rod Set (Drape + Sheer)", labelZh: "双层艺术罗马杆套装（布+纱）", addPerUnit: 65 },
+      { id: "manual-ripple-track", labelEn: "Single Manual Ripplefold / Pinch Track", labelZh: "单层重型静音手动轨道（S折/韩折通用）", addPerUnit: 0 },
+      { id: "double-manual-track", labelEn: "Double Manual Track (Drape + Sheer)", labelZh: "双层重型静音手动轨道（布+纱）", addPerUnit: 55 },
+    ],
+    controls: [
+      { id: "wall-brackets", labelEn: "Wall Mount Brackets & Hardware Included", labelZh: "墙装支架（含全套配件）", addPerUnit: 0 },
+      { id: "ceiling-brackets", labelEn: "Ceiling Mount Hidden Brackets", labelZh: "顶装隐藏安装码", addPerUnit: 10 },
+      { id: "baton-wand", labelEn: "Wall/Ceiling + Clear Acrylic Pull Baton (+$15)", labelZh: "加配透明/金属拉帘棒 (+$15)", addPerUnit: 15 },
+    ],
+    linings: [
+      { id: "straight", labelEn: "Straight Cut to Exact Length", labelZh: "标准直线定制切割", multiplier: 1.0 },
+      { id: "corner-bay", labelEn: "Bay / 90° Corner Elbow Connectors (+15%)", labelZh: "飘窗 / 90° 转角弯头拼接 (+15%)", multiplier: 1.15 },
+      { id: "commercial-heavy", labelEn: "Extra Heavy-Duty Commercial Spec (+20%)", labelZh: "商业级加厚承重规格 (+20%)", multiplier: 1.2 },
+    ],
+  },
+  {
+    key: "motorized-track",
+    titleEn: "Motorized Drapery Tracks",
+    titleZh: "智能电动窗帘轨道",
+    taglineEn: "Standalone custom-cut AOK & NOVO motorized tracks with selectable remotes, CH-1..CH-15 pre-pairing & Alexa/HomeKit hubs.",
+    taglineZh: "独立下单定制电动轨道：支持奥科锂电/插电与诺沃 Matter 苹果电机，可选直轨/弯轨/双层电动轨及遥控频道与 Hub。",
+    leadTimeEn: "2–3 weeks",
+    leadTimeZh: "2–3 周",
+    heroImage: "/media/showcase/drapery-concept-hero.jpg",
+    startingPrice: 245,
+    minWidth: 36,
+    maxWidth: 360,
+    minHeight: 1,
+    maxHeight: 300,
+    minInsideDepth: 3.0,
+    swatches: [
+      { code: "MTRK-WHT", nameEn: "Matte White Aluminum Motorized Track", nameZh: "哑光白铝合金静音电动轨道 (MTRK-WHT)", colorHex: "#F4F5F3", opacity: "Blackout", opacityZh: "哑光白", ratePerPanelInch: 1.15 },
+      { code: "MTRK-BLK", nameEn: "Matte Black Architectural Motorized Track", nameZh: "哑光黑极简电动轨道 (MTRK-BLK)", colorHex: "#26282A", opacity: "Blackout", opacityZh: "哑光黑", ratePerPanelInch: 1.35 },
+      { code: "MTRK-GLD", nameEn: "Champagne Gold Motorized Track", nameZh: "香槟金轻奢电动轨道 (MTRK-GLD)", colorHex: "#CEB584", opacity: "Blackout", opacityZh: "香槟金", ratePerPanelInch: 1.35 },
+      { code: "MTRK-HD", nameEn: "Commercial Super-Quiet Heavy Track (Up to 130 lbs)", nameZh: "商业重型超静音电动轨（承重 60kg）", colorHex: "#E5E7E6", opacity: "Blackout", opacityZh: "重型商用", ratePerPanelInch: 1.55 },
+    ],
+    styles: [
+      { id: "single-pinch", labelEn: "Single Straight Track · Pinch / Korean Pleat", labelZh: "单层直线电动轨 · 捏褶 / 韩折", addPerUnit: 0 },
+      { id: "single-ripple", labelEn: "Single Straight Track · Ripplefold S-Wave (+$25)", labelZh: "单层直线电动轨 · S 折蛇形帘 (+$25)", addPerUnit: 25 },
+      { id: "dual-motorized", labelEn: "Dual Motorized Track · Drape + Sheer (2 Motors, +$220)", labelZh: "双层双电机电动轨 · 布帘+纱帘 (+$220)", addPerUnit: 220 },
+      { id: "curved-bay", labelEn: "Custom Curved / 90° L-Shape / Bay Track (+$95)", labelZh: "定制弯轨 / L 型 / 飘窗异形电动轨 (+$95)", addPerUnit: 95 },
+    ],
+    controls: [
+      { id: "motor-aok-bat", labelEn: "AOK Rechargeable Lithium Battery Motor (RF / Alexa)", labelZh: "奥科 AOK 锂电静音窗帘电机（免布线）", addPerUnit: 165, isMotorized: true },
+      { id: "motor-aok-ac", labelEn: "AOK Plug-In / Hardwired AC Quiet Motor (110V)", labelZh: "奥科 AOK 插电/强电静音窗帘电机 (110V)", addPerUnit: 185, isMotorized: true },
+      { id: "motor-novo-matter", labelEn: "NOVO Matter / Apple HomeKit Drapery Motor", labelZh: "诺沃 NOVO Matter 苹果智能窗帘电机", addPerUnit: 235, isMotorized: true },
+    ],
+    linings: [
+      { id: "ceiling-mount", labelEn: "Ceiling Mount Hidden Brackets (Standard)", labelZh: "顶装隐藏安装码（标准）", multiplier: 1.0 },
+      { id: "wall-mount", labelEn: "Wall Mount Heavy-Duty L-Brackets (+5%)", labelZh: "墙装加厚 L 型支架 (+5%)", multiplier: 1.05 },
+      { id: "recessed-channel", labelEn: "Recessed Ceiling Plaster-In Track Channel (+15%)", labelZh: "天花预埋暗藏式电动轨道槽 (+15%)", multiplier: 1.15 },
+    ],
+  },
+  {
     key: "cornice",
-    titleEn: "Upholstered Cornice & Hardware",
-    titleZh: "软包窗帘盒与高定艺术杆",
+    titleEn: "Upholstered Cornice Box",
+    titleZh: "软包窗帘盒",
     taglineEn: "7 custom upholstered cornice silhouettes (Linear, Arch, Casual, Deco, Wide Scallop, Scallop, Partial Arch) with live production drawings.",
     taglineZh: "含 7 大官方软包窗帘盒造型（直线、拱形、休闲凹口、阶梯、宽波浪、波浪、局部拱形），实时出图核算报价。",
     leadTimeEn: "2–3 weeks",
@@ -583,6 +664,12 @@ export function calculateConfiguredWindow(input: ConfigCalculationInput): Config
     const rate = swatch.ratePerPanelInch ?? 2.7;
     const heightFactor = height > 108 ? 1 + (height - 108) * 0.006 : 1;
     baseUnit = Math.max(160, width * rate * heightFactor) * lining.multiplier * gradeMultiplier;
+  } else if (input.categoryKey === "drapery-rod") {
+    const rate = swatch.ratePerPanelInch ?? 0.85;
+    baseUnit = Math.max(55, width * rate) * lining.multiplier * gradeMultiplier;
+  } else if (input.categoryKey === "motorized-track") {
+    const rate = swatch.ratePerPanelInch ?? 1.15;
+    baseUnit = Math.max(85, width * rate) * lining.multiplier * gradeMultiplier;
   } else if (input.categoryKey === "cornice") {
     // Official Braun Cornice Formula (synced with 窗帘盒报价.html / public/cornice.html)
     const corniceBase = 90 + Math.max(0, width - 30) * 3;

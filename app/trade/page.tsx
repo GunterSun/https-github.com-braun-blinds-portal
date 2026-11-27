@@ -236,7 +236,13 @@ export default function TradeWholesalePortalPage() {
             remoteId: "none",
             remoteChannel: "unassigned",
             hubId: "none",
-            mount: patch.categoryKey === "drapery" || patch.categoryKey === "cornice" ? "Outside" : "Inside",
+            mount:
+              patch.categoryKey === "drapery" ||
+              patch.categoryKey === "cornice" ||
+              patch.categoryKey === "drapery-rod" ||
+              patch.categoryKey === "motorized-track"
+                ? "Outside"
+                : "Inside",
           };
         }
         return { ...row, ...patch };

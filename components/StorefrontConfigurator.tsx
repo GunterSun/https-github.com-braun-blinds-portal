@@ -143,9 +143,29 @@ export const StorefrontConfigurator = forwardRef<
     setStyleId(nextCat.styles[0].id);
     setControlId(nextCat.controls[0].id);
     setLiningId(nextCat.linings[0].id);
-    setMount(nextKey === "drapery" || nextKey === "cornice" ? "Outside" : "Inside");
-    setWidthWhole(nextKey === "cornice" ? 96 : nextKey === "z-series" ? 48 : 84);
-    setHeightWhole(nextKey === "cornice" ? 12 : nextKey === "z-series" ? 64 : 96);
+    setMount(
+      nextKey === "drapery" || nextKey === "cornice" || nextKey === "drapery-rod" || nextKey === "motorized-track"
+        ? "Outside"
+        : "Inside",
+    );
+    setWidthWhole(
+      nextKey === "cornice"
+        ? 96
+        : nextKey === "drapery-rod" || nextKey === "motorized-track"
+          ? 120
+          : nextKey === "z-series"
+            ? 48
+            : 84,
+    );
+    setHeightWhole(
+      nextKey === "cornice"
+        ? 12
+        : nextKey === "drapery-rod" || nextKey === "motorized-track"
+          ? 96
+          : nextKey === "z-series"
+            ? 64
+            : 96,
+    );
   };
 
   useImperativeHandle(ref, () => ({
@@ -459,7 +479,7 @@ ${list.map((x, i) => {
         <div className="mb-3 text-xs font-bold uppercase tracking-wider text-[#586761]">
           {t("1. Select Product Category", "第 1 步 · 选择窗帘品类")}
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {STOREFRONT_CATEGORIES.map((item) => {
             const active = item.key === categoryKey;
             return (
@@ -509,7 +529,9 @@ ${list.map((x, i) => {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-xs font-bold uppercase tracking-wider text-[#9b7630]">
-                  {t("2. Choose Fabric & Opacity", "第 2 步 · 选择面料与遮光等级")}
+                  {categoryKey === "drapery-rod" || categoryKey === "motorized-track"
+                    ? t("2. Choose Track / Rod Finish & Profile", "第 2 步 · 选择窗帘杆 / 电动轨道颜色与规格")
+                    : t("2. Choose Fabric & Opacity", "第 2 步 · 选择面料与遮光等级")}
                 </div>
                 <p className="mt-1 text-xs text-[#64736c]">{isZh ? cat.taglineZh : cat.taglineEn}</p>
               </div>
@@ -661,7 +683,9 @@ ${list.map((x, i) => {
             <div className="mt-4 grid gap-4 sm:grid-cols-4">
               <div>
                 <label className="block text-xs font-semibold text-[#31453e]">
-                  {t("Width (Inches)", "宽度（英寸）")}
+                  {categoryKey === "drapery-rod" || categoryKey === "motorized-track"
+                    ? t("Track / Rod Length W (Inches)", "窗帘杆 / 轨道总长度 W（英寸）")
+                    : t("Width (Inches)", "宽度（英寸）")}
                 </label>
                 <input
                   type="number"
@@ -874,9 +898,33 @@ ${list.map((x, i) => {
             </div>
 
             <div className="mt-4">
-              <label className="block text-xs font-semibold text-[#31453e]">
-                {t("Lift / Motor / Control System", "升降操控与电机选择")}
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="block text-xs font-semibold text-[#31453e]">
+                  {categoryKey === "drapery-rod"
+                    ? t("Mounting & Pull Wand Options", "安装方式与拉帘棒配件")
+                    : categoryKey === "motorized-track"
+                      ? t("Select Drapery Track Motor", "选择电动轨道电机型号")
+                      : t("Lift / Motor / Control System", "升降操控与电机选择")}
+                </label>
+                {categoryKey === "drapery" && (
+                  <div className="flex flex-wrap gap-1.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => selectCategory("drapery-rod")}
+                      className="rounded-md border border-[#d6ddd9] bg-[#f8faf8] px-2.5 py-1 font-semibold text-[#143e34] hover:bg-[#e8f2ec]"
+                    >
+                      + {t("Order Drapery Rod Separately →", "单独配置窗帘杆 →")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => selectCategory("motorized-track")}
+                      className="rounded-md border border-[#c99d46] bg-[#fdf8ec] px-2.5 py-1 font-semibold text-[#8c6419] hover:bg-[#f6ead0]"
+                    >
+                      ⚡ {t("Order Motorized Track Separately →", "单独配置电动轨道 →")}
+                    </button>
+                  </div>
+                )}
+              </div>
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 {cat.controls.map((ctrl) => {
                   const selected = ctrl.id === activeControl.id;

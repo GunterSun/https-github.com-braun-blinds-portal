@@ -59,6 +59,8 @@ export function parseSmartWindowText(rawText: string, defaultCategory: ProductCa
   else if (/roller|卷帘|omega|jl\d{4}/i.test(rawText)) inferredCat = "roller-zebra";
   else if (/honeycomb|cellular|蜂巢/i.test(rawText)) inferredCat = "woven-roman";
   else if (/roman|罗马帘|bzm|btm|bsm|lm00/i.test(rawText)) inferredCat = "z-series";
+  else if (/motor(?:ized)?\s*track|电动轨/i.test(rawText)) inferredCat = "motorized-track";
+  else if (/drapery\s*rod|curtain\s*rod|窗帘杆|罗马杆|艺术杆|手动轨/i.test(rawText)) inferredCat = "drapery-rod";
   else if (/cornice|窗帘盒/i.test(rawText)) inferredCat = "cornice";
   else if (/drape|curtain|窗帘|布帘|纱帘|pinch|ripple/i.test(rawText)) inferredCat = "drapery";
 
@@ -91,6 +93,8 @@ export function parseSmartWindowText(rawText: string, defaultCategory: ProductCa
     else if (/roller|卷帘|jl\d{4}/i.test(context)) rowCat = "roller-zebra";
     else if (/honeycomb|cellular|蜂巢/i.test(context)) rowCat = "woven-roman";
     else if (/roman|罗马/i.test(context)) rowCat = "z-series";
+    else if (/motor(?:ized)?\s*track|电动轨/i.test(context)) rowCat = "motorized-track";
+    else if (/drapery\s*rod|curtain\s*rod|窗帘杆|罗马杆|艺术杆|手动轨/i.test(context)) rowCat = "drapery-rod";
     else if (/cornice|窗帘盒/i.test(context)) rowCat = "cornice";
     else if (/drape|curtain|布帘|窗帘/i.test(context)) rowCat = "drapery";
 
@@ -102,7 +106,7 @@ export function parseSmartWindowText(rawText: string, defaultCategory: ProductCa
         ? "Inside"
         : /\bom\b|outside|外装/i.test(context)
           ? "Outside"
-          : rowCat === "drapery" || rowCat === "cornice"
+          : rowCat === "drapery" || rowCat === "cornice" || rowCat === "drapery-rod" || rowCat === "motorized-track"
             ? "Outside"
             : "Inside";
 
