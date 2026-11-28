@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, use, useCallback, useEffect, useState } from "react";
+import { OrderMultiLogisticsPanel } from "@/components/OrderMultiLogisticsPanel";
 import { googleMapsUrl, ORDER_STAGES, paymentBadge, stageBadge } from "@/lib/erp-ui-helpers";
 import { formatSixteenths } from "@/lib/measurement-sixteenths";
 
@@ -455,6 +456,24 @@ export default function OrderWorkspacePage({ params }: { params: Promise<{ order
               </button>
             </form>
           )}
+        </section>
+
+        {/* Multi-Factory Dispatches & Multi-Shipment Logistics */}
+        <section className="space-y-3 rounded-2xl border border-[#dedbd3] bg-white p-5 shadow-xs">
+          <div>
+            <h2 className="font-serif text-xl text-[#143e34]">多工厂拆单与多票物流追踪 · Multi-Factory &amp; Multi-Shipment</h2>
+            <p className="mt-0.5 text-xs text-[#687871]">
+              同一笔订单可同时分派给多家工厂（如布艺厂、卷帘厂、电机轨道厂、窗帘盒厂），并分别录入多票 DHL / UPS / FedEx / 海运单号与运费关税。
+            </p>
+          </div>
+          <OrderMultiLogisticsPanel
+            orderNumber={order.orderNumber}
+            sidemark={order.projectName}
+            mode="both"
+            isZh={true}
+            isOwner={order.grandTotal !== undefined}
+            onNotify={notify}
+          />
         </section>
 
         <footer className="text-center text-[11px] text-[#718078]">

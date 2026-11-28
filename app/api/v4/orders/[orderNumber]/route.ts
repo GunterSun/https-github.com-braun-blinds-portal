@@ -3,6 +3,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { customers } from "@/db/schema";
 import { orderItems, orders, unifiedOrderAssignments } from "@/db/order-schema";
+import { orderFactoryDispatches, orderShipments } from "@/db/order-logistics-schema";
 import { getCurrentAppUser, writeAuditLog, type AppRole } from "@/lib/v4-auth";
 import { hasPermission } from "@/lib/permissions";
 
@@ -193,6 +194,8 @@ export async function DELETE(_request: NextRequest, context: { params: Promise<{
   }
 
   try {
+    await db.delete(orderShipments).where(eq(orderShipments.orderId, existing[0].id));
+    await db.delete(orderFactoryDispatches).where(eq(orderFactoryDispatches.orderId, existing[0].id));
     await db.delete(orderItems).where(eq(orderItems.orderId, existing[0].id));
     await db.delete(unifiedOrderAssignments).where(eq(unifiedOrderAssignments.orderId, existing[0].id));
     await db.delete(orders).where(eq(orders.id, existing[0].id));

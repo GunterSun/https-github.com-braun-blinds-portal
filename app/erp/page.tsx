@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Z_SERIES_CATALOG, zSeriesWholesalePrice } from "@/app/z-series-data";
+import { OrderMultiLogisticsPanel } from "@/components/OrderMultiLogisticsPanel";
 import { VisualFabricGallery } from "@/components/VisualFabricGallery";
 import { CompanyBookkeepingPage } from "@/lib/smart-agent-workspace";
 import {
@@ -3528,63 +3529,76 @@ ${
                 </div>
               )}
 
-              {drawerTab === "factory" && (
+              {(drawerTab === "factory" || drawerTab === "shipping") && (
                 <div className="space-y-3">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const txt = buildChinaFactoryPoText({
-                        orderNumber: selectedOrder.orderNumber,
-                        sidemark: selectedOrder.projectName || "TBD",
-                        customerName: selectedOrder.customerCompany || selectedOrder.customerName || "Client",
-                        shippingMode: "air",
-                        lines:
-                          selectedOrderItems.length > 0
-                            ? selectedOrderItems.map((it, idx) => ({
-                                room: it.notes || `Window ${idx + 1}`,
-                                category: it.productType,
-                                fabricCode: it.fabricCode || "Confirm SKU",
-                                style: it.style || "Standard",
-                                width: Number(it.width || 0),
-                                height: Number(it.height || 0),
-                                mount: it.mountType || "Inside",
-                                control: it.controlType || "Manual",
-                                qty: it.quantity || 1,
-                                notes: it.notes || `Order #${selectedOrder.orderNumber}`,
-                              }))
-                            : [
-                                {
-                                  room: "See attached drawing / 见加工图",
-                                  category: "Custom Window Treatment",
-                                  fabricCode: "Confirm SKU",
-                                  style: "Standard",
-                                  width: 0,
-                                  height: 0,
-                                  mount: "Inside",
-                                  control: "Confirm Control",
-                                  qty: 1,
-                                  notes: `Order #${selectedOrder.orderNumber}`,
-                                },
-                              ],
-                      });
-                      await navigator.clipboard.writeText(txt);
-                      notify(t("中英文广州工厂生产单模板已复制", "Bilingual Factory PO template copied"));
-                    }}
-                    className="w-full rounded-xl bg-[#d6aa58] px-4 py-2.5 font-bold text-[#143e34]"
-                  >
-                    📋 {t("一键复制中英文广州工厂生产单", "Copy Bilingual Guangzhou Factory PO")}
-                  </button>
-                  <div className="grid gap-2">
-                    <a href="/manufacturing-drawing" className="rounded-xl border border-[#dfe6e1] p-3 font-semibold text-[#143e34] hover:bg-[#f2f7f4]">📐 {t("双语加工图制作 →", "Bilingual Drawings →")}</a>
-                    <a href="/factory-work-orders" className="rounded-xl border border-[#dfe6e1] p-3 font-semibold text-[#143e34] hover:bg-[#f2f7f4]">🏭 {t("工厂生产单与运费记录 →", "Factory Work Orders →")}</a>
-                  </div>
-                </div>
-              )}
+                  {drawerTab === "factory" && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const txt = buildChinaFactoryPoText({
+                          orderNumber: selectedOrder.orderNumber,
+                          sidemark: selectedOrder.projectName || "TBD",
+                          customerName: selectedOrder.customerCompany || selectedOrder.customerName || "Client",
+                          shippingMode: "air",
+                          lines:
+                            selectedOrderItems.length > 0
+                              ? selectedOrderItems.map((it, idx) => ({
+                                  room: it.notes || `Window ${idx + 1}`,
+                                  category: it.productType,
+                                  fabricCode: it.fabricCode || "Confirm SKU",
+                                  style: it.style || "Standard",
+                                  width: Number(it.width || 0),
+                                  height: Number(it.height || 0),
+                                  mount: it.mountType || "Inside",
+                                  control: it.controlType || "Manual",
+                                  qty: it.quantity || 1,
+                                  notes: it.notes || `Order #${selectedOrder.orderNumber}`,
+                                }))
+                              : [
+                                  {
+                                    room: "See attached drawing / 见加工图",
+                                    category: "Custom Window Treatment",
+                                    fabricCode: "Confirm SKU",
+                                    style: "Standard",
+                                    width: 0,
+                                    height: 0,
+                                    mount: "Inside",
+                                    control: "Confirm Control",
+                                    qty: 1,
+                                    notes: `Order #${selectedOrder.orderNumber}`,
+                                  },
+                                ],
+                        });
+                        await navigator.clipboard.writeText(txt);
+                        notify(t("中英文广州工厂生产单模板已复制", "Bilingual Factory PO template copied"));
+                      }}
+                      className="w-full rounded-xl bg-[#d6aa58] px-4 py-2.5 font-bold text-[#143e34]"
+                    >
+                      📋 {t("一键复制中英文广州工厂生产单", "Copy Bilingual Guangzhou Factory PO")}
+                    </button>
+                  )}
 
-              {drawerTab === "shipping" && (
-                <div className="grid gap-2">
-                  <a href="/fulfillment-admin" className="rounded-xl border border-[#dfe6e1] p-3 font-semibold text-[#143e34] hover:bg-[#f2f7f4]">📦 {t("DHL 物流追踪与仓库自提签收 →", "Fulfillment, DHL & Warehouse Pickup →")}</a>
-                  <a href="/shipping" className="rounded-xl border border-[#dfe6e1] p-3 font-semibold text-[#143e34] hover:bg-[#f2f7f4]">🚚 {t("多箱运费报价与面单 →", "Shipping Rates & Labels →")}</a>
+                  <OrderMultiLogisticsPanel
+                    orderNumber={selectedOrder.orderNumber}
+                    sidemark={selectedOrder.projectName}
+                    mode={drawerTab === "factory" ? "factory" : "shipping"}
+                    isZh={isZh}
+                    isOwner={user?.role === "owner"}
+                    onNotify={notify}
+                    onSwitchToShipping={() => setDrawerTab("shipping")}
+                  />
+
+                  {drawerTab === "factory" ? (
+                    <div className="grid gap-2">
+                      <a href="/manufacturing-drawing" className="rounded-xl border border-[#dfe6e1] p-3 font-semibold text-[#143e34] hover:bg-[#f2f7f4]">📐 {t("双语加工图制作 →", "Bilingual Drawings →")}</a>
+                      <a href="/factory-work-orders" className="rounded-xl border border-[#dfe6e1] p-3 font-semibold text-[#143e34] hover:bg-[#f2f7f4]">🏭 {t("工厂生产单与运费记录 →", "Factory Work Orders →")}</a>
+                    </div>
+                  ) : (
+                    <div className="grid gap-2">
+                      <a href="/fulfillment-admin" className="rounded-xl border border-[#dfe6e1] p-3 font-semibold text-[#143e34] hover:bg-[#f2f7f4]">📦 {t("DHL 物流追踪与仓库自提签收 →", "Fulfillment, DHL & Warehouse Pickup →")}</a>
+                      <a href="/shipping" className="rounded-xl border border-[#dfe6e1] p-3 font-semibold text-[#143e34] hover:bg-[#f2f7f4]">🚚 {t("多箱运费报价与面单 →", "Shipping Rates & Labels →")}</a>
+                    </div>
+                  )}
                 </div>
               )}
 

@@ -1,0 +1,780 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { LEAD_TIME_PRESETS } from "@/lib/us-storefront-catalog";
+
+export type OrderFactoryDispatch = {
+  id: number;
+  orderId: number;
+  orderNumber: string;
+  factoryName: string;
+  factoryCode: string;
+  factoryOrderNumber: string;
+  productScope: string;
+  status: string;
+  leadTime: string;
+  expectedCompletionAt: string | null;
+  factoryCostAmount: number;
+  factoryCostCurrency: string;
+  notes: string;
+  createdAt: string;
+};
+
+export type OrderShipment = {
+  id: number;
+  orderId: number;
+  orderNumber: string;
+  dispatchId: number | null;
+  factoryName: string;
+  carrier: string;
+  trackingNumber: string;
+  shippingMode: string;
+  boxCount: number;
+  packageContents: string;
+  freightCost: number;
+  dutyCost: number;
+  currency: string;
+  status: string;
+  shippedAt: string | null;
+  eta: string | null;
+  receivedAt: string | null;
+  notes: string;
+  createdAt: string;
+};
+
+type LogisticsSummary = {
+  factoryCount: number;
+  completedFactories: number;
+  shipmentCount: number;
+  arrivedShipments: number;
+  totalBoxes: number;
+  factoryCostUsd: number;
+  factoryCostCny: number;
+  freightDutyUsd: number;
+  freightDutyCny: number;
+};
+
+const FACTORY_STATUS_OPTIONS = [
+  { value: "queued", zh: "待排产", en: "Queued" },
+  { value: "in_production", zh: "生产中", en: "In Production" },
+  { value: "qc", zh: "质检 QC", en: "QC" },
+  { value: "completed", zh: "已完工", en: "Completed" },
+  { value: "shipped", zh: "已发货", en: "Shipped" },
+  { value: "received", zh: "已到仓", en: "Received" },
+  { value: "cancelled", zh: "已取消", en: "Cancelled" },
+] as const;
+
+const SHIPMENT_STATUS_OPTIONS = [
+  { value: "planned", zh: "计划发货", en: "Planned" },
+  { value: "shipped", zh: "已发出", en: "Shipped" },
+  { value: "in_transit", zh: "跨境在途", en: "In Transit" },
+  { value: "customs", zh: "清关中", en: "Customs" },
+  { value: "arrived_warehouse", zh: "已到 Ontario 仓", en: "Arrived Warehouse" },
+  { value: "delivered", zh: "已签收交付", en: "Delivered" },
+  { value: "exception", zh: "物流异常", en: "Exception" },
+] as const;
+
+const FACTORY_PRESETS = [
+  { name: "广州臻品布艺/罗马帘厂", scope: "布艺帘 / 罗马帘" },
+  { name: "佛山卷帘/斑马帘/蜂巢帘厂", scope: "卷帘 / 斑马帘 / 蜂巢帘" },
+  { name: "AOK/NOVO 电机与轨道厂", scope: "电动轨道 / 手动杆 / 电机 / 遥控器 / Hub" },
+  { name: "定制窗帘盒加工厂", scope: "定制窗帘盒 Cornice" },
+];
+
+const CARRIER_PRESETS = [
+  "DHL Express",
+  "UPS",
+  "FedEx",
+  "Ocean Freight / 海运",
+  "Air Freight / 空运专线",
+  "SF Express / 顺丰国际",
+  "Local Delivery / 本地派送",
+];
+
+function carrierTrackUrl(carrier: string, tracking: string): string | null {
+  const tr = tracking.trim();
+  if (!tr) return null;
+  const c = carrier.toLowerCase();
+  if (c.includes("dhl")) return `https://www.dhl.com/us-en/home/tracking.html?tracking-id=${encodeURIComponent(tr)}`;
+  if (c.includes("ups")) return `https://www.ups.com/track?tracknum=${encodeURIComponent(tr)}`;
+  if (c.includes("fedex")) return `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(tr)}`;
+  return null;
+}
+
+export function OrderMultiLogisticsPanel({
+  orderNumber,
+  sidemark,
+  mode = "both",
+  isZh = true,
+  isOwner = true,
+  onNotify,
+  onSwitchToShipping,
+}: {
+  orderNumber: string;
+  sidemark?: string;
+  mode?: "factory" | "shipping" | "both";
+  isZh?: boolean;
+  isOwner?: boolean;
+  onNotify?: (msg: string) => void;
+  onSwitchToShipping?: () => void;
+}) {
+  const t = (zh: string, en: string) => (isZh ? zh : en);
+  const [dispatches, setDispatches] = useState<OrderFactoryDispatch[]>([]);
+  const [shipments, setShipments] = useState<OrderShipment[]>([]);
+  const [summary, setSummary] = useState<LogisticsSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  const [factoryForm, setFactoryForm] = useState({
+    factoryName: "",
+    factoryOrderNumber: "",
+    productScope: "",
+    leadTime: LEAD_TIME_PRESETS[2],
+    expectedCompletionAt: "",
+    factoryCostAmount: "",
+    factoryCostCurrency: "USD",
+    notes: "",
+  });
+
+  const [shipForm, setShipForm] = useState({
+    dispatchId: "",
+    factoryName: "",
+    carrier: "DHL Express",
+    trackingNumber: "",
+    shippingMode: "air",
+    boxCount: "1",
+    packageContents: "",
+    freightCost: "",
+    dutyCost: "",
+    currency: "USD",
+    status: "in_transit",
+    eta: "",
+    notes: "",
+  });
+
+  const emit = (msg: string) => {
+    if (onNotify) onNotify(msg);
+  };
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/v4/orders/${encodeURIComponent(orderNumber)}/logistics`, { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setDispatches(data.dispatches || []);
+        setShipments(data.shipments || []);
+        setSummary(data.summary || null);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [orderNumber]);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => void load());
+    return () => cancelAnimationFrame(frame);
+  }, [load]);
+
+  const addFactory = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!factoryForm.factoryName.trim()) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/v4/orders/${encodeURIComponent(orderNumber)}/logistics`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "factory",
+          ...factoryForm,
+          factoryCostAmount: Number(factoryForm.factoryCostAmount) || 0,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || t("添加工厂失败", "Failed to add factory"));
+      setFactoryForm({
+        factoryName: "",
+        factoryOrderNumber: "",
+        productScope: "",
+        leadTime: LEAD_TIME_PRESETS[2],
+        expectedCompletionAt: "",
+        factoryCostAmount: "",
+        factoryCostCurrency: "USD",
+        notes: "",
+      });
+      emit(t(`已为订单 #${orderNumber} 添加拆单工厂：${data.dispatch?.factoryName}`, `Added factory ${data.dispatch?.factoryName}`));
+      await load();
+    } catch (err) {
+      emit(err instanceof Error ? err.message : t("添加失败", "Failed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const updateFactoryStatus = async (id: number, status: string) => {
+    try {
+      const res = await fetch(`/api/v4/orders/${encodeURIComponent(orderNumber)}/logistics`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "factory", id, status }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || "Failed");
+      setDispatches((prev) => prev.map((d) => (d.id === id ? { ...d, status } : d)));
+      emit(t("工厂生产进度已更新", "Factory status updated"));
+    } catch (err) {
+      emit(err instanceof Error ? err.message : t("更新失败", "Error"));
+    }
+  };
+
+  const deleteFactory = async (id: number, name: string) => {
+    if (!window.confirm(t(`确认删除工厂拆单「${name}」？`, `Delete factory dispatch "${name}"?`))) return;
+    const res = await fetch(`/api/v4/orders/${encodeURIComponent(orderNumber)}/logistics?type=factory&id=${id}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      emit(t("工厂拆单已删除", "Factory dispatch deleted"));
+      await load();
+    }
+  };
+
+  const addShipment = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/v4/orders/${encodeURIComponent(orderNumber)}/logistics`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "shipment",
+          ...shipForm,
+          dispatchId: shipForm.dispatchId ? Number(shipForm.dispatchId) : null,
+          boxCount: Number(shipForm.boxCount) || 1,
+          freightCost: Number(shipForm.freightCost) || 0,
+          dutyCost: Number(shipForm.dutyCost) || 0,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || t("添加物流失败", "Failed to add shipment"));
+      setShipForm({
+        dispatchId: "",
+        factoryName: "",
+        carrier: "DHL Express",
+        trackingNumber: "",
+        shippingMode: "air",
+        boxCount: "1",
+        packageContents: "",
+        freightCost: "",
+        dutyCost: "",
+        currency: "USD",
+        status: "in_transit",
+        eta: "",
+        notes: "",
+      });
+      emit(t(`已添加物流单：${data.shipment?.carrier} ${data.shipment?.trackingNumber || ""}`, `Added shipment ${data.shipment?.trackingNumber || ""}`));
+      await load();
+    } catch (err) {
+      emit(err instanceof Error ? err.message : t("添加失败", "Failed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const updateShipmentStatus = async (id: number, status: string) => {
+    try {
+      const res = await fetch(`/api/v4/orders/${encodeURIComponent(orderNumber)}/logistics`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "shipment", id, status }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || "Failed");
+      setShipments((prev) => prev.map((s) => (s.id === id ? { ...s, status } : s)));
+      emit(t("物流包裹状态已更新", "Shipment status updated"));
+    } catch (err) {
+      emit(err instanceof Error ? err.message : t("更新失败", "Error"));
+    }
+  };
+
+  const deleteShipment = async (id: number) => {
+    if (!window.confirm(t("确认删除该条物流包裹记录？", "Delete this shipment record?"))) return;
+    const res = await fetch(`/api/v4/orders/${encodeURIComponent(orderNumber)}/logistics?type=shipment&id=${id}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      emit(t("物流记录已删除", "Shipment deleted"));
+      await load();
+    }
+  };
+
+  const showFactory = mode === "factory" || mode === "both";
+  const showShipping = mode === "shipping" || mode === "both";
+
+  return (
+    <div className="space-y-4 text-xs">
+      {/* Live Rollup Summary Strip */}
+      {summary && (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="rounded-xl border border-[#dfe6e1] bg-[#f8faf8] p-2.5">
+            <div className="text-[10px] text-[#6d7b75]">{t("拆单工厂数", "Factories")}</div>
+            <div className="mt-0.5 font-serif text-lg font-bold text-[#143e34]">
+              {summary.completedFactories}/{summary.factoryCount} <span className="font-sans text-[10px] font-normal text-[#6d7b75]">{t("已完工/发", "done")}</span>
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#dfe6e1] bg-[#f8faf8] p-2.5">
+            <div className="text-[10px] text-[#6d7b75]">{t("跨境物流票数", "Shipments")}</div>
+            <div className="mt-0.5 font-serif text-lg font-bold text-[#143e34]">
+              {summary.arrivedShipments}/{summary.shipmentCount} <span className="font-sans text-[10px] font-normal text-[#6d7b75]">{t("已到仓", "arrived")}</span>
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#dfe6e1] bg-[#f8faf8] p-2.5">
+            <div className="text-[10px] text-[#6d7b75]">{t("总包裹箱数", "Total Boxes")}</div>
+            <div className="mt-0.5 font-serif text-lg font-bold text-[#143e34]">{summary.totalBoxes}</div>
+          </div>
+          {isOwner && (
+            <div className="rounded-xl border border-[#e6d5a9] bg-[#fdfaf1] p-2.5">
+              <div className="text-[10px] text-[#876a2a]">{t("工厂+物流总成本", "Factory + Freight")}</div>
+              <div className="mt-0.5 font-mono text-xs font-bold text-[#143e34]">
+                ${(summary.factoryCostUsd + summary.freightDutyUsd).toFixed(2)}
+                {summary.factoryCostCny + summary.freightDutyCny > 0 && (
+                  <span className="ml-1 text-[#8c6419]">+ ¥{(summary.factoryCostCny + summary.freightDutyCny).toFixed(0)}</span>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className={mode === "both" ? "grid gap-5 lg:grid-cols-2" : "space-y-4"}>
+        {/* ==================== MULTI-FACTORY DISPATCHES ==================== */}
+        {showFactory && (
+          <section className="space-y-3 rounded-2xl border border-[#dfe6e1] bg-white p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-serif text-base font-bold text-[#143e34]">
+                  🏭 {t(`多工厂拆单生产 (${dispatches.length} 家)`, `Multi-Factory Dispatches (${dispatches.length})`)}
+                </h3>
+                <p className="text-[11px] text-[#6d7b75]">
+                  {t("同一订单可按品类拆给多家工厂分别排产、记录独立单号、工期与出厂成本。", "Split one order across multiple factories with independent POs, lead times, and statuses.")}
+                </p>
+              </div>
+            </div>
+
+            {loading ? (
+              <div className="py-4 text-center text-[#7c8a84]">{t("读取工厂拆单中…", "Loading factories…")}</div>
+            ) : dispatches.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[#cfd7d2] bg-[#fafbfa] p-4 text-center text-[#7c8a84]">
+                {t("暂未分配工厂。可在下方点快捷标签或手填工厂名，添加第 1 家、第 2 家…工厂。", "No factories assigned yet. Add one or more factories below.")}
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {dispatches.map((d, idx) => {
+                  const linkedShipments = shipments.filter((s) => s.dispatchId === d.id);
+                  return (
+                    <div key={d.id} className="rounded-xl border border-[#e3eae6] bg-[#fafbfa] p-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded bg-[#143e34] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                              F{idx + 1}
+                            </span>
+                            <strong className="text-sm text-[#143e34]">{d.factoryName}</strong>
+                            {d.factoryOrderNumber && (
+                              <span className="rounded bg-[#fdf4df] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#8c6115]">
+                                PO: {d.factoryOrderNumber}
+                              </span>
+                            )}
+                          </div>
+                          {d.productScope && (
+                            <div className="mt-1 font-semibold text-[#354c43]">📦 {d.productScope}</div>
+                          )}
+                          <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-[#6d7b75]">
+                            {d.leadTime && <span>⏱ {d.leadTime}</span>}
+                            {d.expectedCompletionAt && <span>📅 {t("预计完工", "Est.")} {d.expectedCompletionAt}</span>}
+                            {isOwner && Number(d.factoryCostAmount) > 0 && (
+                              <span className="font-mono font-bold text-[#143e34]">
+                                {d.factoryCostCurrency === "CNY" ? "¥" : "$"}
+                                {Number(d.factoryCostAmount).toFixed(2)}
+                              </span>
+                            )}
+                            <span>🚚 {t(`关联 ${linkedShipments.length} 票物流`, `${linkedShipments.length} shipments`)}</span>
+                          </div>
+                          {d.notes && <div className="mt-1 text-[11px] text-[#7c8a84]">{d.notes}</div>}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            value={d.status}
+                            onChange={(e) => void updateFactoryStatus(d.id, e.target.value)}
+                            className="rounded-lg border border-[#cfd7d2] bg-white px-2 py-1 text-[11px] font-bold text-[#143e34]"
+                          >
+                            {FACTORY_STATUS_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {isZh ? opt.zh : opt.en}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            title={t("删除此工厂拆单", "Delete factory")}
+                            onClick={() => void deleteFactory(d.id, d.factoryName)}
+                            className="rounded px-1.5 py-1 font-bold text-[#b4432a] hover:bg-[#fdeee9]"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-2 border-t border-[#e8eeea] pt-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShipForm((prev) => ({
+                              ...prev,
+                              dispatchId: String(d.id),
+                              factoryName: d.factoryName,
+                              packageContents: d.productScope || prev.packageContents,
+                            }));
+                            if (onSwitchToShipping) onSwitchToShipping();
+                          }}
+                          className="rounded-lg border border-[#c99d46] bg-[#fdf8ec] px-2.5 py-1 text-[11px] font-bold text-[#8c6419] hover:bg-[#f6ead0]"
+                        >
+                          + {t("为该工厂录入一票物流", "Add Shipment for This Factory")}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Quick Add Factory Form */}
+            <form onSubmit={addFactory} className="space-y-2 border-t border-[#edf1ee] pt-3">
+              <div className="text-[11px] font-bold text-[#9b7630]">
+                + {t("新增拆单工厂（可无限添加多家）", "Add Factory Dispatch")}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {FACTORY_PRESETS.map((preset) => (
+                  <button
+                    key={preset.name}
+                    type="button"
+                    onClick={() =>
+                      setFactoryForm((prev) => ({
+                        ...prev,
+                        factoryName: preset.name,
+                        productScope: prev.productScope || preset.scope,
+                      }))
+                    }
+                    className="rounded-full border border-[#d6ddd9] bg-[#f4f7f5] px-2.5 py-1 text-[10px] font-semibold text-[#143e34] hover:border-[#143e34]"
+                  >
+                    + {preset.name}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  required
+                  value={factoryForm.factoryName}
+                  onChange={(e) => setFactoryForm({ ...factoryForm, factoryName: e.target.value })}
+                  placeholder={t("工厂名称 *", "Factory Name *")}
+                  className="rounded-lg border border-[#cfd7d2] px-2.5 py-1.5"
+                />
+                <input
+                  value={factoryForm.factoryOrderNumber}
+                  onChange={(e) => setFactoryForm({ ...factoryForm, factoryOrderNumber: e.target.value })}
+                  placeholder={t("工厂生产单号 / PO#", "Factory PO #")}
+                  className="rounded-lg border border-[#cfd7d2] px-2.5 py-1.5"
+                />
+                <input
+                  value={factoryForm.productScope}
+                  onChange={(e) => setFactoryForm({ ...factoryForm, productScope: e.target.value })}
+                  placeholder={t("负责品类/窗位（如 客厅布艺+主卧罗马帘）", "Assigned products / windows")}
+                  className="col-span-2 rounded-lg border border-[#cfd7d2] px-2.5 py-1.5"
+                />
+                <input
+                  list="multi-factory-lead-times"
+                  value={factoryForm.leadTime}
+                  onChange={(e) => setFactoryForm({ ...factoryForm, leadTime: e.target.value })}
+                  placeholder={t("该厂工期（可手填）", "Lead Time")}
+                  className="rounded-lg border border-[#cfd7d2] px-2.5 py-1.5"
+                />
+                <datalist id="multi-factory-lead-times">
+                  {LEAD_TIME_PRESETS.map((lt) => (
+                    <option key={lt} value={lt} />
+                  ))}
+                </datalist>
+                <input
+                  type="date"
+                  value={factoryForm.expectedCompletionAt}
+                  onChange={(e) => setFactoryForm({ ...factoryForm, expectedCompletionAt: e.target.value })}
+                  title={t("预计完工日", "Expected completion date")}
+                  className="rounded-lg border border-[#cfd7d2] px-2.5 py-1.5"
+                />
+                {isOwner && (
+                  <div className="col-span-2 flex gap-1.5">
+                    <select
+                      value={factoryForm.factoryCostCurrency}
+                      onChange={(e) => setFactoryForm({ ...factoryForm, factoryCostCurrency: e.target.value })}
+                      className="w-20 rounded-lg border border-[#cfd7d2] bg-white px-2 py-1.5"
+                    >
+                      <option value="USD">USD</option>
+                      <option value="CNY">CNY</option>
+                    </select>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={factoryForm.factoryCostAmount}
+                      onChange={(e) => setFactoryForm({ ...factoryForm, factoryCostAmount: e.target.value })}
+                      placeholder={t("工厂出厂成本（选填）", "Factory Cost (optional)")}
+                      className="flex-1 rounded-lg border border-[#cfd7d2] px-2.5 py-1.5"
+                    />
+                  </div>
+                )}
+                <input
+                  value={factoryForm.notes}
+                  onChange={(e) => setFactoryForm({ ...factoryForm, notes: e.target.value })}
+                  placeholder={t("工厂对接人 / 备注", "Factory contact / notes")}
+                  className="col-span-2 rounded-lg border border-[#cfd7d2] px-2.5 py-1.5"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full rounded-lg bg-[#143e34] py-2 font-bold text-white hover:bg-[#1e5749] disabled:opacity-45"
+              >
+                {busy ? t("保存中…", "Saving…") : `+ ${t("添加工厂拆单 (写入 D1)", "Add Factory Dispatch (D1)")}`}
+              </button>
+            </form>
+          </section>
+        )}
+
+        {/* ==================== MULTI-SHIPMENT LOGISTICS ==================== */}
+        {showShipping && (
+          <section className="space-y-3 rounded-2xl border border-[#dfe6e1] bg-white p-4">
+            <div>
+              <h3 className="font-serif text-base font-bold text-[#143e34]">
+                ✈️ {t(`多票跨境与本地物流 (${shipments.length} 票)`, `Multi-Shipment Logistics (${shipments.length})`)}
+              </h3>
+              <p className="text-[11px] text-[#6d7b75]">
+                {t("同一订单可录入多票 DHL / UPS / FedEx / 海运单号，分别追踪到仓状态、箱数与运费关税。", "Track multiple DHL, UPS, FedEx, or Ocean shipments per order with box counts, freight, and duty.")}
+              </p>
+            </div>
+
+            {loading ? (
+              <div className="py-4 text-center text-[#7c8a84]">{t("读取物流记录中…", "Loading shipments…")}</div>
+            ) : shipments.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[#cfd7d2] bg-[#fafbfa] p-4 text-center text-[#7c8a84]">
+                {t("暂未录入物流运单。可在下方添加第 1 票、第 2 票…运单。", "No shipments recorded yet. Add one or more shipments below.")}
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {shipments.map((s, idx) => {
+                  const trackUrl = carrierTrackUrl(s.carrier, s.trackingNumber);
+                  return (
+                    <div key={s.id} className="rounded-xl border border-[#e3eae6] bg-[#fafbfa] p-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded bg-[#d6aa58] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#143e34]">
+                              S{idx + 1}
+                            </span>
+                            <strong className="text-sm text-[#143e34]">{s.carrier}</strong>
+                            <span className="rounded bg-[#eef5f1] px-1.5 py-0.5 text-[10px] font-semibold text-[#17603f]">
+                              {s.shippingMode === "ocean" ? t("海运", "Ocean") : s.shippingMode === "local" ? t("本地", "Local") : t("空运", "Air")} · {s.boxCount}{t("箱", " box")}
+                            </span>
+                          </div>
+                          {s.trackingNumber && (
+                            <div className="mt-1 font-mono text-xs font-bold text-[#143e34]">
+                              {trackUrl ? (
+                                <a href={trackUrl} target="_blank" rel="noreferrer" className="text-[#1f5b49] underline">
+                                  #{s.trackingNumber} ({t("官网查件", "Track")} ↗)
+                                </a>
+                              ) : (
+                                `#${s.trackingNumber}`
+                              )}
+                            </div>
+                          )}
+                          <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-[#6d7b75]">
+                            {s.factoryName && <span>🏭 {s.factoryName}</span>}
+                            {s.packageContents && <span>📦 {s.packageContents}</span>}
+                            {s.eta && <span>📅 ETA {s.eta}</span>}
+                            {isOwner && (Number(s.freightCost) > 0 || Number(s.dutyCost) > 0) && (
+                              <span className="font-mono font-bold text-[#143e34]">
+                                {t("运费", "Freight")} {s.currency === "CNY" ? "¥" : "$"}
+                                {Number(s.freightCost).toFixed(2)}
+                                {Number(s.dutyCost) > 0
+                                  ? ` + ${t("关税", "Duty")} ${s.currency === "CNY" ? "¥" : "$"}${Number(s.dutyCost).toFixed(2)}`
+                                  : ""}
+                              </span>
+                            )}
+                          </div>
+                          {s.notes && <div className="mt-1 text-[11px] text-[#7c8a84]">{s.notes}</div>}
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            value={s.status}
+                            onChange={(e) => void updateShipmentStatus(s.id, e.target.value)}
+                            className="rounded-lg border border-[#cfd7d2] bg-white px-2 py-1 text-[11px] font-bold text-[#143e34]"
+                          >
+                            {SHIPMENT_STATUS_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {isZh ? opt.zh : opt.en}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            title={t("删除此物流单", "Delete shipment")}
+                            onClick={() => void deleteShipment(s.id)}
+                            className="rounded px-1.5 py-1 font-bold text-[#b4432a] hover:bg-[#fdeee9]"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-2 border-t border-[#e8eeea] pt-2">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const txt = `Hi! Update on Order #${orderNumber}${sidemark ? ` (${sidemark})` : ""}: Shipment ${s.carrier}${s.trackingNumber ? ` #${s.trackingNumber}` : ""} (${s.boxCount} box${s.boxCount > 1 ? "es" : ""}${s.packageContents ? ` - ${s.packageContents}` : ""}) is currently "${s.status.replaceAll("_", " ")}"${s.eta ? ` (ETA ${s.eta})` : ""}.`;
+                            await navigator.clipboard.writeText(txt);
+                            emit(t("该票物流进度通知已复制", "Shipment update copied!"));
+                          }}
+                          className="rounded-lg bg-[#fdf8ec] px-2.5 py-1 text-[11px] font-semibold text-[#8c6419] hover:bg-[#f6ead0]"
+                        >
+                          📋 {t("复制物流通知", "Copy Update SMS")}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Quick Add Shipment Form */}
+            <form onSubmit={addShipment} className="space-y-2 border-t border-[#edf1ee] pt-3">
+              <div className="text-[11px] font-bold text-[#9b7630]">
+                + {t("新增一票物流运单（可无限添加多票）", "Add Shipment / Tracking #")}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={shipForm.dispatchId}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    const found = dispatches.find((d) => String(d.id) === id);
+                    setShipForm({
+                      ...shipForm,
+                      dispatchId: id,
+                      factoryName: found ? found.factoryName : shipForm.factoryName,
+                      packageContents: found && !shipForm.packageContents ? found.productScope : shipForm.packageContents,
+                    });
+                  }}
+                  className="col-span-2 rounded-lg border border-[#cfd7d2] bg-white px-2.5 py-1.5"
+                >
+                  <option value="">{t("关联发货工厂（可选，默认整单/手动填）", "Link to Factory (optional)")}</option>
+                  {dispatches.map((d, idx) => (
+                    <option key={d.id} value={d.id}>
+                      F{idx + 1} · {d.factoryName} {d.productScope ? `(${d.productScope})` : ""}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  list="multi-carrier-presets"
+                  required
+                  value={shipForm.carrier}
+                  onChange={(e) => setShipForm({ ...shipForm, carrier: e.target.value })}
+                  placeholder={t("物流承运商 *", "Carrier *")}
+                  className="rounded-lg border border-[#cfd7d2] px-2.5 py-1.5"
+                />
+                <datalist id="multi-carrier-presets">
+                  {CARRIER_PRESETS.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+                <input
+                  value={shipForm.trackingNumber}
+                  onChange={(e) => setShipForm({ ...shipForm, trackingNumber: e.target.value })}
+                  placeholder={t("Tracking 运单号", "Tracking Number")}
+                  className="rounded-lg border border-[#cfd7d2] px-2.5 py-1.5 font-mono"
+                />
+                <select
+                  value={shipForm.shippingMode}
+                  onChange={(e) => setShipForm({ ...shipForm, shippingMode: e.target.value })}
+                  className="rounded-lg border border-[#cfd7d2] bg-white px-2.5 py-1.5"
+                >
+                  <option value="air">{t("空运 Air Express", "Air Express")}</option>
+                  <option value="ocean">{t("海运 Ocean Freight", "Ocean Freight")}</option>
+                  <option value="local">{t("本地配送 Local", "Local Delivery")}</option>
+                </select>
+                <div className="flex gap-1.5">
+                  <input
+                    type="number"
+                    min={1}
+                    value={shipForm.boxCount}
+                    onChange={(e) => setShipForm({ ...shipForm, boxCount: e.target.value })}
+                    placeholder={t("箱数", "Boxes")}
+                    className="w-20 rounded-lg border border-[#cfd7d2] px-2 py-1.5"
+                  />
+                  <input
+                    type="date"
+                    value={shipForm.eta}
+                    onChange={(e) => setShipForm({ ...shipForm, eta: e.target.value })}
+                    title="ETA"
+                    className="min-w-0 flex-1 rounded-lg border border-[#cfd7d2] px-2 py-1.5"
+                  />
+                </div>
+                <input
+                  value={shipForm.packageContents}
+                  onChange={(e) => setShipForm({ ...shipForm, packageContents: e.target.value })}
+                  placeholder={t("本票货物清单（如 电动轨道 1管 + 电机 4台）", "Package contents (e.g. Tracks + 4 Motors)")}
+                  className="col-span-2 rounded-lg border border-[#cfd7d2] px-2.5 py-1.5"
+                />
+                {isOwner && (
+                  <div className="col-span-2 flex gap-1.5">
+                    <select
+                      value={shipForm.currency}
+                      onChange={(e) => setShipForm({ ...shipForm, currency: e.target.value })}
+                      className="w-20 rounded-lg border border-[#cfd7d2] bg-white px-2 py-1.5"
+                    >
+                      <option value="USD">USD</option>
+                      <option value="CNY">CNY</option>
+                    </select>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={shipForm.freightCost}
+                      onChange={(e) => setShipForm({ ...shipForm, freightCost: e.target.value })}
+                      placeholder={t("运费", "Freight")}
+                      className="flex-1 rounded-lg border border-[#cfd7d2] px-2.5 py-1.5"
+                    />
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={shipForm.dutyCost}
+                      onChange={(e) => setShipForm({ ...shipForm, dutyCost: e.target.value })}
+                      placeholder={t("关税/清关", "Duty")}
+                      className="flex-1 rounded-lg border border-[#cfd7d2] px-2.5 py-1.5"
+                    />
+                  </div>
+                )}
+                <input
+                  value={shipForm.notes}
+                  onChange={(e) => setShipForm({ ...shipForm, notes: e.target.value })}
+                  placeholder={t("清关 / 到仓 / 备注", "Customs / arrival notes")}
+                  className="col-span-2 rounded-lg border border-[#cfd7d2] px-2.5 py-1.5"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full rounded-lg bg-[#d6aa58] py-2 font-bold text-[#143e34] hover:bg-[#e5be6d] disabled:opacity-45"
+              >
+                {busy ? t("保存中…", "Saving…") : `+ ${t("添加物流单 (写入 D1)", "Add Shipment (D1)")}`}
+              </button>
+            </form>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
