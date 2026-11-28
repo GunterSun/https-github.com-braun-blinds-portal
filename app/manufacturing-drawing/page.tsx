@@ -1,7 +1,415 @@
 "use client";
-import Link from"next/link";import{useEffect,useMemo,useState}from"react";
-type Value={fieldKey:string;wholeInches:number;fractionSixteenths:number};type Version={id:number;version:number;productType:string;mountType:string;controlSide:string;status:string;values:Value[];mediaCount:number;notes:string;obstacleNotes:string};type Win={id:number;code:string;versions:Version[]};type Room={id:number;name:string;windows:Win[]};type Property={id:number;name:string;address:string;rooms:Room[]};
-const f=(v:Value)=>v.fractionSixteenths?`${v.wholeInches} ${v.fractionSixteenths}/16”`:`${v.wholeInches}”`;
-const field:Record<string,string>={width_left:"左宽 / Width L",width_center:"中宽 / Width C",width_right:"右宽 / Width R",height_left:"左高 / Height L",height_center:"中高 / Height C",height_right:"右高 / Height R",depth:"深度 / Depth",ceiling_height:"天花高度 / Ceiling",sill_height:"窗台高度 / Sill",floor_clearance:"离地 / Floor clearance",handle_projection:"把手突出 / Handle projection",return_left:"左回位 / Left return",return_right:"右回位 / Right return",overlap_left:"左重叠 / Left overlap",overlap_right:"右重叠 / Right overlap",stack_back_left:"左收帘 / Left stack",stack_back_right:"右收帘 / Right stack"};
-export default function Page(){const[ps,setPs]=useState<Property[]>([]),[pid,setPid]=useState(0),[rid,setRid]=useState(0),[wid,setWid]=useState(0),[vid,setVid]=useState(0),[message,setMessage]=useState(""),[saving,setSaving]=useState(false),[fabric,setFabric]=useState(""),[productCode,setProductCode]=useState(""),[qty,setQty]=useState(1),[direction,setDirection]=useState("standard"),[seam,setSeam]=useState("none"),[lining,setLining]=useState("standard"),[hardware,setHardware]=useState(""),[motor,setMotor]=useState(""),[special,setSpecial]=useState("");useEffect(()=>{fetch("/api/v4/measure/workspace",{cache:"no-store"}).then(async r=>{if(r.status===401){location.href="/login";return}const d=await r.json();if(!r.ok)throw new Error(d.error);setPs(d.properties||[])}).catch(e=>setMessage(e instanceof Error?e.message:"无法加载 / Unable to load"))},[]);const propertyId=ps.some(x=>x.id===pid)?pid:ps[0]?.id||0,p=ps.find(x=>x.id===propertyId),rooms=p?.rooms||[],roomId=rooms.some(x=>x.id===rid)?rid:rooms[0]?.id||0,r=rooms.find(x=>x.id===roomId),windows=r?.windows||[],windowId=windows.some(x=>x.id===wid)?wid:windows[0]?.id||0,w=windows.find(x=>x.id===windowId),versions=w?.versions||[],versionId=versions.some(x=>x.id===vid)?vid:versions[0]?.id||0,v=versions.find(x=>x.id===versionId);const generated=useMemo(()=>new Date().toLocaleString(),[versionId]);const saveDraft=async()=>{if(!w||!v){setMessage("必须选择真实窗位和测量版本 / Real Window and Measurement Version required");return}setSaving(true);setMessage("");try{const res=await fetch('/api/v4/manufacturing-drawings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({windowId:w.id,measurementVersionId:v.id,fabricCode:fabric,productCode,quantity:qty,direction,seam,lining,hardware,motor,specialInstructions:special})}),d=await res.json();if(!res.ok)throw new Error(d.error||'保存失败 / Save failed');setMessage(`加工图草稿 V${d.drawing?.version||''} 已保存 / Manufacturing Drawing Draft V${d.drawing?.version||''} saved`)}catch(e){setMessage(e instanceof Error?e.message:'保存失败 / Save failed')}finally{setSaving(false)}};return <main><header><div><small>ISSUE #288 · WINDOW-LINKED</small><h1>加工制作图纸 / Manufacturing Drawing</h1><p>绑定真实窗位和精确测量版本；生产与安装使用同一 Window ID。 / Bound to the exact Window and measurement revision.</p></div><nav><button onClick={()=>window.print()}>打印 / 保存 PDF<br/>Print / Save PDF</button><Link href="/manufacturing-drawing-admin">版本管理 / Drawing Admin</Link><Link href="/field-measure">测量 / Measure</Link><Link href="/field-measure-media">照片 / Photos</Link><Link href="/hub">工作中心 / Hub</Link></nav></header>{message&&<p className="message">{message}</p>}<section className="card selectors"><label>房屋/项目 / Property<select value={propertyId} onChange={e=>{setPid(+e.target.value);setRid(0);setWid(0);setVid(0)}}>{ps.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>房间 / Room<select value={roomId} onChange={e=>{setRid(+e.target.value);setWid(0);setVid(0)}}>{rooms.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>窗位 / Window<select value={windowId} onChange={e=>{setWid(+e.target.value);setVid(0)}}>{windows.map(x=><option key={x.id} value={x.id}>{x.code}</option>)}</select></label><label>测量版本 / Measurement Version<select value={versionId} onChange={e=>setVid(+e.target.value)}>{versions.map(x=><option key={x.id} value={x.id}>V{x.version} · {x.status}</option>)}</select></label></section>{v?<><section className="card identity"><div><small>项目 / Project</small><b>{p?.name}</b><span>{p?.address||"—"}</span></div><div><small>房间 / Room</small><b>{r?.name}</b></div><div><small>窗位 / Window</small><b>{w?.code}</b><span>ID #{w?.id}</span></div><div><small>测量版本 / Measurement</small><b>V{v.version}</b><span>{v.status}</span></div><div><small>生成时间 / Generated</small><b>{generated}</b></div></section><section className="card"><h2>现场测量 / Field Measurement</h2><div className="dims">{v.values.map(x=><div key={x.fieldKey}><small>{field[x.fieldKey]||x.fieldKey}</small><b>{f(x)}</b></div>)}</div><div className="facts"><span>产品 / Product: <b>{v.productType}</b></span><span>安装 / Mount: <b>{v.mountType}</b></span><span>控制侧 / Control: <b>{v.controlSide}</b></span><span>现场照片 / Site photos: <b>{v.mediaCount||0}</b></span></div>{(v.obstacleNotes||v.notes)&&<p><b>现场备注 / Site notes:</b> {v.obstacleNotes} {v.notes}</p>}</section><section className="card production"><h2>生产加工要求 / Production Requirements</h2><label>面料/材料代码 / Fabric or Material Code<input value={fabric} onChange={e=>setFabric(e.target.value)}/></label><label>产品代码 / Product Code<input value={productCode} onChange={e=>setProductCode(e.target.value)}/></label><label>数量 / Quantity<input type="number" min="1" value={qty} onChange={e=>setQty(Math.max(1,+e.target.value||1))}/></label><label>方向 / Direction<select value={direction} onChange={e=>setDirection(e.target.value)}><option value="standard">标准 / Standard</option><option value="reverse">反向 / Reverse</option><option value="railroad">横裁 / Railroad</option></select></label><label>拼接 / Seam<select value={seam} onChange={e=>setSeam(e.target.value)}><option value="none">无 / None</option><option value="center">中拼 / Center seam</option><option value="balanced">对称拼接 / Balanced seams</option></select></label><label>衬布 / Lining<select value={lining} onChange={e=>setLining(e.target.value)}><option value="standard">标准衬布 / Standard liner</option><option value="blackout">遮光衬布 / Blackout liner</option><option value="none">无衬布 / Unlined</option></select></label><label>轨道/杆/五金 / Track, Rod & Hardware<input value={hardware} onChange={e=>setHardware(e.target.value)}/></label><label>电机/控制 / Motor & Control<input value={motor} onChange={e=>setMotor(e.target.value)}/></label><label className="wide">特殊加工说明 / Special Manufacturing Instructions<textarea value={special} onChange={e=>setSpecial(e.target.value)} placeholder="褶型、包边、拼接位置、避障、左右方向等 / Pleat, edge, seam location, obstacles, orientation…"/></label><div className="savebar"><button disabled={saving} onClick={()=>void saveDraft()}>{saving?'保存中… / Saving…':'保存加工图草稿 / Save Manufacturing Draft'}</button><span>保存后会生成新的 Drawing Version；批准和工厂分配在版本管理页完成。 / Saving creates a new Drawing Version; approve and assign factories in Drawing Admin.</span></div></section><section className="card warning"><b>生产核对 / Production Check</b><p>加工前必须核对 Window ID #{w?.id}、{w?.code}、Measurement V{v.version} 与现场照片。不得从其他窗位复制尺寸后直接生产。<br/>Before production, verify Window ID #{w?.id}, {w?.code}, Measurement V{v.version} and site photos. Never manufacture from dimensions copied from another Window without verification.</p></section></>:<section className="card empty">该窗位尚无测量版本，不能生成加工图。 / This Window has no measurement revision; manufacturing drawing is blocked.</section>}<style jsx>{styles}</style></main>}
-const styles=`main{min-height:100vh;background:#f3f0e9;color:#173c31;padding:18px;font-family:Arial,"PingFang SC",sans-serif}header,.card,.message{max-width:1120px;margin-left:auto;margin-right:auto;box-sizing:border-box}header{background:#153f34;color:white;border-radius:20px;padding:22px;display:flex;justify-content:space-between;gap:16px}header h1{margin:5px 0}header p{margin:0;color:#c9d8d2}nav{display:flex;gap:7px;flex-wrap:wrap}a,button{border:0;border-radius:9px;padding:10px 13px;background:#ddb158;color:#173f35;text-decoration:none;font-weight:800}button:disabled{opacity:.5}.message{margin-top:12px;background:#e5efe9;padding:11px}.card{margin-top:14px;background:white;border:1px solid #ddd7ca;border-radius:16px;padding:18px}.selectors,.production{display:grid;grid-template-columns:repeat(4,1fr);gap:11px}.identity{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1.3fr;gap:10px}.identity div,.dims div{display:grid;gap:4px}.identity small,.dims small{color:#6c7974}.dims{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}.dims div{background:#eef3f0;padding:10px;border-radius:9px}.dims b{font-size:18px}.facts{display:flex;gap:16px;flex-wrap:wrap;margin-top:13px}.production label,.selectors label{display:grid;gap:6px;font-size:12px;font-weight:800}.production input,.production select,.production textarea,.selectors select{width:100%;box-sizing:border-box;padding:10px;border:1px solid #bcc8c2;border-radius:8px;font:inherit}.production .wide,.savebar{grid-column:1/-1}.production textarea{min-height:100px}.savebar{display:flex;align-items:center;gap:12px;background:#eef3f0;padding:12px;border-radius:10px}.savebar span{font-size:12px}.warning{border:2px solid #d7a849;background:#fffaf0}.empty{text-align:center;padding:45px}@media(max-width:760px){main{padding:9px}header,.selectors,.production,.identity,.dims{display:grid;grid-template-columns:1fr}.production .wide,.savebar{grid-column:auto}.savebar{display:grid}}@media print{main{background:white;padding:0}header{background:white;color:#173c31;border:1px solid #bbb}header p{color:#555}nav,.selectors,.message,.savebar{display:none}.card{break-inside:avoid;border-color:#bbb}}`
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+type Value = { fieldKey: string; wholeInches: number; fractionSixteenths: number };
+type Version = {
+  id: number;
+  version: number;
+  productType: string;
+  mountType: string;
+  controlSide: string;
+  status: string;
+  values: Value[];
+  mediaCount: number;
+  notes: string;
+  obstacleNotes: string;
+};
+type Win = { id: number; code: string; versions: Version[] };
+type Room = { id: number; name: string; windows: Win[] };
+type Property = { id: number; name: string; address: string; rooms: Room[] };
+
+const f = (v: Value) => (v.fractionSixteenths ? `${v.wholeInches} ${v.fractionSixteenths}/16"` : `${v.wholeInches}"`);
+
+const field: Record<string, string> = {
+  width_left: "左宽 / Width L",
+  width_center: "中宽 / Width C",
+  width_right: "右宽 / Width R",
+  height_left: "左高 / Height L",
+  height_center: "中高 / Height C",
+  height_right: "右高 / Height R",
+  depth: "深度 / Depth",
+  ceiling_height: "天花高度 / Ceiling",
+  sill_height: "窗台高度 / Sill",
+  floor_clearance: "离地 / Floor clearance",
+  handle_projection: "把手突出 / Handle projection",
+  return_left: "左回位 / Left return",
+  return_right: "右回位 / Right return",
+  overlap_left: "左重叠 / Left overlap",
+  overlap_right: "右重叠 / Right overlap",
+  stack_back_left: "左收帘 / Left stack",
+  stack_back_right: "右收帘 / Right stack",
+};
+
+export default function ManufacturingDrawingPage() {
+  const [ps, setPs] = useState<Property[]>([]);
+  const [pid, setPid] = useState(0);
+  const [rid, setRid] = useState(0);
+  const [wid, setWid] = useState(0);
+  const [vid, setVid] = useState(0);
+  const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [fabric, setFabric] = useState("");
+  const [productCode, setProductCode] = useState("");
+  const [qty, setQty] = useState(1);
+  const [direction, setDirection] = useState("standard");
+  const [seam, setSeam] = useState("none");
+  const [lining, setLining] = useState("privacy");
+  const [hardware, setHardware] = useState("");
+  const [motor, setMotor] = useState("");
+  const [special, setSpecial] = useState("");
+
+  useEffect(() => {
+    fetch("/api/v4/measure/workspace", { cache: "no-store" })
+      .then(async (r) => {
+        if (r.status === 401) {
+          location.href = "/login";
+          return;
+        }
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error);
+        setPs(d.properties || []);
+      })
+      .catch((e) => setMessage(e instanceof Error ? e.message : "无法加载 / Unable to load"));
+  }, []);
+
+  const propertyId = ps.some((x) => x.id === pid) ? pid : ps[0]?.id || 0;
+  const p = ps.find((x) => x.id === propertyId);
+  const rooms = p?.rooms || [];
+  const roomId = rooms.some((x) => x.id === rid) ? rid : rooms[0]?.id || 0;
+  const r = rooms.find((x) => x.id === roomId);
+  const windows = r?.windows || [];
+  const windowId = windows.some((x) => x.id === wid) ? wid : windows[0]?.id || 0;
+  const w = windows.find((x) => x.id === windowId);
+  const versions = w?.versions || [];
+  const versionId = versions.some((x) => x.id === vid) ? vid : versions[0]?.id || 0;
+  const v = versions.find((x) => x.id === versionId);
+  const [generated] = useState(() => new Date().toLocaleString());
+
+  const saveDraft = async () => {
+    if (!w || !v) {
+      setMessage("必须选择真实窗位和测量版本 / Real Window and Measurement Version required");
+      return;
+    }
+    setSaving(true);
+    setMessage("");
+    try {
+      const res = await fetch("/api/v4/manufacturing-drawings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          windowId: w.id,
+          measurementVersionId: v.id,
+          fabricCode: fabric,
+          productCode,
+          quantity: qty,
+          direction,
+          seam,
+          lining,
+          hardware,
+          motor,
+          specialInstructions: special,
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "保存失败 / Save failed");
+      setMessage(`✓ 加工图草稿 V${d.drawing?.version || ""} 已保存 / Manufacturing Drawing Draft saved`);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "保存失败 / Save failed");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-[#f4f1ea] px-4 py-6 text-[#1a332b] print:bg-white print:p-0 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl space-y-5">
+        <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl bg-[#143e34] p-6 text-white shadow-sm print:border print:border-[#bbb] print:bg-white print:text-[#143e34]">
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#ecd091]">
+              BRAUN INTERNATIONAL · WINDOW-LINKED FACTORY DRAWING
+            </div>
+            <h1 className="mt-1 font-serif text-3xl">双语工厂加工制作图纸 / Manufacturing Drawing</h1>
+            <p className="mt-1 text-xs text-[#cde0d8] print:text-[#555]">
+              直连精确窗位与 1/16&quot; 测量版本；广州工厂加工与南加州安装全程共享同一 Window ID。
+            </p>
+          </div>
+          <nav className="flex flex-wrap gap-2 text-xs font-bold print:hidden">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="rounded-xl bg-[#d6aa58] px-3.5 py-2 text-[#143e34] hover:bg-[#e5be6d]"
+            >
+              🖨 打印 / 保存 PDF
+            </button>
+            <Link href="/manufacturing-drawing-admin" className="rounded-xl border border-white/25 bg-white/10 px-3.5 py-2 text-white">
+              审批与分厂
+            </Link>
+            <Link href="/measure" className="rounded-xl border border-white/25 bg-white/10 px-3.5 py-2 text-white">
+              测量
+            </Link>
+            <Link href="/erp" className="rounded-xl border border-white/25 bg-white/10 px-3.5 py-2 text-white">
+              ← ERP
+            </Link>
+          </nav>
+        </header>
+
+        {message && (
+          <div className="rounded-xl border border-[#b9d6c8] bg-[#e6f3ec] px-4 py-3 text-xs font-semibold text-[#17603f] print:hidden">
+            {message}
+          </div>
+        )}
+
+        <section className="grid gap-3 rounded-2xl border border-[#ddd7ca] bg-white p-5 text-xs shadow-xs print:hidden sm:grid-cols-2 lg:grid-cols-4">
+          <label className="font-bold">
+            房屋 / 项目 (Property)
+            <select
+              value={propertyId}
+              onChange={(e) => {
+                setPid(+e.target.value);
+                setRid(0);
+                setWid(0);
+                setVid(0);
+              }}
+              className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal"
+            >
+              {ps.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="font-bold">
+            房间 (Room)
+            <select
+              value={roomId}
+              onChange={(e) => {
+                setRid(+e.target.value);
+                setWid(0);
+                setVid(0);
+              }}
+              className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal"
+            >
+              {rooms.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="font-bold">
+            窗位 (Window)
+            <select
+              value={windowId}
+              onChange={(e) => {
+                setWid(+e.target.value);
+                setVid(0);
+              }}
+              className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal"
+            >
+              {windows.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.code}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="font-bold">
+            测量版本 (Version)
+            <select
+              value={versionId}
+              onChange={(e) => setVid(+e.target.value)}
+              className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal"
+            >
+              {versions.map((x) => (
+                <option key={x.id} value={x.id}>
+                  V{x.version} · {x.status}
+                </option>
+              ))}
+            </select>
+          </label>
+        </section>
+
+        {v ? (
+          <>
+            <section className="grid gap-3 rounded-2xl border border-[#ddd7ca] bg-white p-5 text-xs shadow-xs sm:grid-cols-5">
+              <div>
+                <div className="text-[10px] font-bold uppercase text-[#7a8780]">项目 / Project</div>
+                <div className="mt-0.5 text-sm font-bold text-[#143e34]">{p?.name}</div>
+                <div className="text-[11px] text-[#6d7b75]">{p?.address || "—"}</div>
+              </div>
+              <div>
+                <div className="text-[10px] font-bold uppercase text-[#7a8780]">房间 / Room</div>
+                <div className="mt-0.5 text-sm font-bold text-[#143e34]">{r?.name}</div>
+              </div>
+              <div>
+                <div className="text-[10px] font-bold uppercase text-[#7a8780]">窗位 / Window</div>
+                <div className="mt-0.5 text-sm font-bold text-[#143e34]">{w?.code}</div>
+                <div className="font-mono text-[11px] text-[#6d7b75]">ID #{w?.id}</div>
+              </div>
+              <div>
+                <div className="text-[10px] font-bold uppercase text-[#7a8780]">测量版本 / Measure</div>
+                <div className="mt-0.5 text-sm font-bold text-[#143e34]">V{v.version}</div>
+                <div className="text-[11px] text-[#6d7b75]">{v.status}</div>
+              </div>
+              <div>
+                <div className="text-[10px] font-bold uppercase text-[#7a8780]">生成时间 / Generated</div>
+                <div className="mt-0.5 font-semibold text-[#143e34]">{generated}</div>
+              </div>
+            </section>
+
+            <section className="space-y-4 rounded-2xl border border-[#ddd7ca] bg-white p-6 shadow-xs">
+              <h2 className="font-serif text-xl text-[#143e34]">现场实测尺寸 / Field Measurement</h2>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                {v.values.map((x) => (
+                  <div key={x.fieldKey} className="rounded-xl bg-[#eef4f0] px-3.5 py-2.5">
+                    <div className="text-[10px] text-[#5e6e67]">{field[x.fieldKey] || x.fieldKey}</div>
+                    <div className="mt-0.5 font-mono text-lg font-bold text-[#143e34]">{f(x)}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-4 border-t border-[#edf1ee] pt-3 text-xs">
+                <span>产品 / Product: <strong className="text-[#143e34]">{v.productType}</strong></span>
+                <span>安装 / Mount: <strong className="text-[#143e34]">{v.mountType}</strong></span>
+                <span>控制侧 / Control: <strong className="text-[#143e34]">{v.controlSide}</strong></span>
+                <span>现场照片 / Photos: <strong className="text-[#143e34]">{v.mediaCount || 0}</strong></span>
+              </div>
+              {(v.obstacleNotes || v.notes) && (
+                <p className="rounded-xl bg-[#f8faf8] p-3 text-xs text-[#45564f]">
+                  <strong>现场备注 / Site notes:</strong> {v.obstacleNotes} {v.notes}
+                </p>
+              )}
+            </section>
+
+            <section className="space-y-4 rounded-2xl border border-[#ddd7ca] bg-white p-6 text-xs shadow-xs">
+              <h2 className="font-serif text-xl text-[#143e34]">广州工厂生产加工要求 / Production Requirements</h2>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <label className="font-bold">
+                  面料代码 + 级别 / Fabric &amp; Grade
+                  <input
+                    value={fabric}
+                    onChange={(e) => setFabric(e.target.value)}
+                    placeholder="如 BZM22 [Grade C]"
+                    className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
+                  />
+                </label>
+                <label className="font-bold">
+                  产品代码 / Product Code
+                  <input
+                    value={productCode}
+                    onChange={(e) => setProductCode(e.target.value)}
+                    placeholder="如 DRP-RF / ROM-BK"
+                    className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
+                  />
+                </label>
+                <label className="font-bold">
+                  数量 / Quantity
+                  <input
+                    type="number"
+                    min="1"
+                    value={qty}
+                    onChange={(e) => setQty(Math.max(1, +e.target.value || 1))}
+                    className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
+                  />
+                </label>
+                <label className="font-bold">
+                  面料裁向 / Direction
+                  <select
+                    value={direction}
+                    onChange={(e) => setDirection(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal"
+                  >
+                    <option value="standard">标准 / Standard</option>
+                    <option value="reverse">反向 / Reverse</option>
+                    <option value="railroad">横裁 / Railroad</option>
+                  </select>
+                </label>
+                <label className="font-bold">
+                  拼接 / Seam
+                  <select
+                    value={seam}
+                    onChange={(e) => setSeam(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal"
+                  >
+                    <option value="none">无 / None</option>
+                    <option value="center">中拼 / Center seam</option>
+                    <option value="balanced">对称拼接 / Balanced seams</option>
+                  </select>
+                </label>
+                <label className="font-bold">
+                  衬布选项 / Lining
+                  <select
+                    value={lining}
+                    onChange={(e) => setLining(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal"
+                  >
+                    <option value="none">无衬布 / Unlined</option>
+                    <option value="privacy">透光防晒衬 / Privacy Lining</option>
+                    <option value="blackout">全遮光衬 / Blackout Lining</option>
+                    <option value="thermal">加厚隔热三层衬 / Thermal Interlining</option>
+                    <option value="standard">标准衬布 / Standard Liner</option>
+                  </select>
+                </label>
+                <label className="font-bold">
+                  轨道 / 杆 / 五金 / Track &amp; Rod
+                  <input
+                    value={hardware}
+                    onChange={(e) => setHardware(e.target.value)}
+                    placeholder="如 手动杆 / 电动轨道 / 拼接件"
+                    className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
+                  />
+                </label>
+                <label className="font-bold">
+                  电机 / 遥控器 / 频道 / Hub
+                  <input
+                    value={motor}
+                    onChange={(e) => setMotor(e.target.value)}
+                    placeholder="如 AOK 电机 · 15CH · CH-1 · AC520 Hub"
+                    className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
+                  />
+                </label>
+                <label className="font-bold sm:col-span-2 lg:col-span-4">
+                  特殊加工说明 / Special Manufacturing Instructions
+                  <textarea
+                    rows={3}
+                    value={special}
+                    onChange={(e) => setSpecial(e.target.value)}
+                    placeholder="褶型、包边、拼接位置、避障、下拉手柄数量、工期要求等..."
+                    className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3.5 py-2.5 font-normal"
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 rounded-xl bg-[#eef4f0] p-3.5 print:hidden">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void saveDraft()}
+                  className="rounded-xl bg-[#143e34] px-5 py-2.5 font-bold text-white hover:bg-[#1e5749] disabled:opacity-45"
+                >
+                  {saving ? "保存中… / Saving…" : "保存加工图草稿 / Save Manufacturing Draft"}
+                </button>
+                <span className="text-[11px] text-[#45564f]">
+                  保存后会生成新的 Drawing Version，随后在「审批与分厂」页批准并分配给广州工厂。
+                </span>
+              </div>
+            </section>
+
+            <section className="rounded-2xl border-2 border-[#d6aa58] bg-[#fffaf0] p-5 text-xs">
+              <strong className="text-sm text-[#6e5114]">⚠ 生产防错核对 / Production Verification</strong>
+              <p className="mt-1 leading-relaxed text-[#5c481c]">
+                加工前必须核对 Window ID #{w?.id}、{w?.code}、Measurement V{v.version} 与现场照片。严禁从其他窗位复制尺寸直接裁剪。<br />
+                Before production, verify Window ID #{w?.id}, {w?.code}, Measurement V{v.version}, and site photos. Never manufacture from dimensions copied from another window.
+              </p>
+            </section>
+          </>
+        ) : (
+          <section className="rounded-2xl border border-[#ddd7ca] bg-white p-12 text-center text-sm text-[#64736c]">
+            该窗位尚无测量版本，暂无法生成加工图。请先前往 <Link href="/measure" className="font-bold text-[#143e34] underline">智能测量中心</Link> 录入尺寸。
+          </section>
+        )}
+      </div>
+    </main>
+  );
+}

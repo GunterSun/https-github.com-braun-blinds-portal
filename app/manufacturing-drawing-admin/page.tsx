@@ -1,5 +1,258 @@
 "use client";
-import Link from"next/link";import{useEffect,useState}from"react";
-type Assignment={id:number;factoryName:string;factoryCode:string;status:string;notes:string};type Drawing={id:number;windowId:number;measurementVersionId:number;version:number;status:string;documentSha256:string;approvedAt:string|null;createdAt:string;source:{property:{name:string};room:{name:string};window:{code:string};measurement:{version:number;status:string;productType:string;mountType:string;controlSide:string}};production:{fabricCode:string;productCode:string;quantity:number;direction:string;seam:string;lining:string;hardware:string;motor:string;specialInstructions:string};assignments:Assignment[]};
-const label=(s:string)=>({draft:"草稿 / Draft",approved:"已批准 / Approved",superseded:"已替代 / Superseded",assigned:"已分配 / Assigned"}[s]||s);
-export default function Page(){const[drawings,setDrawings]=useState<Drawing[]>([]),[message,setMessage]=useState(""),[factoryName,setFactoryName]=useState(""),[factoryCode,setFactoryCode]=useState(""),[factoryNotes,setFactoryNotes]=useState("");const load=()=>fetch("/api/v4/manufacturing-drawings",{cache:"no-store"}).then(async r=>{if(r.status===401){location.href="/login";return}const d=await r.json();if(!r.ok)throw new Error(d.error);setDrawings(d.drawings||[])}).catch(e=>setMessage(e instanceof Error?e.message:"无法加载 / Unable to load"));useEffect(()=>{void load()},[]);const action=async(drawingId:number,action:string,extra:Record<string,unknown>={})=>{const r=await fetch("/api/v4/manufacturing-drawings",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({drawingId,action,...extra})}),d=await r.json().catch(()=>({}));setMessage(r.ok?"操作完成 / Action completed":d.error||"操作失败 / Action failed");if(r.ok){setFactoryName("");setFactoryCode("");setFactoryNotes("");await load()}};return <main><header><div><small>ISSUE #288 · V2</small><h1>加工图版本与工厂管理 / Manufacturing Drawing Control</h1><p>只有已批准测量版本对应的加工图才能批准进入生产。 / Only drawings tied to an approved measurement revision can enter production.</p></div><nav><Link href="/manufacturing-drawing">新加工图 / New Drawing</Link><Link href="/hub">工作中心 / Hub</Link></nav></header>{message&&<p className="message">{message}</p>}<section className="list">{drawings.map(d=><article className="card" key={d.id}><div className="head"><div><small>{d.source.property.name} / {d.source.room.name}</small><h2>{d.source.window.code} · Drawing V{d.version}</h2><p>Window ID #{d.windowId} · Measurement V{d.source.measurement.version} ({d.source.measurement.status}) · SHA {d.documentSha256.slice(0,12)}…</p></div><strong className={`status ${d.status}`}>{label(d.status)}</strong></div><div className="grid"><span>产品 / Product<b>{d.source.measurement.productType}</b></span><span>面料 / Fabric<b>{d.production.fabricCode||"—"}</b></span><span>产品代码 / Product Code<b>{d.production.productCode||"—"}</b></span><span>数量 / Qty<b>{d.production.quantity}</b></span><span>安装 / Mount<b>{d.source.measurement.mountType}</b></span><span>控制 / Control<b>{d.source.measurement.controlSide}</b></span></div>{d.production.specialInstructions&&<p><b>特殊加工 / Special:</b> {d.production.specialInstructions}</p>}<div className="actions">{d.status==="draft"&&<button onClick={()=>void action(d.id,"approve")}>批准生产 / Approve for Production</button>}{d.status!=="superseded"&&<button className="muted" onClick={()=>void action(d.id,"supersede")}>作废此版本 / Supersede</button>}</div>{d.status==="approved"&&<section className="factory"><h3>多工厂分配 / Factory Assignments</h3>{d.assignments.map(a=><p key={a.id}><b>{a.factoryName}</b> {a.factoryCode&&`(${a.factoryCode})`} · {label(a.status)} {a.notes&&`· ${a.notes}`}</p>)}<div className="factoryForm"><input placeholder="工厂名称 / Factory name" value={factoryName} onChange={e=>setFactoryName(e.target.value)}/><input placeholder="工厂代码 / Factory code" value={factoryCode} onChange={e=>setFactoryCode(e.target.value)}/><input placeholder="备注 / Notes" value={factoryNotes} onChange={e=>setFactoryNotes(e.target.value)}/><button disabled={!factoryName.trim()} onClick={()=>void action(d.id,"assign_factory",{factoryName,factoryCode,notes:factoryNotes,scope:{type:"drawing"}})}>添加工厂 / Add Factory</button></div></section>}</article>)}{!drawings.length&&<section className="card empty">尚无已保存加工图 / No saved manufacturing drawings</section>}</section><style jsx>{`main{min-height:100vh;background:#f3f0e9;color:#173c31;padding:18px;font-family:Arial,"PingFang SC",sans-serif}header,.message,.list{max-width:1120px;margin:auto;box-sizing:border-box}header{background:#153f34;color:white;border-radius:20px;padding:22px;display:flex;justify-content:space-between;gap:16px}header h1{margin:5px 0}header p{margin:0;color:#c9d8d2}nav{display:flex;gap:8px;flex-wrap:wrap}a,button{border:0;border-radius:9px;padding:10px 13px;background:#ddb158;color:#173f35;text-decoration:none;font-weight:800}.message{margin-top:12px;padding:11px;background:#e5efe9}.card{margin-top:14px;background:white;border:1px solid #ddd7ca;border-radius:16px;padding:18px}.head{display:flex;justify-content:space-between;gap:12px}.head h2{margin:4px 0}.head p{margin:0;color:#6f7a76}.status{height:max-content;padding:7px 10px;border-radius:999px;background:#eee}.status.approved{background:#dff2e8}.status.superseded{background:#eee}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}.grid span{display:grid;background:#f1f4f1;padding:10px;border-radius:9px;font-size:12px}.grid b{font-size:15px;margin-top:3px}.actions{display:flex;gap:8px;margin-top:14px}.actions .muted{background:#e8e5de}.factory{margin-top:14px;border-top:1px solid #ddd;padding-top:12px}.factoryForm{display:grid;grid-template-columns:1.3fr .7fr 1.5fr auto;gap:8px}.factoryForm input{padding:10px;border:1px solid #bdc9c3;border-radius:8px}.factoryForm button:disabled{opacity:.45}.empty{text-align:center;padding:40px}@media(max-width:760px){main{padding:9px}header,.head{display:grid}.grid,.factoryForm{grid-template-columns:1fr}}`}</style></main>}
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+type Assignment = { id: number; factoryName: string; factoryCode: string; status: string; notes: string };
+type Drawing = {
+  id: number;
+  windowId: number;
+  measurementVersionId: number;
+  version: number;
+  status: string;
+  documentSha256: string;
+  approvedAt: string | null;
+  createdAt: string;
+  source: {
+    property: { name: string };
+    room: { name: string };
+    window: { code: string };
+    measurement: { version: number; status: string; productType: string; mountType: string; controlSide: string };
+  };
+  production: {
+    fabricCode: string;
+    productCode: string;
+    quantity: number;
+    direction: string;
+    seam: string;
+    lining: string;
+    hardware: string;
+    motor: string;
+    specialInstructions: string;
+  };
+  assignments: Assignment[];
+};
+
+const statusLabel = (s: string) =>
+  ({
+    draft: "草稿待批 / Draft",
+    approved: "已批准生产 / Approved",
+    superseded: "已作废替代 / Superseded",
+    assigned: "已派厂 / Assigned",
+  })[s] || s;
+
+export default function ManufacturingDrawingAdminPage() {
+  const [drawings, setDrawings] = useState<Drawing[]>([]);
+  const [message, setMessage] = useState("");
+  const [factoryName, setFactoryName] = useState("");
+  const [factoryCode, setFactoryCode] = useState("");
+  const [factoryNotes, setFactoryNotes] = useState("");
+
+  const load = () =>
+    fetch("/api/v4/manufacturing-drawings", { cache: "no-store" })
+      .then(async (r) => {
+        if (r.status === 401) {
+          location.href = "/login";
+          return;
+        }
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error);
+        setDrawings(d.drawings || []);
+      })
+      .catch((e) => setMessage(e instanceof Error ? e.message : "无法加载 / Unable to load"));
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const runAction = async (drawingId: number, action: string, extra: Record<string, unknown> = {}) => {
+    const r = await fetch("/api/v4/manufacturing-drawings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ drawingId, action, ...extra }),
+    });
+    const d = await r.json().catch(() => ({}));
+    setMessage(r.ok ? "✓ 操作已完成 / Action completed" : d.error || "操作失败 / Action failed");
+    if (r.ok) {
+      setFactoryName("");
+      setFactoryCode("");
+      setFactoryNotes("");
+      await load();
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-[#f4f1ea] px-4 py-6 text-[#1a332b] sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl space-y-5">
+        <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl bg-[#143e34] p-6 text-white shadow-sm">
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#ecd091]">
+              BRAUN INTERNATIONAL · DRAWING APPROVAL &amp; FACTORY ASSIGNMENT
+            </div>
+            <h1 className="mt-1 font-serif text-3xl">加工图老板审批与多厂派单 ({drawings.length})</h1>
+            <p className="mt-1 text-xs text-[#cde0d8]">
+              只有已批准测量版本对应的加工图才能审批放行生产，并支持拆单分配至多家广州/合作工厂。
+            </p>
+          </div>
+          <nav className="flex flex-wrap gap-2 text-xs font-bold">
+            <Link href="/manufacturing-drawing" className="rounded-xl bg-[#d6aa58] px-3.5 py-2 text-[#143e34] hover:bg-[#e5be6d]">
+              + 新建加工图
+            </Link>
+            <Link href="/erp" className="rounded-xl border border-white/25 bg-white/10 px-3.5 py-2 text-white">
+              ← ERP
+            </Link>
+          </nav>
+        </header>
+
+        {message && (
+          <div className="rounded-xl border border-[#b9d6c8] bg-[#e6f3ec] px-4 py-3 text-xs font-semibold text-[#17603f]">
+            {message}
+          </div>
+        )}
+
+        <section className="space-y-4">
+          {drawings.map((d) => (
+            <article key={d.id} className="space-y-4 rounded-2xl border border-[#ddd7ca] bg-white p-6 text-xs shadow-xs">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#edf1ee] pb-3">
+                <div>
+                  <div className="text-[11px] text-[#7a8780]">
+                    {d.source.property.name} / {d.source.room.name}
+                  </div>
+                  <h2 className="mt-0.5 font-serif text-2xl text-[#143e34]">
+                    {d.source.window.code} · Drawing V{d.version}
+                  </h2>
+                  <p className="mt-0.5 font-mono text-[11px] text-[#6d7b75]">
+                    Window ID #{d.windowId} · Measurement V{d.source.measurement.version} ({d.source.measurement.status}) · SHA{" "}
+                    {d.documentSha256.slice(0, 12)}…
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-3 py-1 font-bold ${
+                    d.status === "approved"
+                      ? "bg-[#e3f3eb] text-[#17603f]"
+                      : d.status === "superseded"
+                        ? "bg-[#f1f3f2] text-[#6d7b75]"
+                        : "bg-[#fdf4df] text-[#8c6115]"
+                  }`}
+                >
+                  {statusLabel(d.status)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+                <div className="rounded-xl bg-[#f4f7f5] p-3">
+                  <div className="text-[10px] text-[#6d7b75]">产品 / Product</div>
+                  <div className="mt-0.5 font-bold text-[#143e34]">{d.source.measurement.productType}</div>
+                </div>
+                <div className="rounded-xl bg-[#f4f7f5] p-3">
+                  <div className="text-[10px] text-[#6d7b75]">面料 / Fabric</div>
+                  <div className="mt-0.5 font-bold text-[#143e34]">{d.production.fabricCode || "—"}</div>
+                </div>
+                <div className="rounded-xl bg-[#f4f7f5] p-3">
+                  <div className="text-[10px] text-[#6d7b75]">产品代码 / Code</div>
+                  <div className="mt-0.5 font-bold text-[#143e34]">{d.production.productCode || "—"}</div>
+                </div>
+                <div className="rounded-xl bg-[#f4f7f5] p-3">
+                  <div className="text-[10px] text-[#6d7b75]">数量 / Qty</div>
+                  <div className="mt-0.5 font-bold text-[#143e34]">{d.production.quantity}</div>
+                </div>
+                <div className="rounded-xl bg-[#f4f7f5] p-3">
+                  <div className="text-[10px] text-[#6d7b75]">安装 / Mount</div>
+                  <div className="mt-0.5 font-bold text-[#143e34]">{d.source.measurement.mountType}</div>
+                </div>
+                <div className="rounded-xl bg-[#f4f7f5] p-3">
+                  <div className="text-[10px] text-[#6d7b75]">控制 / Control</div>
+                  <div className="mt-0.5 font-bold text-[#143e34]">{d.source.measurement.controlSide}</div>
+                </div>
+              </div>
+
+              {d.production.specialInstructions && (
+                <div className="rounded-xl bg-[#fdfaf1] px-3.5 py-2.5 text-[#5c481c]">
+                  <strong>特殊加工 / Special:</strong> {d.production.specialInstructions}
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                {d.status === "draft" && (
+                  <button
+                    type="button"
+                    onClick={() => void runAction(d.id, "approve")}
+                    className="rounded-xl bg-[#143e34] px-4 py-2 font-bold text-white hover:bg-[#1e5749]"
+                  >
+                    ✓ 批准生产 / Approve for Production
+                  </button>
+                )}
+                {d.status !== "superseded" && (
+                  <button
+                    type="button"
+                    onClick={() => void runAction(d.id, "supersede")}
+                    className="rounded-xl border border-[#cfd7d2] bg-[#f8faf8] px-4 py-2 font-semibold text-[#55665f] hover:bg-[#edf1ee]"
+                  >
+                    作废此版本 / Supersede
+                  </button>
+                )}
+              </div>
+
+              {d.status === "approved" && (
+                <section className="space-y-3 border-t border-[#edf1ee] pt-4">
+                  <h3 className="font-serif text-lg text-[#143e34]">多工厂分配 / Factory Assignments</h3>
+                  {d.assignments.length > 0 && (
+                    <div className="space-y-1.5">
+                      {d.assignments.map((a) => (
+                        <div key={a.id} className="rounded-xl bg-[#eef5f1] px-3.5 py-2 text-[#174636]">
+                          <strong>{a.factoryName}</strong> {a.factoryCode && `(${a.factoryCode})`} · {statusLabel(a.status)}{" "}
+                          {a.notes && `· ${a.notes}`}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="grid gap-2 sm:grid-cols-4">
+                    <input
+                      placeholder="工厂名称 / Factory name"
+                      value={factoryName}
+                      onChange={(e) => setFactoryName(e.target.value)}
+                      className="rounded-xl border border-[#cfd7d2] px-3 py-2"
+                    />
+                    <input
+                      placeholder="工厂代码 / Code"
+                      value={factoryCode}
+                      onChange={(e) => setFactoryCode(e.target.value)}
+                      className="rounded-xl border border-[#cfd7d2] px-3 py-2"
+                    />
+                    <input
+                      placeholder="生产备注 / Notes"
+                      value={factoryNotes}
+                      onChange={(e) => setFactoryNotes(e.target.value)}
+                      className="rounded-xl border border-[#cfd7d2] px-3 py-2"
+                    />
+                    <button
+                      type="button"
+                      disabled={!factoryName.trim()}
+                      onClick={() =>
+                        void runAction(d.id, "assign_factory", {
+                          factoryName,
+                          factoryCode,
+                          notes: factoryNotes,
+                          scope: { type: "drawing" },
+                        })
+                      }
+                      className="rounded-xl bg-[#d6aa58] px-4 py-2 font-bold text-[#143e34] hover:bg-[#e5be6d] disabled:opacity-45"
+                    >
+                      + 派单给工厂
+                    </button>
+                  </div>
+                </section>
+              )}
+            </article>
+          ))}
+
+          {!drawings.length && (
+            <section className="rounded-2xl border border-[#ddd7ca] bg-white p-12 text-center text-sm text-[#64736c]">
+              尚无已保存加工图 / No saved manufacturing drawings yet.
+            </section>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}
