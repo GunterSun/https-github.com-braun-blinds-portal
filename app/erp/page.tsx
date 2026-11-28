@@ -189,6 +189,22 @@ type D1FactoryProfile = {
   status: string;
 };
 
+type D1LogisticsCompany = {
+  id: number;
+  companyCode: string;
+  name: string;
+  englishName?: string;
+  region: string;
+  serviceModes?: string;
+  contactName?: string;
+  phone?: string;
+  wechat?: string;
+  accountNumber?: string;
+  defaultCurrency?: string;
+  defaultTransitDays?: string;
+  status: string;
+};
+
 const ORDER_STAGE_OPTIONS: Array<{ value: string; zh: string; en: string; badgeClass: string }> = [
   { value: "draft", zh: "草稿", en: "Draft", badgeClass: "bg-[#f1f3f2] text-[#4b5c55]" },
   { value: "quoted", zh: "已报价", en: "Quoted", badgeClass: "bg-[#fdf4df] text-[#8c6115]" },
@@ -289,6 +305,7 @@ export default function UnifiedStaffErpPage() {
   const [d1Products, setD1Products] = useState<D1CatalogProduct[]>([]);
   const [d1Hardware, setD1Hardware] = useState<D1HardwarePart[]>([]);
   const [d1Factories, setD1Factories] = useState<D1FactoryProfile[]>([]);
+  const [d1LogisticsCompanies, setD1LogisticsCompanies] = useState<D1LogisticsCompany[]>([]);
   const [fabricCount, setFabricCount] = useState<number | null>(null);
 
   const [ordersSubView, setOrdersSubView] = useState<"orders" | "customers">("orders");
@@ -379,6 +396,22 @@ export default function UnifiedStaffErpPage() {
     notes: "",
   });
   const [creatingFactory, setCreatingFactory] = useState(false);
+  const [newCarrierOpen, setNewCarrierOpen] = useState(false);
+  const [newCarrierForm, setNewCarrierForm] = useState({
+    name: "",
+    companyCode: "",
+    region: "china",
+    serviceModes: "",
+    contactName: "",
+    phone: "",
+    wechat: "",
+    accountNumber: "",
+    defaultCurrency: "CNY",
+    defaultTransitDays: "",
+    warehouseAddress: "",
+    notes: "",
+  });
+  const [creatingCarrier, setCreatingCarrier] = useState(false);
 
   // Quick Record Payment Modal (D1 /api/v4/customer-billing/transactions)
   const [payInvoice, setPayInvoice] = useState<D1BillingInvoice | null>(null);
@@ -524,6 +557,11 @@ export default function UnifiedStaffErpPage() {
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (Array.isArray(d?.factories)) setD1Factories(d.factories);
+        }),
+      fetch("/api/v4/logistics-companies", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (Array.isArray(d?.companies)) setD1LogisticsCompanies(d.companies);
         }),
     ]).catch(() => {});
   };
@@ -724,6 +762,42 @@ export default function UnifiedStaffErpPage() {
       await refreshAllD1();
     } catch (err) {
       notify(err instanceof Error ? err.message : t("删除失败", "Error"));
+    }
+  };
+
+  const createD1LogisticsCompany = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCarrierForm.name.trim()) return;
+    setCreatingCarrier(true);
+    try {
+      const res = await fetch("/api/v4/logistics-companies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newCarrierForm),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || t("新建物流公司失败", "Failed to create logistics company"));
+      setNewCarrierOpen(false);
+      setNewCarrierForm({
+        name: "",
+        companyCode: "",
+        region: "china",
+        serviceModes: "",
+        contactName: "",
+        phone: "",
+        wechat: "",
+        accountNumber: "",
+        defaultCurrency: "CNY",
+        defaultTransitDays: "",
+        warehouseAddress: "",
+        notes: "",
+      });
+      await refreshAllD1();
+      notify(t(`新物流公司「${data.company?.name}」(${data.company?.companyCode}) 已建立`, `Carrier "${data.company?.name}" created`));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("创建失败", "Error"));
+    } finally {
+      setCreatingCarrier(false);
     }
   };
 
@@ -1152,6 +1226,7 @@ ${
         setNewOrderOpen(false);
         setNewCustomerOpen(false);
         setNewFactoryOpen(false);
+        setNewCarrierOpen(false);
         setPayInvoice(null);
         setTeamOpen(false);
         setGlobalQuery("");
@@ -2390,6 +2465,72 @@ ${
               )}
             </div>
 
+            {/* China & US Logistics Companies Directory Banner */}
+            <div className="rounded-2xl border border-[#dfe6e1] bg-white p-5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-[#9b7630]">
+                    {t("中国物流 + 美国物流档案库 · 订单多票发货一键选用", "CHINA & US LOGISTICS COMPANIES DIRECTORY")}
+                  </div>
+                  <h2 className="mt-0.5 font-serif text-xl text-[#143e34]">
+                    🚚 {t(`合作物流公司档案 (${d1LogisticsCompanies.length} 家)`, `Logistics Companies (${d1LogisticsCompanies.length})`)}
+                    <span className="ml-2 font-sans text-xs font-semibold text-[#64736c]">
+                      🇨🇳 {d1LogisticsCompanies.filter((c) => c.region === "china").length} · 🇺🇸{" "}
+                      {d1LogisticsCompanies.filter((c) => c.region === "us").length} · 🌏{" "}
+                      {d1LogisticsCompanies.filter((c) => c.region === "cross_border").length}
+                    </span>
+                  </h2>
+                </div>
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setNewCarrierOpen(true)}
+                    className="rounded-xl bg-[#143e34] px-4 py-2 font-bold text-white hover:bg-[#1e5749]"
+                  >
+                    + {t("新建物流公司", "New Logistics Company")}
+                  </button>
+                  <a
+                    href="/logistics-companies"
+                    className="rounded-xl border border-[#c99d46] bg-[#fdf8ec] px-3.5 py-2 font-bold text-[#8c6419] hover:bg-[#f6ead0]"
+                  >
+                    {t("管理全部物流公司 →", "Manage Carriers →")}
+                  </a>
+                </div>
+              </div>
+              {d1LogisticsCompanies.length > 0 ? (
+                <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                  {d1LogisticsCompanies.slice(0, 8).map((c) => {
+                    const flag = c.region === "us" ? "🇺🇸" : c.region === "cross_border" ? "🌏" : "🇨🇳";
+                    const regionText =
+                      c.region === "us" ? t("美国物流", "US") : c.region === "cross_border" ? t("跨境专线", "Cross-Border") : t("中国物流", "China");
+                    return (
+                      <div key={c.id} className="rounded-xl border border-[#e3eae6] bg-[#fafbfa] p-3 text-xs">
+                        <div className="flex items-center justify-between gap-1">
+                          <strong className="truncate text-[#143e34]">
+                            {flag} {c.name}
+                          </strong>
+                          <span className="shrink-0 rounded bg-[#eef5f1] px-1.5 py-0.5 text-[9px] font-bold text-[#143e34]">
+                            {regionText}
+                          </span>
+                        </div>
+                        {c.serviceModes && <div className="mt-1 truncate text-[11px] font-semibold text-[#8c6419]">{c.serviceModes}</div>}
+                        <div className="mt-1 text-[10px] text-[#6d7b75]">
+                          {c.contactName || "—"} {c.wechat ? `· 微信 ${c.wechat}` : c.phone ? `· ${c.phone}` : ""}
+                        </div>
+                        <div className="mt-0.5 text-[10px] text-[#6d7b75]">
+                          {c.defaultTransitDays || "—"} · {c.defaultCurrency || "USD"} {c.accountNumber ? `· #${c.accountNumber}` : ""}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="mt-3 text-xs text-[#798781]">
+                  {t("暂无合作物流公司档案，点击右上角「+ 新建物流公司」添加中国空/海运货代、中美双清专线或美国本地快递/卡车公司。", "No logistics companies saved yet. Click '+ New Logistics Company' to add China or US carriers.")}
+                </p>
+              )}
+            </div>
+
             <div className="grid gap-5 lg:grid-cols-3">
               {/* Lane 1: Measure & Design */}
               <div className="rounded-2xl border border-[#dfe6e1] bg-white p-5 shadow-xs">
@@ -2425,6 +2566,7 @@ ${
                 <div className="mt-3 space-y-2.5">
                   {[
                     ["/factories", t("合作工厂档案库（新建与管理）", "Factory Master Directory")],
+                    ["/logistics-companies", t("中国/美国物流公司档案库", "China & US Logistics Directory")],
                     ["/manufacturing-drawing", t("双语加工图制作", "Bilingual Manufacturing Drawings")],
                     ["/manufacturing-drawing-admin", t("老板审批加工图与分厂", "Drawing Approval & Assignment")],
                     ["/factory-work-orders", t("工厂生产单与海/空运费", "Factory Work Orders & Freight")],
@@ -4065,6 +4207,141 @@ ${
               </button>
               <button type="submit" disabled={creatingFactory} className="rounded-lg bg-[#143e34] px-5 py-2 text-xs font-bold text-white">
                 {creatingFactory ? t("保存中...", "Saving...") : t("保存工厂档案", "Save Factory")}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== NEW D1 LOGISTICS COMPANY MODAL ==================== */}
+      {newCarrierOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setNewCarrierOpen(false)}
+        >
+          <form
+            onSubmit={createD1LogisticsCompany}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg space-y-3 rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <h3 className="font-serif text-xl text-[#143e34]">🚚 {t("新建合作物流公司（中国 / 美国）", "Create China / US Logistics Company")}</h3>
+            <div className="grid grid-cols-3 gap-1.5 text-xs">
+              {(
+                [
+                  ["china", "🇨🇳 中国物流", "CNY"],
+                  ["us", "🇺🇸 美国物流", "USD"],
+                  ["cross_border", "🌏 跨境专线", "USD"],
+                ] as const
+              ).map(([rk, lbl, curr]) => (
+                <button
+                  key={rk}
+                  type="button"
+                  onClick={() => setNewCarrierForm({ ...newCarrierForm, region: rk, defaultCurrency: curr })}
+                  className={`rounded-xl border py-2 font-bold transition ${
+                    newCarrierForm.region === rk
+                      ? "border-[#143e34] bg-[#143e34] text-white"
+                      : "border-[#d6ddd9] bg-[#f8faf8] text-[#45564f]"
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <label className="col-span-2 block font-semibold text-[#3a4d45]">
+                {t("物流公司名称 *", "Logistics Company Name *")}
+                <input
+                  required
+                  value={newCarrierForm.name}
+                  onChange={(e) => setNewCarrierForm({ ...newCarrierForm, name: e.target.value })}
+                  placeholder={
+                    newCarrierForm.region === "us"
+                      ? t("例如：UPS Ground / FedEx / 南加州本地卡车", "e.g. UPS / FedEx / SoCal LTL")
+                      : t("例如：广州空运货代 / 美森海运专线 / DHL 代理", "e.g. Guangzhou Air Forwarder / Matson Ocean")
+                  }
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 font-normal"
+                />
+              </label>
+              <label className="col-span-2 block font-semibold text-[#3a4d45]">
+                {t("服务渠道 / Service Modes", "Service Modes")}
+                <input
+                  value={newCarrierForm.serviceModes}
+                  onChange={(e) => setNewCarrierForm({ ...newCarrierForm, serviceModes: e.target.value })}
+                  placeholder={t("空运快递 / 海运双清包税 / 美国本土快递 / 卡车零担", "Air Express / Ocean DDP / US Ground / LTL")}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 font-normal"
+                />
+              </label>
+              <label className="block font-semibold text-[#3a4d45]">
+                {t("业务对接人", "Contact")}
+                <input
+                  value={newCarrierForm.contactName}
+                  onChange={(e) => setNewCarrierForm({ ...newCarrierForm, contactName: e.target.value })}
+                  placeholder={t("王经理", "Rep name")}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 font-normal"
+                />
+              </label>
+              <label className="block font-semibold text-[#3a4d45]">
+                {t("微信 / 电话", "WeChat / Phone")}
+                <input
+                  value={newCarrierForm.wechat}
+                  onChange={(e) => setNewCarrierForm({ ...newCarrierForm, wechat: e.target.value })}
+                  placeholder="WeChat / +86 / +1"
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 font-normal"
+                />
+              </label>
+              <label className="block font-semibold text-[#3a4d45]">
+                {t("月结账号 / 唛头代码", "Account #")}
+                <input
+                  value={newCarrierForm.accountNumber}
+                  onChange={(e) => setNewCarrierForm({ ...newCarrierForm, accountNumber: e.target.value })}
+                  placeholder="Account / Mark"
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 font-mono font-normal"
+                />
+              </label>
+              <label className="block font-semibold text-[#3a4d45]">
+                {t("默认币种 / 参考时效", "Currency & Transit")}
+                <div className="mt-1 flex gap-1.5">
+                  <select
+                    value={newCarrierForm.defaultCurrency}
+                    onChange={(e) => setNewCarrierForm({ ...newCarrierForm, defaultCurrency: e.target.value })}
+                    className="w-20 rounded-lg border border-[#d6ddd9] bg-white px-2 py-2 font-normal"
+                  >
+                    <option value="USD">USD</option>
+                    <option value="CNY">CNY</option>
+                  </select>
+                  <input
+                    value={newCarrierForm.defaultTransitDays}
+                    onChange={(e) => setNewCarrierForm({ ...newCarrierForm, defaultTransitDays: e.target.value })}
+                    placeholder={t("5-7天 / 25天", "5-7d")}
+                    className="min-w-0 flex-1 rounded-lg border border-[#d6ddd9] px-2.5 py-2 font-normal"
+                  />
+                </div>
+              </label>
+              <label className="col-span-2 block font-semibold text-[#3a4d45]">
+                {t("集运仓 / 提货地址（选填）", "Warehouse Address")}
+                <input
+                  value={newCarrierForm.warehouseAddress}
+                  onChange={(e) => setNewCarrierForm({ ...newCarrierForm, warehouseAddress: e.target.value })}
+                  placeholder={t("广州集运仓 / LA 仓库地址", "Guangzhou / LA warehouse")}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 font-normal"
+                />
+              </label>
+              <label className="col-span-2 block font-semibold text-[#3a4d45]">
+                {t("备注", "Notes")}
+                <input
+                  value={newCarrierForm.notes}
+                  onChange={(e) => setNewCarrierForm({ ...newCarrierForm, notes: e.target.value })}
+                  placeholder={t("带电池电机渠道、超长管材费、清关说明等", "Battery rules, oversized tube fee, customs notes")}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 font-normal"
+                />
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setNewCarrierOpen(false)} className="rounded-lg border border-[#d6ddd9] px-4 py-2 text-xs">
+                {t("取消", "Cancel")}
+              </button>
+              <button type="submit" disabled={creatingCarrier} className="rounded-lg bg-[#143e34] px-5 py-2 text-xs font-bold text-white">
+                {creatingCarrier ? t("保存中...", "Saving...") : t("保存物流公司", "Save Logistics Company")}
               </button>
             </div>
           </form>

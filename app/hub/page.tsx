@@ -23,7 +23,7 @@ function groupForModule(m: UnifiedModule): Exclude<GroupKey, "all"> {
   if (["erp-hub", "trade-portal", "public-storefront", "dashboard", "search"].includes(m.key)) return "core";
   if (["customers", "customer-portal", "customer-access", "customer-quotes", "quote-issuance", "z-series-estimate", "z-series-quotes", "calculators", "resources", "fabric-library", "hardware-library"].includes(m.key)) return "orders";
   if (["smart-measure", "room-sketch", "wall-elevation", "design-studio", "measure-qa", "workflow-handoff"].includes(m.key)) return "measure";
-  if (["factories", "manufacturing-drawing", "manufacturing-drawing-admin", "factory-work-orders", "factory", "shipping", "fulfillment-admin", "customer-fulfillment"].includes(m.key)) return "factory";
+  if (["factories", "logistics-companies", "manufacturing-drawing", "manufacturing-drawing-admin", "factory-work-orders", "factory", "shipping", "fulfillment-admin", "customer-fulfillment"].includes(m.key)) return "factory";
   if (["field-today", "installation", "field-offline", "customer-installations", "installation-evidence", "installation-customer-admin", "customer-service", "service-admin", "customer-journey-audit"].includes(m.key)) return "install";
   return "finance";
 }

@@ -88,3 +88,33 @@ export const factories = sqliteTable(
   }),
 );
 
+export const logisticsCompanies = sqliteTable(
+  "logistics_companies",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    companyCode: text("company_code").notNull().default(""),
+    name: text("name").notNull(),
+    englishName: text("english_name").notNull().default(""),
+    region: text("region").notNull().default("china"),
+    serviceModes: text("service_modes").notNull().default(""),
+    contactName: text("contact_name").notNull().default(""),
+    phone: text("phone").notNull().default(""),
+    wechat: text("wechat").notNull().default(""),
+    email: text("email").notNull().default(""),
+    accountNumber: text("account_number").notNull().default(""),
+    trackingUrlTemplate: text("tracking_url_template").notNull().default(""),
+    defaultCurrency: text("default_currency").notNull().default("USD"),
+    defaultTransitDays: text("default_transit_days").notNull().default(""),
+    warehouseAddress: text("warehouse_address").notNull().default(""),
+    billingInfo: text("billing_info").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    status: text("status").notNull().default("active"),
+    createdBy: integer("created_by"),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => ({
+    regionIdx: index("logistics_companies_region_idx").on(table.region, table.status, table.name),
+  }),
+);
+

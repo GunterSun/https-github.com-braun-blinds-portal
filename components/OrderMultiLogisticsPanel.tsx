@@ -56,6 +56,20 @@ type SavedFactoryProfile = {
   defaultCarrier: string;
 };
 
+type SavedLogisticsCompany = {
+  id: number;
+  companyCode: string;
+  name: string;
+  region: string;
+  serviceModes: string;
+  contactName: string;
+  phone: string;
+  wechat: string;
+  trackingUrlTemplate: string;
+  defaultCurrency: string;
+  defaultTransitDays: string;
+};
+
 type LogisticsSummary = {
   factoryCount: number;
   completedFactories: number;
@@ -105,13 +119,19 @@ const CARRIER_PRESETS = [
   "Local Delivery / 本地派送",
 ];
 
-function carrierTrackUrl(carrier: string, tracking: string): string | null {
+function carrierTrackUrl(carrier: string, tracking: string, customTemplate?: string): string | null {
   const tr = tracking.trim();
   if (!tr) return null;
+  if (customTemplate && customTemplate.trim()) {
+    return customTemplate.includes("{tracking}")
+      ? customTemplate.replaceAll("{tracking}", encodeURIComponent(tr))
+      : `${customTemplate}${encodeURIComponent(tr)}`;
+  }
   const c = carrier.toLowerCase();
   if (c.includes("dhl")) return `https://www.dhl.com/us-en/home/tracking.html?tracking-id=${encodeURIComponent(tr)}`;
   if (c.includes("ups")) return `https://www.ups.com/track?tracknum=${encodeURIComponent(tr)}`;
   if (c.includes("fedex")) return `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(tr)}`;
+  if (c.includes("usps")) return `https://tools.usps.com/go/TrackConfirmAction?tLabels=${encodeURIComponent(tr)}`;
   return null;
 }
 
@@ -136,7 +156,18 @@ export function OrderMultiLogisticsPanel({
   const [dispatches, setDispatches] = useState<OrderFactoryDispatch[]>([]);
   const [shipments, setShipments] = useState<OrderShipment[]>([]);
   const [savedFactories, setSavedFactories] = useState<SavedFactoryProfile[]>([]);
+  const [savedCarriers, setSavedCarriers] = useState<SavedLogisticsCompany[]>([]);
   const [quickNewFactoryOpen, setQuickNewFactoryOpen] = useState(false);
+  const [quickNewCarrierOpen, setQuickNewCarrierOpen] = useState(false);
+  const [quickCarrier, setQuickCarrier] = useState({
+    name: "",
+    region: "china",
+    serviceModes: "",
+    contactName: "",
+    wechat: "",
+    defaultCurrency: "CNY",
+    defaultTransitDays: "",
+  });
   const [quickFactory, setQuickFactory] = useState({
     name: "",
     specialties: "",
@@ -187,9 +218,10 @@ export function OrderMultiLogisticsPanel({
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [res, facRes] = await Promise.all([
+      const [res, facRes, carRes] = await Promise.all([
         fetch(`/api/v4/orders/${encodeURIComponent(orderNumber)}/logistics`, { cache: "no-store" }),
         fetch("/api/v4/factories?status=active", { cache: "no-store" }),
+        fetch("/api/v4/logistics-companies?status=active", { cache: "no-store" }),
       ]);
       if (res.ok) {
         const data = await res.json();
@@ -201,10 +233,56 @@ export function OrderMultiLogisticsPanel({
         const fd = await facRes.json();
         setSavedFactories(fd.factories || []);
       }
+      if (carRes.ok) {
+        const cd = await carRes.json();
+        setSavedCarriers(cd.companies || []);
+      }
     } finally {
       setLoading(false);
     }
   }, [orderNumber]);
+
+  const createQuickCarrierProfile = async () => {
+    if (!quickCarrier.name.trim()) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/v4/logistics-companies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(quickCarrier),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || t("新建物流公司失败", "Failed to create carrier"));
+      const c = data.company as SavedLogisticsCompany;
+      setSavedCarriers((prev) => [c, ...prev]);
+      const modeGuess = /ocean|海运|美森/i.test(`${c.name} ${c.serviceModes}`)
+        ? "ocean"
+        : c.region === "us" && /local|同城|专车|ground|卡车/i.test(`${c.name} ${c.serviceModes}`)
+          ? "local"
+          : "air";
+      setShipForm((prev) => ({
+        ...prev,
+        carrier: c.name,
+        shippingMode: modeGuess,
+        currency: c.defaultCurrency || prev.currency,
+      }));
+      setQuickCarrier({
+        name: "",
+        region: "china",
+        serviceModes: "",
+        contactName: "",
+        wechat: "",
+        defaultCurrency: "CNY",
+        defaultTransitDays: "",
+      });
+      setQuickNewCarrierOpen(false);
+      emit(t(`新物流公司「${c.name}」已建档并自动填入运单`, `Carrier "${c.name}" saved & selected`));
+    } catch (err) {
+      emit(err instanceof Error ? err.message : t("建档失败", "Error"));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const createQuickFactoryProfile = async () => {
     if (!quickFactory.name.trim()) return;
@@ -742,7 +820,10 @@ export function OrderMultiLogisticsPanel({
             ) : (
               <div className="space-y-2.5">
                 {shipments.map((s, idx) => {
-                  const trackUrl = carrierTrackUrl(s.carrier, s.trackingNumber);
+                  const matchedCarrier = savedCarriers.find(
+                    (c) => c.name.toLowerCase() === (s.carrier || "").toLowerCase(),
+                  );
+                  const trackUrl = carrierTrackUrl(s.carrier, s.trackingNumber, matchedCarrier?.trackingUrlTemplate);
                   return (
                     <div key={s.id} className="rounded-xl border border-[#e3eae6] bg-[#fafbfa] p-3">
                       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -827,9 +908,120 @@ export function OrderMultiLogisticsPanel({
 
             {/* Quick Add Shipment Form */}
             <form onSubmit={addShipment} className="space-y-2 border-t border-[#edf1ee] pt-3">
-              <div className="text-[11px] font-bold text-[#9b7630]">
-                + {t("新增一票物流运单（可无限添加多票）", "Add Shipment / Tracking #")}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-[#9b7630]">
+                <span>+ {t("新增一票物流运单（可无限添加多票）", "Add Shipment / Tracking #")}</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setQuickNewCarrierOpen((v) => !v)}
+                    className="rounded-lg border border-[#c99d46] bg-[#fdf8ec] px-2 py-0.5 text-[10px] font-bold text-[#8c6419] hover:bg-[#f6ead0]"
+                  >
+                    {quickNewCarrierOpen ? t("收起建档", "Close") : t("+ 新建物流公司", "+ New Carrier")}
+                  </button>
+                  <a href="/logistics-companies" className="text-[10px] font-semibold text-[#143e34] underline">
+                    {t("物流公司库 →", "Carriers →")}
+                  </a>
+                </div>
               </div>
+
+              {quickNewCarrierOpen && (
+                <div className="space-y-2 rounded-xl border border-[#e6d5a9] bg-[#fdfaf1] p-3">
+                  <div className="text-[11px] font-bold text-[#6e5114]">
+                    🚚 {t("新建合作物流公司（中国物流 / 美国物流）", "Create China / US Logistics Company")}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(
+                      [
+                        ["china", "🇨🇳 中国物流", "CNY"],
+                        ["us", "🇺🇸 美国物流", "USD"],
+                        ["cross_border", "🌏 跨境专线", "USD"],
+                      ] as const
+                    ).map(([rk, lbl, curr]) => (
+                      <button
+                        key={rk}
+                        type="button"
+                        onClick={() => setQuickCarrier({ ...quickCarrier, region: rk, defaultCurrency: curr })}
+                        className={`rounded-lg border py-1 text-[10px] font-bold ${
+                          quickCarrier.region === rk
+                            ? "border-[#143e34] bg-[#143e34] text-white"
+                            : "border-[#dec996] bg-white text-[#6e5114]"
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input
+                      value={quickCarrier.name}
+                      onChange={(e) => setQuickCarrier({ ...quickCarrier, name: e.target.value })}
+                      placeholder={t("物流公司名称 *", "Logistics Company Name *")}
+                      className="col-span-2 rounded-lg border border-[#dec996] bg-white px-2.5 py-1.5"
+                    />
+                    <input
+                      value={quickCarrier.serviceModes}
+                      onChange={(e) => setQuickCarrier({ ...quickCarrier, serviceModes: e.target.value })}
+                      placeholder={t("渠道（空运/海运/美国快递/卡车）", "Service modes")}
+                      className="col-span-2 rounded-lg border border-[#dec996] bg-white px-2.5 py-1.5"
+                    />
+                    <input
+                      value={quickCarrier.contactName}
+                      onChange={(e) => setQuickCarrier({ ...quickCarrier, contactName: e.target.value })}
+                      placeholder={t("对接人", "Contact")}
+                      className="rounded-lg border border-[#dec996] bg-white px-2.5 py-1.5"
+                    />
+                    <input
+                      value={quickCarrier.wechat}
+                      onChange={(e) => setQuickCarrier({ ...quickCarrier, wechat: e.target.value })}
+                      placeholder={t("微信 / 电话", "WeChat / Phone")}
+                      className="rounded-lg border border-[#dec996] bg-white px-2.5 py-1.5"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || !quickCarrier.name.trim()}
+                    onClick={() => void createQuickCarrierProfile()}
+                    className="w-full rounded-lg bg-[#d6aa58] py-1.5 font-bold text-[#143e34] hover:bg-[#e5be6d] disabled:opacity-45"
+                  >
+                    {t("保存至物流公司库并选用", "Save Carrier & Select")}
+                  </button>
+                </div>
+              )}
+
+              {savedCarriers.length > 0 && (
+                <div className="space-y-1">
+                  <div className="text-[10px] font-semibold text-[#5e6e67]">
+                    {t("从已建物流公司一键选用（中国 / 美国）：", "Select from saved China / US carriers:")}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {savedCarriers.map((sc) => {
+                      const flag = sc.region === "us" ? "🇺🇸" : sc.region === "cross_border" ? "🌏" : "🇨🇳";
+                      const modeGuess = /ocean|海运|美森/i.test(`${sc.name} ${sc.serviceModes}`)
+                        ? "ocean"
+                        : sc.region === "us" && /local|同城|专车|ground|卡车/i.test(`${sc.name} ${sc.serviceModes}`)
+                          ? "local"
+                          : "air";
+                      return (
+                        <button
+                          key={sc.id}
+                          type="button"
+                          onClick={() =>
+                            setShipForm((prev) => ({
+                              ...prev,
+                              carrier: sc.name,
+                              shippingMode: modeGuess,
+                              currency: sc.defaultCurrency || prev.currency,
+                            }))
+                          }
+                          className="rounded-full border border-[#c99d46] bg-[#fdf8ec] px-2.5 py-1 text-[10px] font-bold text-[#6e5114] hover:bg-[#f6ead0]"
+                        >
+                          {flag} {sc.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <select
                   value={shipForm.dispatchId}
