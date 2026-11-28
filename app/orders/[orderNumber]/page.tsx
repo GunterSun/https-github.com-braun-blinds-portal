@@ -686,7 +686,7 @@ export default function OrderWorkspacePage({ params }: { params: Promise<{ order
         </section>
 
         {/* Retail & Wholesale Invoice Customer E-Signature */}
-        <section className="space-y-3 rounded-2xl border border-[#dedbd3] bg-white p-5 shadow-xs print:hidden">
+        <section className="space-y-3 rounded-2xl border border-[#dedbd3] bg-white p-5 shadow-xs">
           <div>
             <h2 className="font-serif text-xl text-[#143e34]">客户电子签字确认 · Retail / Wholesale Invoice E-Signature</h2>
             <p className="mt-0.5 text-xs text-[#687871]">

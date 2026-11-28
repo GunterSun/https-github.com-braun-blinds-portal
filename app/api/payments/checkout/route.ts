@@ -21,10 +21,18 @@ function append(form: URLSearchParams, key: string, value?: string | number) {
 
 export async function POST(req: NextRequest) {
   try {
-    const secretKey = process.env.STRIPE_SECRET_KEY;
+    let secretKey = process.env.STRIPE_SECRET_KEY || "";
+    if (!secretKey) {
+      try {
+        const cf = (await import("cloudflare:workers")) as { env?: Record<string, unknown> };
+        if (typeof cf?.env?.STRIPE_SECRET_KEY === "string") secretKey = cf.env.STRIPE_SECRET_KEY;
+      } catch {
+        // local dev fallback
+      }
+    }
     if (!secretKey) {
       return NextResponse.json(
-        { error: "STRIPE_SECRET_KEY 尚未配置", setupRequired: true },
+        { error: "信用卡在线支付暂未开通，请使用下方免手续费 Zelle 或支票付款 / Card checkout not configured yet — please pay via fee-free Zelle or Check below.", setupRequired: true },
         { status: 503 },
       );
     }

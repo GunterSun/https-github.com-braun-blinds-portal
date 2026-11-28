@@ -69,6 +69,10 @@ type D1Order = {
   shipmentCount?: number;
   arrivedShipments?: number;
   totalBoxes?: number;
+  orderType?: "retail" | "wholesale";
+  signatureStatus?: string | null;
+  signerName?: string | null;
+  verificationCode?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -333,6 +337,7 @@ export default function UnifiedStaffErpPage() {
   const [orderSearch, setOrderSearch] = useState("");
   const [globalQuery, setGlobalQuery] = useState("");
   const [orderPayFilter, setOrderPayFilter] = useState<"all" | "unpaid" | "paid">("all");
+  const [orderTypeFilter, setOrderTypeFilter] = useState<"all" | "retail" | "wholesale" | "signed" | "unsigned">("all");
   const [orderStageFilter, setOrderStageFilter] = useState<string>("all");
   const [selectedOrder, setSelectedOrder] = useState<D1Order | null>(null);
   const [selectedOrderItems, setSelectedOrderItems] = useState<D1OrderItem[]>([]);
@@ -1402,12 +1407,17 @@ ${
       if (orderStageFilter !== "all" && o.status !== orderStageFilter) return false;
       if (orderPayFilter === "unpaid" && Number(o.balanceDue || 0) <= 0.01) return false;
       if (orderPayFilter === "paid" && Number(o.balanceDue || 0) > 0.01) return false;
+      const isWh = o.orderType === "wholesale" || o.externalPrefix?.toUpperCase() === "WH";
+      if (orderTypeFilter === "retail" && isWh) return false;
+      if (orderTypeFilter === "wholesale" && !isWh) return false;
+      if (orderTypeFilter === "signed" && o.signatureStatus !== "signed") return false;
+      if (orderTypeFilter === "unsigned" && o.signatureStatus === "signed") return false;
       if (!q) return true;
-      return `${o.orderNumber} ${o.customerCompany || ""} ${o.customerName || ""} ${o.projectName || ""} ${o.projectAddress || ""} ${o.status}`
+      return `${o.orderNumber} ${o.externalPrefix || ""} ${o.customerCompany || ""} ${o.customerName || ""} ${o.projectName || ""} ${o.projectAddress || ""} ${o.status} ${o.signerName || ""}`
         .toLowerCase()
         .includes(q);
     });
-  }, [orders, orderSearch, orderPayFilter, orderStageFilter]);
+  }, [orders, orderSearch, orderPayFilter, orderTypeFilter, orderStageFilter]);
 
   const filteredZSeries = useMemo(() => {
     const q = skuSearch.trim().toLowerCase();
@@ -2216,12 +2226,14 @@ ${
                                     <button
                                       type="button"
                                       onClick={() => {
-                                        setNewOrderForm({
+                                        setNewOrderQuickCustomer(false);
+                                        setNewOrderForm((prev) => ({
+                                          ...prev,
                                           customerId: String(c.id),
                                           projectName: "",
                                           projectAddress: "",
                                           externalPrefix: c.customerType === "wholesale" || c.customerType === "contractor" ? "WH" : "SO",
-                                        });
+                                        }));
                                         setNewOrderOpen(true);
                                       }}
                                       className="rounded-lg bg-[#143e34] px-2.5 py-1 text-[11px] font-bold text-white"
@@ -2284,6 +2296,26 @@ ${
               />
               {(
                 [
+                  ["all", t("全类型", "All Types")],
+                  ["retail", t("零售 SO", "Retail")],
+                  ["wholesale", t("批发 WH", "Wholesale")],
+                  ["signed", t("✍️ 已签字", "Signed")],
+                  ["unsigned", t("⏳ 待签字", "Unsigned")],
+                ] as const
+              ).map(([k, lbl]) => (
+                <button
+                  key={`type-${k}`}
+                  type="button"
+                  onClick={() => setOrderTypeFilter(k)}
+                  className={`rounded-lg px-2.5 py-2 text-xs font-semibold ${
+                    orderTypeFilter === k ? "bg-[#9b7630] text-white" : "border border-[#d6ddd9] bg-[#faf8f4] text-[#485952]"
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+              {(
+                [
                   ["all", t("全部", "All")],
                   ["unpaid", t("待收尾款", "Balance Due")],
                   ["paid", t("已结清", "Paid")],
@@ -2326,8 +2358,21 @@ ${
                         className="cursor-pointer hover:bg-[#f5f9f6]"
                       >
                         <td className="px-4 py-3 font-mono font-bold text-[#143e34]">
-                          {o.externalPrefix ? `${o.externalPrefix}-` : ""}
-                          {o.orderNumber}
+                          <div>
+                            {o.externalPrefix ? `${o.externalPrefix}-` : ""}
+                            {o.orderNumber}
+                          </div>
+                          <span
+                            className={`mt-0.5 inline-block rounded-full px-1.5 py-0.5 font-sans text-[9px] font-bold ${
+                              o.orderType === "wholesale" || o.externalPrefix?.toUpperCase() === "WH"
+                                ? "bg-[#fdf3db] text-[#8c6115]"
+                                : "bg-[#e7f1fb] text-[#1c5286]"
+                            }`}
+                          >
+                            {o.orderType === "wholesale" || o.externalPrefix?.toUpperCase() === "WH"
+                              ? t("批发", "WH")
+                              : t("零售", "SO")}
+                          </span>
                         </td>
                         <td className="px-4 py-3 font-semibold">{o.customerCompany || o.customerName}</td>
                         <td className="px-4 py-3">
@@ -2339,9 +2384,27 @@ ${
                             const meta = getStageMeta(o.status, isZh);
                             return (
                               <>
-                                <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}>
-                                  {meta.label}
-                                </span>
+                                <div className="flex flex-wrap items-center gap-1">
+                                  <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}>
+                                    {meta.label}
+                                  </span>
+                                  {o.signatureStatus === "signed" ? (
+                                    <span
+                                      title={o.signerName ? `${o.signerName} (${o.verificationCode || ""})` : undefined}
+                                      className="rounded-full bg-[#dff3e7] px-2 py-0.5 text-[10px] font-bold text-[#17603f]"
+                                    >
+                                      ✍️ {t("已签字", "Signed")}
+                                    </span>
+                                  ) : o.signatureStatus === "pending" || o.signatureStatus === "viewed" ? (
+                                    <span className="rounded-full bg-[#fef3d6] px-2 py-0.5 text-[10px] font-bold text-[#8c6115]">
+                                      ⏳ {t("待签字", "Awaiting Sign")}
+                                    </span>
+                                  ) : o.signatureStatus === "declined" ? (
+                                    <span className="rounded-full bg-[#fbece8] px-2 py-0.5 text-[10px] font-bold text-[#9e3622]">
+                                      ⚠ {t("已退回", "Declined")}
+                                    </span>
+                                  ) : null}
+                                </div>
                                 {((o.itemCount || 0) > 0 || (o.factoryCount || 0) > 0 || (o.shipmentCount || 0) > 0) && (
                                   <div className="mt-1 flex flex-wrap gap-1 text-[10px]">
                                     {(o.itemCount || 0) > 0 && (

@@ -24,6 +24,9 @@ type OrderRow = {
   shipmentCount?: number;
   arrivedShipments?: number;
   totalBoxes?: number;
+  orderType?: "retail" | "wholesale";
+  signatureStatus?: string | null;
+  signerName?: string | null;
   updatedAt: string;
 };
 
@@ -295,6 +298,17 @@ export default function OrdersPage() {
                           {order.externalPrefix ? `${order.externalPrefix}-` : ""}
                           {order.orderNumber}
                         </Link>
+                        <div>
+                          <span
+                            className={`mt-0.5 inline-block rounded-full px-1.5 py-0.5 font-sans text-[9px] font-bold ${
+                              order.orderType === "wholesale" || order.externalPrefix?.toUpperCase() === "WH"
+                                ? "bg-[#fdf3db] text-[#8c6115]"
+                                : "bg-[#e7f1fb] text-[#1c5286]"
+                            }`}
+                          >
+                            {order.orderType === "wholesale" || order.externalPrefix?.toUpperCase() === "WH" ? "批发 WH" : "零售 SO"}
+                          </span>
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-bold text-[#143e34]">{order.customerCompany || order.customerName || "—"}</div>
@@ -303,7 +317,18 @@ export default function OrdersPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <span className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${st.badge}`}>{st.zh}</span>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${st.badge}`}>{st.zh}</span>
+                          {order.signatureStatus === "signed" ? (
+                            <span className="rounded-full bg-[#dff3e7] px-2 py-0.5 text-[10px] font-bold text-[#17603f]">
+                              ✍️ 已签字
+                            </span>
+                          ) : order.signatureStatus === "pending" || order.signatureStatus === "viewed" ? (
+                            <span className="rounded-full bg-[#fef3d6] px-2 py-0.5 text-[10px] font-bold text-[#8c6115]">
+                              ⏳ 待签字
+                            </span>
+                          ) : null}
+                        </div>
                         <div className="mt-1 flex flex-wrap gap-1 text-[10px]">
                           {(order.itemCount || 0) > 0 && (
                             <span className="rounded bg-[#f1f4f2] px-1.5 py-0.5 font-semibold text-[#354c43]">

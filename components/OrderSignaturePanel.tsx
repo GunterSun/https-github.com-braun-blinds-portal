@@ -308,7 +308,7 @@ export function OrderSignaturePanel({
       )}
 
       {/* Action 1: Send Remote Signature Link */}
-      <div className="space-y-2 rounded-xl border border-[#e3eae6] bg-white p-3">
+      <div className="space-y-2 rounded-xl border border-[#e3eae6] bg-white p-3 print:hidden">
         <div className="font-semibold text-[#2d453b]">
           1. {t("远程发给客户签字（微信 / 短信 / 邮件，免登录直接签）", "Send Remote Signing Link (No Login Needed)")}
         </div>
@@ -340,9 +340,9 @@ export function OrderSignaturePanel({
           )}
         </div>
         {generatedUrl && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#d4e5dc] bg-[#f4faf6] px-2.5 py-1.5 text-[11px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#d4e5dc] bg-[#f4faf6] px-2.5 py-2 text-[11px]">
             <span className="truncate font-mono text-[#17553c]">{generatedUrl}</span>
-            <div className="flex shrink-0 gap-1.5">
+            <div className="flex shrink-0 flex-wrap gap-1.5">
               <button
                 type="button"
                 onClick={() => {
@@ -351,7 +351,20 @@ export function OrderSignaturePanel({
                 }}
                 className="rounded bg-[#143e34] px-2 py-0.5 font-bold text-white"
               >
-                {t("复制", "Copy")}
+                {t("复制链接", "Copy")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const payUrl = `${window.location.origin}/pay/${encodeURIComponent(orderNumber)}`;
+                  const clientName = data?.customerName || "";
+                  const msg = `您好${clientName ? ` ${clientName}` : ""} / Hi${clientName ? ` ${clientName}` : ""}:\n您的 Braun Blinds ${isWholesale ? "批发" : "定制"}订单 #${data?.externalPrefix ? `${data.externalPrefix}-` : ""}${orderNumber} Invoice 已准备好，请点击下方安全链接核对尺寸规格并手写电子签名确认：\n✍️ 签字链接 / Sign Invoice: ${generatedUrl}\n💳 付款与定金说明 / Payment & Zelle: ${payUrl}\n感谢您的信任！— Braun International, LLC (Ontario, CA)`;
+                  void navigator.clipboard?.writeText(msg);
+                  onNotify?.(t("中英文微信/短信签字通知已复制，可直接发送给客户", "Bilingual WeChat/SMS sign & pay message copied!"));
+                }}
+                className="rounded border border-[#c99d46] bg-[#fdf8ec] px-2 py-0.5 font-bold text-[#8c6115]"
+              >
+                💬 {t("复制微信/短信通知", "Copy Client Msg")}
               </button>
               <a
                 href={generatedUrl}
@@ -359,7 +372,7 @@ export function OrderSignaturePanel({
                 rel="noreferrer"
                 className="rounded border border-[#143e34] bg-white px-2 py-0.5 font-bold text-[#143e34]"
               >
-                {t("预览签字页 ↗", "Open ↗")}
+                {t("预览 ↗", "Open ↗")}
               </a>
             </div>
           </div>
@@ -367,7 +380,7 @@ export function OrderSignaturePanel({
       </div>
 
       {/* Action 2: On-the-spot In-person Signing Pad */}
-      <div className="rounded-xl border border-[#e3eae6] bg-white p-3">
+      <div className="rounded-xl border border-[#e3eae6] bg-white p-3 print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-semibold text-[#2d453b]">
             2. {t("现场面对面手写签字（门店 / 上门测量 iPad 或手机直接签）", "Sign In Person (Showroom / On-site Tablet)")}
@@ -428,3 +441,4 @@ export function OrderSignaturePanel({
     </div>
   );
 }
+

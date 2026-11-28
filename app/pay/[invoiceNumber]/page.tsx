@@ -7,15 +7,25 @@ import { useParams } from "next/navigation";
 type Invoice = {
   orderNumber: string;
   invoiceNumber: string;
+  externalPrefix?: string;
+  orderType?: "retail" | "wholesale";
   projectName: string;
+  projectAddress?: string;
   wholesaleTotal: number;
+  depositRequired?: number;
   paymentStatus: string;
   amountPaid: number;
   paymentCurrency: string;
   balanceDue: number;
+  itemCount?: number;
   customerEmail: string;
   customerName: string;
   paidAt?: string | null;
+  signature?: {
+    signerName: string;
+    verificationCode: string;
+    signedAtUtc: string;
+  } | null;
 };
 
 const money = (amount: number, currency = "usd") =>
@@ -30,6 +40,7 @@ export default function InvoicePaymentPage() {
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
+  const [payOption, setPayOption] = useState<"deposit" | "full">("full");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
 
@@ -39,15 +50,27 @@ export default function InvoicePaymentPage() {
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Unable to load invoice");
-        return data.invoice as Invoice;
+        const inv = data.invoice as Invoice;
+        if (Number(inv.amountPaid || 0) <= 0.01 && Number(inv.balanceDue || 0) > 0) {
+          setPayOption("deposit");
+        }
+        return inv;
       })
       .then(setInvoice)
       .catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)))
       .finally(() => setLoading(false));
   }, [invoiceNumber]);
 
+  const canChooseDeposit = Boolean(invoice && Number(invoice.amountPaid || 0) <= 0.01 && Number(invoice.balanceDue || 0) > 0);
+  const depositAmount = invoice ? Number(invoice.depositRequired ?? Math.round(Number(invoice.wholesaleTotal || 0) * 50) / 100) : 0;
+  const activePayAmount = invoice
+    ? canChooseDeposit && payOption === "deposit"
+      ? depositAmount
+      : Number(invoice.balanceDue || 0)
+    : 0;
+
   async function payByCard() {
-    if (!invoice || invoice.balanceDue <= 0) return;
+    if (!invoice || activePayAmount <= 0) return;
     setPaying(true);
     setError("");
     try {
@@ -56,11 +79,11 @@ export default function InvoicePaymentPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           invoiceNumber: invoice.invoiceNumber,
-          amount: invoice.balanceDue,
+          amount: activePayAmount,
           currency: invoice.paymentCurrency || "usd",
           customerEmail: invoice.customerEmail,
           customerName: invoice.customerName,
-          description: `${invoice.projectName || invoice.orderNumber} / Balance due`,
+          description: `${invoice.projectName || invoice.orderNumber} / ${canChooseDeposit && payOption === "deposit" ? "50% Deposit" : "Balance Due"}`,
           successUrl: `${window.location.origin}/payment/success?invoice=${encodeURIComponent(invoice.invoiceNumber)}`,
           cancelUrl: `${window.location.origin}/payment/cancelled?invoice=${encodeURIComponent(invoice.invoiceNumber)}`,
         }),
@@ -84,17 +107,27 @@ export default function InvoicePaymentPage() {
     }
   };
 
+  const isWholesale = invoice?.orderType === "wholesale" || invoice?.externalPrefix?.toUpperCase() === "WH";
+
   return (
     <main className="min-h-screen bg-[#f4f1ea] px-4 py-10 text-[#18352c]">
       <div className="mx-auto max-w-2xl overflow-hidden rounded-3xl border border-[#ddd7ca] bg-white shadow-xl">
         <div className="bg-[#143e34] px-7 py-6 text-white">
           <div className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#ecd091]">
-            BRAUN INTERNATIONAL, LLC · SECURE PAYMENT
+            BRAUN INTERNATIONAL, LLC · {isWholesale ? "WHOLESALE PAYMENT · 批发付款" : "RETAIL PAYMENT · 零售付款"}
           </div>
           <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h1 className="font-serif text-3xl">Invoice #{invoiceNumber}</h1>
-              {invoice && <p className="mt-0.5 text-xs text-[#cde0d8]">{invoice.projectName || `Order #${invoice.orderNumber}`}</p>}
+              <h1 className="font-serif text-3xl">
+                Invoice #{invoice?.externalPrefix ? `${invoice.externalPrefix}-` : ""}
+                {invoiceNumber}
+              </h1>
+              {invoice && (
+                <p className="mt-0.5 text-xs text-[#cde0d8]">
+                  {invoice.projectName || `Order #${invoice.orderNumber}`}
+                  {invoice.itemCount ? ` · ${invoice.itemCount} 套窗帘` : ""}
+                </p>
+              )}
             </div>
             {invoice && (
               <span
@@ -118,16 +151,36 @@ export default function InvoicePaymentPage() {
           ) : error && !invoice ? (
             <div className="rounded-xl border border-[#e7b7ab] bg-[#fdf0ec] p-4 text-xs font-semibold text-[#95392e]">{error}</div>
           ) : invoice ? (
-            <div className="space-y-6">
+            <div className="space-y-5">
+              {invoice.signature && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#b9dec9] bg-[#eef8f2] px-4 py-3 text-xs text-[#154d35]">
+                  <span className="font-bold">
+                    ✓ 客户已完成电子签署 / E-Signed by {invoice.signature.signerName}
+                  </span>
+                  <span className="font-mono text-[11px]">
+                    Code: {invoice.signature.verificationCode}
+                  </span>
+                </div>
+              )}
+
               <dl className="divide-y divide-[#eeeae2] rounded-2xl border border-[#e6e1d7] bg-[#faf8f4] px-5 text-sm">
                 <div className="flex justify-between py-3">
                   <dt className="text-[#64736c]">订单号 / Order #</dt>
-                  <dd className="font-mono font-bold text-[#143e34]">{invoice.orderNumber}</dd>
+                  <dd className="font-mono font-bold text-[#143e34]">
+                    {invoice.externalPrefix ? `${invoice.externalPrefix}-` : ""}
+                    {invoice.orderNumber}
+                  </dd>
                 </div>
                 <div className="flex justify-between py-3">
                   <dt className="text-[#64736c]">客户 / Client</dt>
                   <dd className="font-semibold">{invoice.customerName || invoice.customerEmail}</dd>
                 </div>
+                {invoice.projectAddress && (
+                  <div className="flex justify-between gap-4 py-3 text-xs">
+                    <dt className="text-[#64736c]">项目地址 / Site</dt>
+                    <dd className="text-right font-medium">{invoice.projectAddress}</dd>
+                  </div>
+                )}
                 <div className="flex justify-between py-3">
                   <dt className="text-[#64736c]">Invoice 总额 / Total</dt>
                   <dd className="font-bold">{money(invoice.wholesaleTotal, invoice.paymentCurrency)}</dd>
@@ -146,17 +199,41 @@ export default function InvoicePaymentPage() {
 
               {invoice.balanceDue > 0 ? (
                 <div className="space-y-4">
-                  <button
-                    type="button"
-                    onClick={() => void payByCard()}
-                    disabled={paying}
-                    className="w-full rounded-xl bg-[#143e34] py-3.5 text-sm font-bold text-white shadow-md transition hover:bg-[#1e5749] disabled:opacity-50"
-                  >
-                    {paying ? "正在进入安全结账… / Opening Stripe Checkout…" : `💳 信用卡在线支付 ${money(invoice.balanceDue, invoice.paymentCurrency)} / Pay by Card`}
-                  </button>
+                  {canChooseDeposit && (
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setPayOption("deposit")}
+                        className={`rounded-xl border p-3 text-left transition ${
+                          payOption === "deposit"
+                            ? "border-[#143e34] bg-[#eef6f2] ring-1 ring-[#143e34]"
+                            : "border-[#d6ddd9] bg-white hover:bg-[#fafbfa]"
+                        }`}
+                      >
+                        <div className="font-bold text-[#143e34]">50% 生产定金 / 50% Deposit</div>
+                        <div className="mt-0.5 font-mono text-sm font-bold text-[#17603f]">
+                          {money(depositAmount, invoice.paymentCurrency)}
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPayOption("full")}
+                        className={`rounded-xl border p-3 text-left transition ${
+                          payOption === "full"
+                            ? "border-[#143e34] bg-[#eef6f2] ring-1 ring-[#143e34]"
+                            : "border-[#d6ddd9] bg-white hover:bg-[#fafbfa]"
+                        }`}
+                      >
+                        <div className="font-bold text-[#143e34]">全额付清 / Pay in Full</div>
+                        <div className="mt-0.5 font-mono text-sm font-bold text-[#143e34]">
+                          {money(invoice.balanceDue, invoice.paymentCurrency)}
+                        </div>
+                      </button>
+                    </div>
+                  )}
 
                   <div className="rounded-2xl border border-[#e5decb] bg-[#fdfaf2] p-4 text-xs">
-                    <div className="font-bold text-[#143e34]">🏦 免手续费转账方式 / Fee-Free Zelle or Check Payment</div>
+                    <div className="font-bold text-[#143e34]">🏦 推荐：免手续费 Zelle / 支票转账 / Fee-Free Zelle or Check</div>
                     <div className="mt-2 space-y-1.5 text-[#55665f]">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span>
@@ -171,6 +248,10 @@ export default function InvoicePaymentPage() {
                         </button>
                       </div>
                       <div>
+                        <strong>本次转账金额 / Amount:</strong>{" "}
+                        <span className="font-mono font-bold text-[#143e34]">{money(activePayAmount, invoice.paymentCurrency)}</span>
+                      </div>
+                      <div>
                         <strong>Memo / 备注请填:</strong> <span className="font-mono">INV-{invoice.invoiceNumber}</span>
                       </div>
                       <div>
@@ -179,6 +260,17 @@ export default function InvoicePaymentPage() {
                     </div>
                     {copied && <div className="mt-2 text-[11px] font-bold text-[#17603f]">✓ {copied}</div>}
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void payByCard()}
+                    disabled={paying}
+                    className="w-full rounded-xl bg-[#143e34] py-3.5 text-sm font-bold text-white shadow-md transition hover:bg-[#1e5749] disabled:opacity-50"
+                  >
+                    {paying
+                      ? "正在进入安全结账… / Opening Stripe Checkout…"
+                      : `💳 信用卡在线支付 ${money(activePayAmount, invoice.paymentCurrency)} / Pay by Card`}
+                  </button>
                 </div>
               ) : (
                 <div className="rounded-2xl border border-[#b9d6c8] bg-[#e6f3ec] p-4 text-center text-sm font-bold text-[#17603f]">
@@ -186,7 +278,7 @@ export default function InvoicePaymentPage() {
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#ece8df] pt-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#ece8df] pt-4 text-xs print:hidden">
                 <button type="button" onClick={() => window.print()} className="rounded-lg border border-[#d6ddd9] px-3 py-1.5 font-semibold text-[#143e34]">
                   🖨 打印回执 / Print Receipt
                 </button>
@@ -195,7 +287,7 @@ export default function InvoicePaymentPage() {
                 </Link>
               </div>
               <p className="text-center text-[11px] text-[#737b76]">
-                信用卡资料由 Stripe 加密处理，Braun Portal 不保存任何卡号。Questions? Call/Text (626) 658-5002.
+                Questions? Call/Text (626) 658-5002 · Braun International, LLC (Ontario, CA)
               </p>
             </div>
           ) : null}

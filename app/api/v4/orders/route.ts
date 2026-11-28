@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, count, desc, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
-import { appUsers, customers } from "@/db/schema";
+import { appUsers, customers, invoiceSignatureRequests, invoiceSignatures } from "@/db/schema";
 import { orderItems, orders, orderSequences, unifiedOrderAssignments } from "@/db/order-schema";
 import { orderFactoryDispatches, orderShipments } from "@/db/order-logistics-schema";
 import { getCurrentAppUser, writeAuditLog } from "@/lib/v4-auth";
@@ -56,6 +56,7 @@ export async function GET(request: NextRequest) {
     customerId: orders.customerId,
     customerCompany: customers.companyName,
     customerName: customers.contactName,
+    customerType: customers.customerType,
     projectName: orders.projectName,
     projectAddress: orders.projectAddress,
     status: orders.status,
@@ -73,15 +74,27 @@ export async function GET(request: NextRequest) {
     .innerJoin(customers, eq(orders.customerId, customers.id)).where(where);
 
   const orderIds = rows.map((r) => r.id);
+  const orderNumbers = rows.map((r) => r.orderNumber);
   const itemCounts = new Map<number, number>();
   const factoryTotals = new Map<number, { total: number; done: number }>();
   const shipmentTotals = new Map<number, { total: number; arrived: number; boxes: number }>();
+  const signatureSummary = new Map<string, { status: string; signerName?: string; verificationCode?: string }>();
 
   if (orderIds.length > 0) {
-    const [allItems, allFactories, allShipments] = await Promise.all([
+    const [allItems, allFactories, allShipments, allSigReqs] = await Promise.all([
       db.select({ orderId: orderItems.orderId, quantity: orderItems.quantity }).from(orderItems).where(inArray(orderItems.orderId, orderIds)),
       db.select({ orderId: orderFactoryDispatches.orderId, status: orderFactoryDispatches.status }).from(orderFactoryDispatches).where(inArray(orderFactoryDispatches.orderId, orderIds)),
       db.select({ orderId: orderShipments.orderId, status: orderShipments.status, boxCount: orderShipments.boxCount }).from(orderShipments).where(inArray(orderShipments.orderId, orderIds)),
+      db
+        .select({
+          id: invoiceSignatureRequests.id,
+          invoiceNumber: invoiceSignatureRequests.invoiceNumber,
+          status: invoiceSignatureRequests.status,
+          expiresAt: invoiceSignatureRequests.expiresAt,
+        })
+        .from(invoiceSignatureRequests)
+        .where(inArray(invoiceSignatureRequests.invoiceNumber, orderNumbers))
+        .orderBy(desc(invoiceSignatureRequests.createdAt)),
     ]);
     for (const it of allItems) {
       itemCounts.set(it.orderId, (itemCounts.get(it.orderId) || 0) + Math.max(1, Number(it.quantity || 1)));
@@ -99,14 +112,51 @@ export async function GET(request: NextRequest) {
       if (["arrived_warehouse", "delivered"].includes(s.status)) cur.arrived += 1;
       shipmentTotals.set(s.orderId, cur);
     }
+
+    const signedReqIds: number[] = [];
+    const latestReqByNo = new Map<string, (typeof allSigReqs)[number]>();
+    for (const req of allSigReqs) {
+      if (!latestReqByNo.has(req.invoiceNumber)) {
+        latestReqByNo.set(req.invoiceNumber, req);
+        if (req.status === "signed") signedReqIds.push(req.id);
+      }
+    }
+    const sigByReqId = new Map<number, { signerName: string; verificationCode: string }>();
+    if (signedReqIds.length > 0) {
+      const sigRows = await db
+        .select({
+          requestId: invoiceSignatures.requestId,
+          signerName: invoiceSignatures.signerName,
+          verificationCode: invoiceSignatures.verificationCode,
+        })
+        .from(invoiceSignatures)
+        .where(inArray(invoiceSignatures.requestId, signedReqIds));
+      for (const sr of sigRows) {
+        sigByReqId.set(sr.requestId, { signerName: sr.signerName, verificationCode: sr.verificationCode });
+      }
+    }
+    const nowMs = Date.now();
+    for (const [invNo, req] of latestReqByNo.entries()) {
+      const effStatus =
+        ["pending", "viewed"].includes(req.status) && new Date(req.expiresAt).getTime() <= nowMs ? "expired" : req.status;
+      const sig = sigByReqId.get(req.id);
+      signatureSummary.set(invNo, {
+        status: effStatus,
+        signerName: sig?.signerName,
+        verificationCode: sig?.verificationCode,
+      });
+    }
   }
 
   const canSeePrices = userHasPermission(user, "pricing.view.wholesale") || userHasPermission(user, "finance.view");
   const enriched = rows.map((r) => {
     const f = factoryTotals.get(r.id) || { total: 0, done: 0 };
     const s = shipmentTotals.get(r.id) || { total: 0, arrived: 0, boxes: 0 };
+    const sig = signatureSummary.get(r.orderNumber);
+    const orderType = r.externalPrefix?.toUpperCase() === "WH" || r.customerType === "wholesale" ? "wholesale" : "retail";
     return {
       ...r,
+      orderType,
       ...(canSeePrices ? {} : { grandTotal: undefined, amountPaid: undefined, balanceDue: undefined }),
       itemCount: itemCounts.get(r.id) || 0,
       factoryCount: f.total,
@@ -114,6 +164,9 @@ export async function GET(request: NextRequest) {
       shipmentCount: s.total,
       arrivedShipments: s.arrived,
       totalBoxes: s.boxes,
+      signatureStatus: sig?.status || null,
+      signerName: sig?.signerName || null,
+      verificationCode: sig?.verificationCode || null,
     };
   });
 
