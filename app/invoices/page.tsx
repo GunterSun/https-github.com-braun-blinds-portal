@@ -16,10 +16,19 @@ type SignatureRequest = {
   createdAt: string;
 };
 
+type SignatureSummary = {
+  signerName: string;
+  verificationCode: string;
+  signedAtUtc: string;
+};
+
 type Invoice = {
   id: number;
   orderNumber: string;
   invoiceNumber: string;
+  externalPrefix?: string;
+  orderType?: "retail" | "wholesale";
+  customerName?: string;
   customerEmail: string;
   projectName: string;
   wholesaleTotal: number;
@@ -28,6 +37,7 @@ type Invoice = {
   amountPaid: number;
   confirmedAt: string | null;
   signatureRequest: SignatureRequest | null;
+  signature?: SignatureSummary | null;
 };
 
 type LinkRecord = { url: string; requestId: number };
@@ -36,7 +46,7 @@ const statusText: Record<string, { label: string; cls: string }> = {
   pending: { label: "等待客户查看", cls: "bg-[#fef3d6] text-[#8c6115]" },
   viewed: { label: "客户已查看", cls: "bg-[#e3effd] text-[#1d4e89]" },
   signed: { label: "已签署 ✓", cls: "bg-[#dff3e7] text-[#17603f]" },
-  declined: { label: "客户已拒签", cls: "bg-[#fbece8] text-[#9e3622]" },
+  declined: { label: "客户已退回", cls: "bg-[#fbece8] text-[#9e3622]" },
   expired: { label: "已过期", cls: "bg-[#f1ece8] text-[#7a4b3a]" },
   revoked: { label: "已撤销", cls: "bg-[#f1ece8] text-[#7a4b3a]" },
 };
@@ -44,6 +54,7 @@ const statusText: Record<string, { label: string; cls: string }> = {
 export default function InvoicesPage() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | "retail" | "wholesale" | "signed" | "unsigned">("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [working, setWorking] = useState<string | null>(null);
@@ -78,15 +89,17 @@ export default function InvoicesPage() {
 
   const filtered = useMemo(() => {
     const value = query.trim().toLowerCase();
-    if (!value) return invoices;
-    return invoices.filter((invoice) =>
-      [invoice.invoiceNumber, invoice.orderNumber, invoice.customerEmail, invoice.projectName].some((field) =>
-        String(field || "")
-          .toLowerCase()
-          .includes(value),
-      ),
-    );
-  }, [invoices, query]);
+    return invoices.filter((invoice) => {
+      if (filter === "retail" && invoice.orderType === "wholesale") return false;
+      if (filter === "wholesale" && invoice.orderType !== "wholesale") return false;
+      if (filter === "signed" && invoice.signatureRequest?.status !== "signed") return false;
+      if (filter === "unsigned" && invoice.signatureRequest?.status === "signed") return false;
+      if (!value) return true;
+      return [invoice.invoiceNumber, invoice.orderNumber, invoice.customerName, invoice.customerEmail, invoice.projectName].some(
+        (field) => String(field || "").toLowerCase().includes(value),
+      );
+    });
+  }, [invoices, query, filter]);
 
   const stats = useMemo(() => {
     const total = invoices.reduce((s, i) => s + Number(i.wholesaleTotal || 0), 0);
@@ -117,7 +130,7 @@ export default function InvoicesPage() {
       if (!response.ok) throw new Error(data.error || "无法创建签名请求");
       const url = new URL(data.signaturePath, location.origin).toString();
       setLinks((current) => ({ ...current, [invoice.invoiceNumber]: { url, requestId: data.request.id } }));
-      await copyText(url, `Invoice ${invoice.invoiceNumber} 电子签名链接已生成并复制`);
+      await copyText(url, `Invoice #${invoice.invoiceNumber} 客户签字链接已生成并复制`);
       await load();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "无法创建签名请求");
@@ -132,11 +145,11 @@ export default function InvoicesPage() {
         <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl bg-[#143e34] p-6 text-white shadow-sm">
           <div>
             <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#ecd091]">
-              BRAUN INTERNATIONAL · INVOICE &amp; E-SIGNATURE CONTROL
+              BRAUN INTERNATIONAL · RETAIL &amp; WHOLESALE INVOICE E-SIGN
             </div>
-            <h1 className="mt-1 font-serif text-3xl">Invoice 账单、在线收款与客户电子签名</h1>
+            <h1 className="mt-1 font-serif text-3xl">零售 / 批发 Invoice 账单与客户电子签名</h1>
             <p className="mt-1 text-xs text-[#cde0d8]">
-              从真实订单读取五位数 Invoice，一键生成客户电子签名链接与在线支付链接，实时追踪签署和回款状态。
+              实时汇总全部真实零售（SO）与批发（WH）新订单，支持一键生成客户远程签字链接，或点进订单页现场手写签字。
             </p>
           </div>
           <div className="flex flex-wrap gap-2 text-xs font-bold">
@@ -147,8 +160,8 @@ export default function InvoicesPage() {
             >
               ↻ 刷新状态
             </button>
-            <Link href="/billing-admin" className="rounded-lg bg-[#d6aa58] px-4 py-2 text-[#143e34] hover:bg-[#e5bc6f]">
-              收款与财务管理 →
+            <Link href="/erp" className="rounded-lg bg-[#d6aa58] px-4 py-2 text-[#143e34] hover:bg-[#e5bc6f]">
+              返回 5 大 ERP →
             </Link>
           </div>
         </header>
@@ -175,14 +188,36 @@ export default function InvoicesPage() {
         </div>
 
         <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#ded9ce] bg-white p-4 shadow-xs">
+          <div className="flex flex-wrap gap-1.5 text-xs font-semibold">
+            {(
+              [
+                ["all", "全部"],
+                ["retail", "零售 SO"],
+                ["wholesale", "批发 WH"],
+                ["signed", "已签字 ✓"],
+                ["unsigned", "待签字"],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setFilter(k)}
+                className={`rounded-full px-3 py-1.5 ${
+                  filter === k ? "bg-[#143e34] text-white" : "border border-[#d6ddd9] bg-[#f8faf8] text-[#45564f]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <input
             aria-label="搜索 Invoice"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="搜索 Invoice 号、订单号、客户邮箱或项目名..."
-            className="min-w-[240px] flex-1 rounded-xl border border-[#cfd7d2] px-3.5 py-2 text-xs outline-none focus:border-[#143e34]"
+            placeholder="搜索 Invoice 号、订单号、客户名或项目名..."
+            className="min-w-[220px] flex-1 rounded-xl border border-[#cfd7d2] px-3.5 py-2 text-xs outline-none focus:border-[#143e34]"
           />
-          <span className="text-xs font-bold text-[#143e34]">共 {filtered.length} 条记录</span>
+          <span className="text-xs font-bold text-[#143e34]">共 {filtered.length} 条</span>
         </section>
 
         {message && (
@@ -201,10 +236,10 @@ export default function InvoicesPage() {
             <table className="w-full min-w-[980px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-[#e5e0d5] bg-[#faf8f4] text-[10px] uppercase tracking-wider text-[#64736c]">
-                  <th className="px-4 py-3">Invoice / 订单</th>
+                  <th className="px-4 py-3">Invoice / 类型</th>
                   <th className="px-4 py-3">客户 / 项目</th>
                   <th className="px-4 py-3">金额与付款状态</th>
-                  <th className="px-4 py-3">电子签名状态</th>
+                  <th className="px-4 py-3">电子签名存证</th>
                   <th className="px-4 py-3">快捷操作</th>
                 </tr>
               </thead>
@@ -212,21 +247,39 @@ export default function InvoicesPage() {
                 {filtered.map((invoice) => {
                   const request = invoice.signatureRequest;
                   const record = links[invoice.invoiceNumber];
-                  const active = request && ["pending", "viewed"].includes(request.status);
                   const payBadge = paymentBadge(invoice.paymentStatus);
                   const sigBadge = request ? statusText[request.status] || { label: request.status, cls: "bg-[#eef2f0] text-[#31453e]" } : null;
-                  const payUrl = typeof window !== "undefined" ? `${window.location.origin}/pay/${encodeURIComponent(invoice.invoiceNumber)}` : `/pay/${invoice.invoiceNumber}`;
+                  const payUrl =
+                    typeof window !== "undefined"
+                      ? `${window.location.origin}/pay/${encodeURIComponent(invoice.invoiceNumber)}`
+                      : `/pay/${invoice.invoiceNumber}`;
+                  const isWh = invoice.orderType === "wholesale";
                   return (
                     <tr key={invoice.id} className="hover:bg-[#faf9f6]">
                       <td className="px-4 py-3">
-                        <div className="font-mono font-bold text-[#143e34]">Invoice #{invoice.invoiceNumber}</div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-bold text-[#143e34]">
+                            #{invoice.externalPrefix ? `${invoice.externalPrefix}-` : ""}
+                            {invoice.invoiceNumber}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              isWh ? "bg-[#fdf3db] text-[#8c6115]" : "bg-[#e7f1fb] text-[#1c5286]"
+                            }`}
+                          >
+                            {isWh ? "批发" : "零售"}
+                          </span>
+                        </div>
                         <Link href={`/orders/${encodeURIComponent(invoice.orderNumber)}`} className="mt-0.5 inline-block text-[11px] font-semibold text-[#9b7630] hover:underline">
-                          Order #{invoice.orderNumber} →
+                          打开订单与现场签字 →
                         </Link>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-[#143e34]">{invoice.projectName || "—"}</div>
-                        <div className="mt-0.5 text-[11px] text-[#64736c]">{invoice.customerEmail}</div>
+                        <div className="font-semibold text-[#143e34]">{invoice.projectName || invoice.customerName || "—"}</div>
+                        <div className="mt-0.5 text-[11px] text-[#64736c]">
+                          {invoice.customerName ? `${invoice.customerName} · ` : ""}
+                          {invoice.customerEmail}
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-bold text-[#143e34]">
@@ -241,8 +294,15 @@ export default function InvoicesPage() {
                         {request && sigBadge ? (
                           <div>
                             <span className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${sigBadge.cls}`}>{sigBadge.label}</span>
-                            <div className="mt-1 text-[11px] text-[#64736c]">
-                              {request.signedAt ? `签署于 ${new Date(request.signedAt).toLocaleString()}` : `有效至 ${new Date(request.expiresAt).toLocaleString()}`}
+                            {invoice.signature && (
+                              <div className="mt-1 text-[11px] font-semibold text-[#143e34]">
+                                {invoice.signature.signerName} · <span className="font-mono text-[10px]">{invoice.signature.verificationCode}</span>
+                              </div>
+                            )}
+                            <div className="mt-0.5 text-[10px] text-[#64736c]">
+                              {request.signedAt
+                                ? `签署于 ${new Date(request.signedAt).toLocaleString()}`
+                                : `有效至 ${new Date(request.expiresAt).toLocaleString()}`}
                             </div>
                           </div>
                         ) : (
@@ -255,7 +315,7 @@ export default function InvoicesPage() {
                             <>
                               <button
                                 type="button"
-                                onClick={() => void copyText(record.url, `Invoice ${invoice.invoiceNumber} 客户签名链接已复制`)}
+                                onClick={() => void copyText(record.url, `Invoice #${invoice.invoiceNumber} 客户签名链接已复制`)}
                                 className="rounded-lg bg-[#143e34] px-2.5 py-1.5 text-[11px] font-bold text-white"
                               >
                                 复制签名链接
@@ -272,26 +332,24 @@ export default function InvoicesPage() {
                           ) : (
                             <button
                               type="button"
-                              disabled={working === invoice.invoiceNumber || Boolean(active)}
+                              disabled={working === invoice.invoiceNumber}
                               onClick={() => void requestSignature(invoice)}
                               className="rounded-lg bg-[#143e34] px-2.5 py-1.5 text-[11px] font-bold text-white disabled:opacity-45"
                             >
-                              {working === invoice.invoiceNumber ? "生成中…" : active ? "签名已发出" : "发起客户签名"}
+                              {working === invoice.invoiceNumber
+                                ? "生成中…"
+                                : request?.status === "signed"
+                                  ? "重发新版签字链接"
+                                  : "生成客户签字链接"}
                             </button>
                           )}
                           <button
                             type="button"
-                            onClick={() => void copyText(payUrl, `Invoice ${invoice.invoiceNumber} 客户付款链接已复制`)}
+                            onClick={() => void copyText(payUrl, `Invoice #${invoice.invoiceNumber} 付款链接已复制`)}
                             className="rounded-lg border border-[#d6aa58] bg-[#fdf8ec] px-2.5 py-1.5 text-[11px] font-bold text-[#8c6419]"
                           >
                             复制付款链接
                           </button>
-                          <Link
-                            href={`/pay/${encodeURIComponent(invoice.invoiceNumber)}`}
-                            className="rounded-lg border border-[#d6ddd9] bg-[#f8faf8] px-2.5 py-1.5 text-[11px] font-semibold text-[#143e34]"
-                          >
-                            付款页 ↗
-                          </Link>
                         </div>
                       </td>
                     </tr>
@@ -299,8 +357,8 @@ export default function InvoicesPage() {
                 })}
               </tbody>
             </table>
-            {loading && <div className="p-8 text-center text-xs text-[#64736c]">正在读取云端 Invoice…</div>}
-            {!loading && !filtered.length && <div className="p-8 text-center text-xs text-[#64736c]">没有符合条件的 Invoice</div>}
+            {loading && <div className="p-8 text-center text-xs text-[#64736c]">正在读取云端零售/批发 Invoice…</div>}
+            {!loading && !filtered.length && <div className="p-8 text-center text-xs text-[#64736c]">暂无符合条件的零售/批发 Invoice</div>}
           </div>
         </section>
       </div>

@@ -4,6 +4,11 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Z_SERIES_CATALOG, zSeriesWholesalePrice } from "@/app/z-series-data";
 import { OrderMultiLogisticsPanel } from "@/components/OrderMultiLogisticsPanel";
+import {
+  OrderSignaturePanel,
+  signaturePointsToSvgHtml,
+  type OrderSignatureData,
+} from "@/components/OrderSignaturePanel";
 import { VisualFabricGallery } from "@/components/VisualFabricGallery";
 import {
   GRANTABLE_PERMISSIONS,
@@ -331,6 +336,7 @@ export default function UnifiedStaffErpPage() {
   const [orderStageFilter, setOrderStageFilter] = useState<string>("all");
   const [selectedOrder, setSelectedOrder] = useState<D1Order | null>(null);
   const [selectedOrderItems, setSelectedOrderItems] = useState<D1OrderItem[]>([]);
+  const [selectedOrderSignature, setSelectedOrderSignature] = useState<OrderSignatureData | null>(null);
   const [loadingOrderItems, setLoadingOrderItems] = useState(false);
   const [updatingStage, setUpdatingStage] = useState(false);
   const [drawerTab, setDrawerTab] = useState<OrderDrawerTab>("overview");
@@ -622,10 +628,18 @@ export default function UnifiedStaffErpPage() {
 
   const loadOrderDetails = async (order: D1Order) => {
     setSelectedOrder(order);
+    setSelectedOrderSignature(null);
     setDrawerTab("overview");
     setLoadingOrderItems(true);
     try {
-      const res = await fetch(`/api/v4/orders/${encodeURIComponent(order.orderNumber)}`, { cache: "no-store" });
+      const [res, sigRes] = await Promise.all([
+        fetch(`/api/v4/orders/${encodeURIComponent(order.orderNumber)}`, { cache: "no-store" }),
+        fetch(`/api/v4/orders/${encodeURIComponent(order.orderNumber)}/signature`, { cache: "no-store" }).catch(() => null),
+      ]);
+      if (sigRes && sigRes.ok) {
+        const sigJson = (await sigRes.json()) as OrderSignatureData;
+        setSelectedOrderSignature(sigJson);
+      }
       if (res.ok) {
         const d = await res.json();
         if (Array.isArray(d?.items)) setSelectedOrderItems(d.items);
@@ -1111,7 +1125,7 @@ export default function UnifiedStaffErpPage() {
   .sig div{border-top:1px solid #172420;padding-top:6px}
 </style></head><body>
 <div class="hdr">
-  <div><h1>BRAUN INTERNATIONAL, LLC</h1><div class="sub">${isInstall ? "INSTALLATION & PACKING WORK ORDER · 施工与装箱验收单" : "OFFICIAL ORDER INVOICE · 博朗窗饰正式账单"}</div><div style="font-size:11px;color:#55665f;margin-top:4px">2115 S. Hellman Ave, Unit E, Ontario, CA 91761</div></div>
+  <div><h1>BRAUN INTERNATIONAL, LLC</h1><div class="sub">${isInstall ? "INSTALLATION & PACKING WORK ORDER · 施工与装箱验收单" : selectedOrder.externalPrefix?.toUpperCase() === "WH" ? "OFFICIAL WHOLESALE INVOICE · 博朗批发正式订单" : "OFFICIAL RETAIL INVOICE · 博朗零售正式订单"}</div><div style="font-size:11px;color:#55665f;margin-top:4px">2115 S. Hellman Ave, Unit E, Ontario, CA 91761</div></div>
   <div style="text-align:right;font-size:12px"><strong>Order #${selectedOrder.externalPrefix ? `${selectedOrder.externalPrefix}-` : ""}${selectedOrder.orderNumber}</strong><br/>Stage: ${selectedOrder.status}<br/>Date: ${new Date().toISOString().slice(0, 10)}</div>
 </div>
 <div class="grid">
@@ -1129,7 +1143,16 @@ ${
       </div>
       <div style="margin-top:14px;font-size:11px;color:#55665f"><strong>Payment Instructions:</strong> Zelle: sundagang91709@gmail.com | Chase Wire / Check payable to Braun International, LLC.</div>`
 }
-<div class="sig"><div>Client Signature &amp; Date / 客户验收签字</div><div>Braun Representative / 博朗负责人</div></div>
+<div class="sig">
+  <div>
+    ${
+      !isInstall && selectedOrderSignature?.signature
+        ? `${signaturePointsToSvgHtml(selectedOrderSignature.signature.signaturePointsJson, 200, 62)}<div style="font-weight:700;color:#143e34">✓ E-Signed by ${selectedOrderSignature.signature.signerName}</div><div style="font-size:10px;color:#55665f">${new Date(selectedOrderSignature.signature.signedAtUtc).toLocaleString()} · Code: ${selectedOrderSignature.signature.verificationCode}</div>`
+        : "Client Signature &amp; Date / 客户验收签字"
+    }
+  </div>
+  <div>Braun Representative / 博朗负责人</div>
+</div>
 <script>window.onload=function(){window.print();}</script></body></html>`;
 
     const w = window.open("", "_blank", "width=940,height=740");
@@ -3834,6 +3857,39 @@ ${
                     )}
                   </div>
 
+                  {/* Quick Customer E-Signature Status Banner */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#d6e0da] bg-[#f7faf8] px-3.5 py-2.5">
+                    <div>
+                      <div className="font-bold text-[#143e34]">
+                        ✍️{" "}
+                        {selectedOrderSignature?.signature
+                          ? t(
+                              `客户已电子签署 (${selectedOrderSignature.signature.signerName})`,
+                              `Signed by ${selectedOrderSignature.signature.signerName}`,
+                            )
+                          : selectedOrderSignature?.latestRequest &&
+                              ["pending", "viewed"].includes(selectedOrderSignature.latestRequest.status)
+                            ? t("已发出远程签字链接，等待客户签字", "Signature link sent — awaiting client")
+                            : t("新订单尚未取得客户签名", "Invoice not signed by customer yet")}
+                      </div>
+                      {selectedOrderSignature?.signature && (
+                        <div className="font-mono text-[10px] text-[#4d6b5d]">
+                          {t("存证码", "Code")}: {selectedOrderSignature.signature.verificationCode} ·{" "}
+                          {new Date(selectedOrderSignature.signature.signedAtUtc).toLocaleString()}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDrawerTab("quote")}
+                      className="rounded-lg bg-[#143e34] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1e5749]"
+                    >
+                      {selectedOrderSignature?.signature
+                        ? t("查看签名存证", "View Signature")
+                        : t("✍️ 发签字链接 / 现场签字", "✍️ E-Sign Invoice")}
+                    </button>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -3903,6 +3959,17 @@ ${
 
               {drawerTab === "quote" && (
                 <div className="space-y-4">
+                  {/* Live Retail & Wholesale Invoice E-Signature Panel */}
+                  <OrderSignaturePanel
+                    orderNumber={selectedOrder.orderNumber}
+                    isZh={isZh}
+                    onNotify={notify}
+                    onSigned={(sigData) => {
+                      setSelectedOrderSignature(sigData);
+                      void refreshAllD1();
+                    }}
+                  />
+
                   {/* Direct Record Payment on Unified Order */}
                   <form onSubmit={recordDirectOrderPayment} className="rounded-xl border border-[#dfe6e1] bg-[#f4f9f6] p-4 space-y-2.5">
                     <div className="flex items-center justify-between">
@@ -3993,9 +4060,9 @@ ${
                   </form>
 
                   <div className="grid gap-2">
-                    <a href="/quote-issuance" className="rounded-xl border border-[#dfe6e1] p-3 font-semibold text-[#143e34] hover:bg-[#f2f7f4]">📄 {t("签发客户正式报价单 →", "Issue Customer Quote →")}</a>
-                    <a href="/invoices" className="rounded-xl border border-[#dfe6e1] p-3 font-semibold text-[#143e34] hover:bg-[#f2f7f4]">✍️ {t("管理 Invoice 电子签字链接 →", "Manage Invoice E-Signatures →")}</a>
-                    <a href="/billing-admin" className="rounded-xl border border-[#dfe6e1] p-3 font-semibold text-[#143e34] hover:bg-[#f2f7f4]">💳 {t("账单与收款核销 →", "Billing & Payments Admin →")}</a>
+                    <a href="/invoices" className="rounded-xl border border-[#dfe6e1] p-3 font-semibold text-[#143e34] hover:bg-[#f2f7f4]">
+                      ✍️ {t("查看全部零售/批发 Invoice 签名总表 →", "Open All Retail & Wholesale Invoice Signatures →")}
+                    </a>
                   </div>
                 </div>
               )}

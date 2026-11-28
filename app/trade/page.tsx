@@ -2,6 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import {
+  SignatureCanvasBox,
+  signaturePointsToSvgPath,
+  type SignaturePoint,
+} from "@/components/OrderSignaturePanel";
 import { parseSmartWindowText } from "@/lib/smart-paste-parser";
 import {
   buildChinaFactoryPoText,
@@ -178,6 +183,17 @@ export default function TradeWholesalePortalPage() {
   const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState("");
+  const [tradeSigOpen, setTradeSigOpen] = useState(false);
+  const [tradeSignerName, setTradeSignerName] = useState("");
+  const [tradeSigConsent, setTradeSigConsent] = useState(true);
+  const [tradeSigPoints, setTradeSigPoints] = useState<SignaturePoint[]>([]);
+  const [lastSubmittedCloud, setLastSubmittedCloud] = useState<{
+    orderNumber: string;
+    signed: boolean;
+    verificationCode?: string;
+    signatureUrl?: string;
+  } | null>(null);
+  const [generatingSigLink, setGeneratingSigLink] = useState(false);
 
   useEffect(() => {
     try {
@@ -450,6 +466,33 @@ export default function TradeWholesalePortalPage() {
                   });
                 }
                 syncedToCloud = true;
+                // If customer/dealer signed on the pad, persist e-signature immediately to D1
+                let signedInPerson = false;
+                let sigCode = "";
+                if (tradeSigPoints.length >= 2 && tradeSignerName.trim() && tradeSigConsent) {
+                  const sigRes = await fetch(`/api/v4/orders/${encodeURIComponent(cloudOrderNumber)}/signature`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      mode: "in_person",
+                      signerName: tradeSignerName.trim(),
+                      signerEmail: dealerEmail,
+                      consent: true,
+                      points: tradeSigPoints,
+                      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                    }),
+                  });
+                  if (sigRes.ok) {
+                    const sigJson = await sigRes.json();
+                    signedInPerson = true;
+                    sigCode = sigJson.verificationCode || "";
+                  }
+                }
+                setLastSubmittedCloud({
+                  orderNumber: cloudOrderNumber,
+                  signed: signedInPerson,
+                  verificationCode: sigCode || undefined,
+                });
               }
             }
           }
@@ -489,6 +532,27 @@ export default function TradeWholesalePortalPage() {
       );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const generateTradeRemoteSigLink = async (orderNumber: string) => {
+    setGeneratingSigLink(true);
+    try {
+      const res = await fetch(`/api/v4/orders/${encodeURIComponent(orderNumber)}/signature`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "link" }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || t("Failed to generate link", "生成签字链接失败"));
+      const fullUrl = new URL(d.signaturePath, window.location.origin).toString();
+      setLastSubmittedCloud((prev) => (prev ? { ...prev, signatureUrl: fullUrl } : prev));
+      await navigator.clipboard?.writeText(fullUrl).catch(() => {});
+      notify(t("Customer e-signature link copied!", "批发单客户签字链接已生成并复制！"));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("Error", "失败"));
+    } finally {
+      setGeneratingSigLink(false);
     }
   };
 
@@ -1377,6 +1441,101 @@ export default function TradeWholesalePortalPage() {
                 ))}
               </div>
 
+              {/* Optional Customer / Dealer E-Signature Pad for Wholesale New Orders */}
+              <div className="border-t border-[#e4eae6] bg-[#fafbfa] px-5 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div>
+                    <span className="font-bold text-[#143e34]">
+                      ✍️ {t("Customer / Dealer E-Signature for New Wholesale Invoice", "批发新订单客户 / 经销商手写签字确认")}
+                    </span>
+                    <span className="ml-2 text-[11px] text-[#64736c]">
+                      {tradeSigPoints.length >= 2 && tradeSignerName.trim()
+                        ? t(`✓ Signature ready (${tradeSignerName})`, `✓ 已手写签名（${tradeSignerName}）`)
+                        : t("Sign on-site before submitting, or send a remote link right after submitting", "提交前可现场手写签字，也可提交后一键生成远程签字链接发给客户")}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!tradeSignerName && dealerContact) setTradeSignerName(dealerContact);
+                      setTradeSigOpen((v) => !v);
+                    }}
+                    className="rounded-lg border border-[#c99d46] bg-[#fdf8ec] px-3 py-1.5 text-[11px] font-bold text-[#8c6115] hover:bg-[#f6ead0]"
+                  >
+                    {tradeSigOpen ? t("Hide Signature Pad", "收起签字板") : t("✍ Sign Now (Optional)", "✍ 现场手写签字")}
+                  </button>
+                </div>
+
+                {tradeSigOpen && (
+                  <div className="mt-3 space-y-2.5 rounded-xl border border-[#dce4df] bg-white p-3.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <input
+                        value={tradeSignerName}
+                        onChange={(e) => setTradeSignerName(e.target.value)}
+                        placeholder={t("Authorized Signer Full Name *", "客户 / 经销商签字人姓名 *")}
+                        className="min-w-[220px] flex-1 rounded-lg border border-[#cfd7d2] px-3 py-2 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setTradeSigPoints([])}
+                        className="rounded-lg border border-[#d6ddd9] px-3 py-1.5 text-[11px] font-semibold text-[#9b7630] hover:bg-[#faf8f4]"
+                      >
+                        {t("Clear Signature", "清除重写")}
+                      </button>
+                    </div>
+                    <SignatureCanvasBox points={tradeSigPoints} setPoints={setTradeSigPoints} heightClass="h-32" />
+                    <label className="flex cursor-pointer items-start gap-2 text-[11px] text-[#354b42]">
+                      <input
+                        type="checkbox"
+                        checked={tradeSigConsent}
+                        onChange={(e) => setTradeSigConsent(e.target.checked)}
+                        className="mt-0.5 accent-[#143e34]"
+                      />
+                      <span>
+                        {t(
+                          "I confirm all window dimensions, fabrics, motorization, and wholesale invoice pricing above and authorize production.",
+                          "本人已核对以上批发新订单的全部尺寸、面料、电机五金及价格，确认下单生产并同意定制条款。",
+                        )}
+                      </span>
+                    </label>
+                  </div>
+                )}
+
+                {lastSubmittedCloud && (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#b7dcc8] bg-[#eef8f2] px-4 py-3 text-xs text-[#154d35]">
+                    <div>
+                      <div className="font-bold">
+                        ✓ {t(`Wholesale Order #WH-${lastSubmittedCloud.orderNumber} Saved to ERP`, `批发正式单 #WH-${lastSubmittedCloud.orderNumber} 已写入云端 ERP`)}
+                        {lastSubmittedCloud.signed && (
+                          <span className="ml-2 rounded-full bg-[#143e34] px-2 py-0.5 text-[10px] text-white">
+                            {t("Signed & Confirmed", "已现场签字存证")} {lastSubmittedCloud.verificationCode ? `· ${lastSubmittedCloud.verificationCode}` : ""}
+                          </span>
+                        )}
+                      </div>
+                      {lastSubmittedCloud.signatureUrl && (
+                        <div className="mt-1 font-mono text-[11px] text-[#1a5f42]">{lastSubmittedCloud.signatureUrl}</div>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={generatingSigLink}
+                        onClick={() => void generateTradeRemoteSigLink(lastSubmittedCloud.orderNumber)}
+                        className="rounded-lg bg-[#143e34] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1e5749]"
+                      >
+                        🔗 {generatingSigLink ? t("Generating…", "生成中…") : t("Copy Customer E-Sign Link", "生成并复制远程签字链接")}
+                      </button>
+                      <a
+                        href={`/orders/${encodeURIComponent(lastSubmittedCloud.orderNumber)}`}
+                        className="rounded-lg border border-[#143e34] bg-white px-3 py-1.5 text-[11px] font-bold text-[#143e34]"
+                      >
+                        {t("Open Order →", "打开订单详情 →")}
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Bottom Action Bar */}
               <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#e4eae6] bg-[#143e34] px-6 py-4 text-white">
                 <div className="flex flex-wrap gap-6 text-xs">
@@ -1639,6 +1798,44 @@ export default function TradeWholesalePortalPage() {
                     （{t("product spread only", "不含安装费差价")}）
                   </div>
                 )}
+              </div>
+
+              {/* Client Approval & Signature Block (Included in Printed Proposal / Invoice PDF) */}
+              <div className="mt-8 grid gap-6 border-t border-[#e5eae7] pt-6 text-xs sm:grid-cols-2">
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#64736c]">
+                    {t("Client Approval & Signature", "客户确认签名")}
+                  </div>
+                  {tradeSigPoints.length >= 2 ? (
+                    <div className="mt-2 rounded-xl border border-[#d6e0da] bg-[#fafcfb] p-2.5">
+                      <svg viewBox="0 0 720 220" className="h-14 w-48">
+                        <path
+                          d={signaturePointsToSvgPath(JSON.stringify(tradeSigPoints))}
+                          fill="none"
+                          stroke="#143e34"
+                          strokeWidth="4.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                      <div className="mt-1 text-[11px] font-bold text-[#143e34]">
+                        {tradeSignerName || dealerContact || "Authorized Signer"} · {new Date().toISOString().slice(0, 10)}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-10 border-t border-[#31453e] pt-1.5 text-[11px] text-[#64736c]">
+                      {t("Customer Signature & Date / 客户签字与日期", "客户签字与日期 / Customer Signature & Date")}
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#64736c]">
+                    {t("Representative", "经办负责人")}
+                  </div>
+                  <div className="mt-10 border-t border-[#31453e] pt-1.5 text-[11px] text-[#64736c]">
+                    {dealerCompany || "Braun International, LLC"} · {new Date().toISOString().slice(0, 10)}
+                  </div>
+                </div>
               </div>
             </div>
           </div>

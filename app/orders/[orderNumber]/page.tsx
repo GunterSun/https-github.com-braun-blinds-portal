@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, use, useCallback, useEffect, useState } from "react";
 import { OrderMultiLogisticsPanel } from "@/components/OrderMultiLogisticsPanel";
+import { OrderSignaturePanel } from "@/components/OrderSignaturePanel";
 import { googleMapsUrl, ORDER_STAGES, paymentBadge, stageBadge } from "@/lib/erp-ui-helpers";
 import { formatSixteenths } from "@/lib/measurement-sixteenths";
 import {
@@ -682,6 +683,22 @@ export default function OrderWorkspacePage({ params }: { params: Promise<{ order
               </div>
             </form>
           )}
+        </section>
+
+        {/* Retail & Wholesale Invoice Customer E-Signature */}
+        <section className="space-y-3 rounded-2xl border border-[#dedbd3] bg-white p-5 shadow-xs print:hidden">
+          <div>
+            <h2 className="font-serif text-xl text-[#143e34]">客户电子签字确认 · Retail / Wholesale Invoice E-Signature</h2>
+            <p className="mt-0.5 text-xs text-[#687871]">
+              支持一键生成远程签字链接发给客户微信/短信签署，或门店/上门现场在平板与手机上直接手写签名存证（签字后自动确认订单）。
+            </p>
+          </div>
+          <OrderSignaturePanel
+            orderNumber={order.orderNumber}
+            isZh={true}
+            onNotify={notify}
+            onSigned={() => void load()}
+          />
         </section>
 
         {/* Multi-Factory Dispatches & Multi-Shipment Logistics */}

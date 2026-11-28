@@ -20,20 +20,18 @@ type CurrentUser = {
 const roleNames: Record<Role, { zh: string; en: string }> = {
   owner: { zh: "老板 / 管理员", en: "Owner / Admin" },
   sales: { zh: "销售顾问", en: "Sales" },
-  factory: { zh: "广州工厂", en: "Factory" },
+  factory: { zh: "合作工厂", en: "Factory" },
   installer: { zh: "安装师傅", en: "Installer" },
   customer: { zh: "客户", en: "Customer" },
 };
 
-type GroupKey = "all" | "core" | "orders" | "measure" | "factory" | "install" | "finance";
+type GroupKey = "all" | "core" | "orders" | "supply" | "tools";
 
 function groupForModule(m: UnifiedModule): Exclude<GroupKey, "all"> {
-  if (["erp-hub", "trade-portal", "public-storefront", "dashboard", "search"].includes(m.key)) return "core";
-  if (["customers", "customer-portal", "customer-access", "customer-quotes", "quote-issuance", "z-series-estimate", "z-series-quotes", "calculators", "resources", "fabric-library", "hardware-library"].includes(m.key)) return "orders";
-  if (["smart-measure", "room-sketch", "wall-elevation", "design-studio", "measure-qa", "workflow-handoff"].includes(m.key)) return "measure";
-  if (["factories", "logistics-companies", "manufacturing-drawing", "manufacturing-drawing-admin", "factory-work-orders", "factory", "shipping", "fulfillment-admin", "customer-fulfillment"].includes(m.key)) return "factory";
-  if (["field-today", "installation", "field-offline", "customer-installations", "installation-evidence", "installation-customer-admin", "customer-service", "service-admin", "customer-journey-audit"].includes(m.key)) return "install";
-  return "finance";
+  if (["erp-hub", "trade-portal", "public-storefront", "customer-portal"].includes(m.key)) return "core";
+  if (["invoice-signatures", "calculators", "resources"].includes(m.key)) return "orders";
+  if (["smart-measure", "factories", "logistics-companies", "installation"].includes(m.key)) return "supply";
+  return "tools";
 }
 
 export default function UnifiedHubPage() {
@@ -72,39 +70,27 @@ export default function UnifiedHubPage() {
     if (user.role === "owner") return UNIFIED_MODULES;
     const has = (p: Permission) => userHasPermission(user, p);
     return UNIFIED_MODULES.filter((m) => {
-      if (["public-storefront", "trade-portal", "erp-hub"].includes(m.key)) {
-        return user.role !== "customer" || m.key === "public-storefront";
+      if (m.key === "public-storefront") return true;
+      if (m.key === "customer-portal") return user.role === "customer";
+      if (m.key === "erp-hub") return user.role !== "customer";
+      if (m.key === "trade-portal") {
+        return user.role === "customer" || has("orders.create") || has("orders.edit") || has("pricing.view.wholesale");
       }
-      if (["dashboard", "search"].includes(m.key)) {
-        return has("orders.view.all") || has("orders.view.assigned");
+      if (m.key === "invoice-signatures") {
+        return has("orders.edit") || has("orders.create") || has("payments.manage") || has("finance.view");
       }
-      if (["customers", "customer-access"].includes(m.key)) return has("customers.manage") || has("customers.view");
-      if (["quote-issuance", "z-series-estimate", "z-series-quotes", "calculators"].includes(m.key)) {
-        return has("pricing.view.wholesale") || has("orders.create") || has("orders.edit");
+      if (m.key === "calculators") {
+        return user.role === "customer" || has("pricing.view.wholesale") || has("orders.create");
       }
-      if (["resources", "fabric-library", "hardware-library"].includes(m.key)) {
+      if (m.key === "resources") {
         return has("catalog.manage") || has("pricing.view.wholesale");
       }
-      if (["smart-measure", "room-sketch", "wall-elevation", "design-studio", "measure-qa", "workflow-handoff"].includes(m.key)) {
-        return has("measure.access");
-      }
-      if (["factories", "manufacturing-drawing", "manufacturing-drawing-admin", "factory-work-orders", "factory"].includes(m.key)) {
-        return has("factory.update");
-      }
-      if (["logistics-companies", "shipping", "fulfillment-admin"].includes(m.key)) {
-        return has("shipping.manage");
-      }
-      if (["field-today", "installation", "field-offline", "installation-evidence", "installation-customer-admin", "service-admin"].includes(m.key)) {
-        return has("installation.update");
-      }
-      if (["billing-admin", "payments"].includes(m.key)) {
-        return has("payments.manage") || has("finance.view");
-      }
-      if (["finance", "reports", "migration-import", "users"].includes(m.key)) {
-        return has("finance.view");
-      }
-      if (user.role === "customer") return m.roles.includes("customer");
-      return m.roles.includes(user.role) && (has("orders.view.all") || has("orders.view.assigned"));
+      if (m.key === "smart-measure") return has("measure.access");
+      if (m.key === "factories") return has("factory.update");
+      if (m.key === "logistics-companies") return has("shipping.manage");
+      if (m.key === "installation") return has("installation.update");
+      if (m.key === "data-import") return has("finance.view");
+      return false;
     });
   }, [user]);
 
@@ -158,11 +144,9 @@ export default function UnifiedHubPage() {
   const groups: Array<{ key: GroupKey; zh: string; en: string }> = [
     { key: "all", zh: `全部模块 (${roleModules.length})`, en: `All (${roleModules.length})` },
     { key: "core", zh: "核心工作台", en: "Core Portals" },
-    { key: "orders", zh: "订单·客户·报价", en: "Orders & Pricing" },
-    { key: "measure", zh: "测量与设计", en: "Measure & Design" },
-    { key: "factory", zh: "广州工厂与物流", en: "Factory & DHL" },
-    { key: "install", zh: "安装与售后", en: "Install & Care" },
-    { key: "finance", zh: "财务与导入", en: "Finance & Import" },
+    { key: "orders", zh: "订单·签字·产品", en: "Orders & E-Sign" },
+    { key: "supply", zh: "测量·工厂·物流·安装", en: "Supply & Field" },
+    { key: "tools", zh: "导入工具", en: "Tools" },
   ];
 
   return (
@@ -171,9 +155,12 @@ export default function UnifiedHubPage() {
         <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#143e34] p-6 text-white shadow-sm">
           <div>
             <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#ecd091]">BRAUN INTERNATIONAL, LLC</div>
-            <h1 className="mt-1 font-serif text-3xl">{t("Braun 全模块索引中心", "Braun Unified Module Directory")}</h1>
+            <h1 className="mt-1 font-serif text-3xl">{t("Braun 精简业务模块中心", "Braun Streamlined Module Hub")}</h1>
             <p className="mt-1 text-xs text-[#cde0d8]">
-              {t("所有 45 个专业子模块已全部上线并直连同一云端数据库。日常办公建议首选「5 大极简 ERP」。", "All 45 specialized modules are live on one unified database.")}
+              {t(
+                "已去重精简为 12 个核心实用模块（原 45 个冗余子页已整合）。日常 95% 业务直接在「5 大极简 ERP」与「批发批单门户」完成。",
+                "Streamlined to 12 zero-duplicate core modules. Handle 95% of daily work directly inside the 5-Module ERP and Trade Portal.",
+              )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -196,10 +183,10 @@ export default function UnifiedHubPage() {
         <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#c99d46]/50 bg-[#fffdf7] p-5 shadow-xs">
           <div>
             <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#9b7630]">
-              {t("推荐日常主入口 · 三端极简架构", "RECOMMENDED DAILY ENTRY POINTS")}
+              {t("日常主入口 · 零冗余三端架构", "DAILY ENTRY POINTS")}
             </div>
             <h2 className="mt-1 font-serif text-xl text-[#143e34]">
-              {t("95% 日常业务在以下 3 个核心入口即可完成", "Handle 95% of daily operations across 3 streamlined portals")}
+              {t("3 个主入口覆盖全部核心业务", "3 primary portals cover daily operations")}
             </h2>
           </div>
           <div className="flex flex-wrap gap-2 text-xs font-bold">
@@ -215,7 +202,7 @@ export default function UnifiedHubPage() {
           </div>
         </section>
 
-        {/* Owner Profile Phone Quick Edit */}
+        {/* Signed-in Profile */}
         {user && (
           <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#ded9ce] bg-white p-5 text-xs shadow-xs">
             <div>
@@ -268,14 +255,14 @@ export default function UnifiedHubPage() {
                     group === g.key ? "bg-[#143e34] text-white" : "border border-[#d6ddd9] bg-[#f8faf8] text-[#45564f] hover:border-[#143e34]"
                   }`}
                 >
-                  {isZhLabel(lang, g.zh, g.en)}
+                  {lang === "zh-CN" ? g.zh : g.en}
                 </button>
               ))}
             </div>
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={t("🔍 搜索模块名称或关键词...", "🔍 Filter modules...")}
+              placeholder={t("🔍 搜索模块...", "🔍 Filter modules...")}
               className="w-56 rounded-xl border border-[#cfd7d2] px-3 py-1.5 text-xs outline-none focus:border-[#143e34]"
             />
           </div>
@@ -285,7 +272,7 @@ export default function UnifiedHubPage() {
           <div className="rounded-2xl bg-white p-10 text-center text-xs text-[#64736c]">{t("正在读取账号权限…", "Loading permissions…")}</div>
         ) : !user ? (
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#ead39c] bg-[#fff7e4] p-5 text-xs">
-            <span>{t("当前未登录员工账号，请登录后查看授权模块。", "Sign in to access authorized staff modules.")}</span>
+            <span>{t("当前未登录员工账号，请登录后查看老板授权的模块。", "Sign in to access your authorized modules.")}</span>
             <Link href="/login" className="rounded-xl bg-[#143e34] px-4 py-2 font-bold text-white">
               {t("立即登录 →", "Sign In →")}
             </Link>
@@ -302,7 +289,7 @@ export default function UnifiedHubPage() {
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="font-serif text-lg font-bold text-[#143e34]">{lang === "zh-CN" ? module.zh : module.en}</h3>
                     <span className="shrink-0 rounded-full bg-[#e4f3eb] px-2.5 py-0.5 text-[10px] font-bold text-[#17603f]">
-                      {t("可使用", "Live")}
+                      {t("核心", "Core")}
                     </span>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-[#64736c]">
@@ -319,8 +306,4 @@ export default function UnifiedHubPage() {
       </div>
     </main>
   );
-}
-
-function isZhLabel(lang: "zh-CN" | "en", zh: string, en: string) {
-  return lang === "zh-CN" ? zh : en;
 }
