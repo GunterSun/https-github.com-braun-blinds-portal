@@ -143,6 +143,7 @@ export function OrderMultiLogisticsPanel({
   isOwner = true,
   onNotify,
   onSwitchToShipping,
+  onChanged,
 }: {
   orderNumber: string;
   sidemark?: string;
@@ -151,12 +152,15 @@ export function OrderMultiLogisticsPanel({
   isOwner?: boolean;
   onNotify?: (msg: string) => void;
   onSwitchToShipping?: () => void;
+  onChanged?: () => void;
 }) {
   const t = (zh: string, en: string) => (isZh ? zh : en);
   const [dispatches, setDispatches] = useState<OrderFactoryDispatch[]>([]);
   const [shipments, setShipments] = useState<OrderShipment[]>([]);
   const [savedFactories, setSavedFactories] = useState<SavedFactoryProfile[]>([]);
   const [savedCarriers, setSavedCarriers] = useState<SavedLogisticsCompany[]>([]);
+  const [editingFactoryId, setEditingFactoryId] = useState<number | null>(null);
+  const [editingShipmentId, setEditingShipmentId] = useState<number | null>(null);
   const [quickNewFactoryOpen, setQuickNewFactoryOpen] = useState(false);
   const [quickNewCarrierOpen, setQuickNewCarrierOpen] = useState(false);
   const [quickCarrier, setQuickCarrier] = useState({
@@ -330,37 +334,68 @@ export function OrderMultiLogisticsPanel({
     return () => cancelAnimationFrame(frame);
   }, [load]);
 
+  const resetFactoryForm = () => {
+    setEditingFactoryId(null);
+    setFactoryForm({
+      factoryName: "",
+      factoryCode: "",
+      factoryOrderNumber: "",
+      productScope: "",
+      leadTime: LEAD_TIME_PRESETS[2],
+      expectedCompletionAt: "",
+      factoryCostAmount: "",
+      factoryCostCurrency: "CNY",
+      notes: "",
+    });
+  };
+
+  const resetShipForm = () => {
+    setEditingShipmentId(null);
+    setShipForm({
+      dispatchId: "",
+      factoryName: "",
+      carrier: "DHL Express",
+      trackingNumber: "",
+      shippingMode: "air",
+      boxCount: "1",
+      packageContents: "",
+      freightCost: "",
+      dutyCost: "",
+      currency: "USD",
+      status: "in_transit",
+      eta: "",
+      notes: "",
+    });
+  };
+
   const addFactory = async (e: FormEvent) => {
     e.preventDefault();
     if (!factoryForm.factoryName.trim()) return;
     setBusy(true);
     try {
       const res = await fetch(`/api/v4/orders/${encodeURIComponent(orderNumber)}/logistics`, {
-        method: "POST",
+        method: editingFactoryId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           type: "factory",
+          ...(editingFactoryId ? { id: editingFactoryId } : {}),
           ...factoryForm,
           factoryCostAmount: Number(factoryForm.factoryCostAmount) || 0,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || t("添加工厂失败", "Failed to add factory"));
-      setFactoryForm({
-        factoryName: "",
-        factoryCode: "",
-        factoryOrderNumber: "",
-        productScope: "",
-        leadTime: LEAD_TIME_PRESETS[2],
-        expectedCompletionAt: "",
-        factoryCostAmount: "",
-        factoryCostCurrency: "CNY",
-        notes: "",
-      });
-      emit(t(`已为订单 #${orderNumber} 添加拆单工厂：${data.dispatch?.factoryName}`, `Added factory ${data.dispatch?.factoryName}`));
+      if (!res.ok) throw new Error(data.error || t("保存工厂失败", "Failed to save factory"));
+      const wasEdit = Boolean(editingFactoryId);
+      resetFactoryForm();
+      emit(
+        wasEdit
+          ? t(`工厂拆单「${data.dispatch?.factoryName}」已更新`, `Updated factory ${data.dispatch?.factoryName}`)
+          : t(`已为订单 #${orderNumber} 添加拆单工厂：${data.dispatch?.factoryName}`, `Added factory ${data.dispatch?.factoryName}`),
+      );
       await load();
+      if (onChanged) onChanged();
     } catch (err) {
-      emit(err instanceof Error ? err.message : t("添加失败", "Failed"));
+      emit(err instanceof Error ? err.message : t("保存失败", "Failed"));
     } finally {
       setBusy(false);
     }
@@ -376,6 +411,7 @@ export function OrderMultiLogisticsPanel({
       if (!res.ok) throw new Error((await res.json()).error || "Failed");
       setDispatches((prev) => prev.map((d) => (d.id === id ? { ...d, status } : d)));
       emit(t("工厂生产进度已更新", "Factory status updated"));
+      if (onChanged) onChanged();
     } catch (err) {
       emit(err instanceof Error ? err.message : t("更新失败", "Error"));
     }
@@ -387,8 +423,10 @@ export function OrderMultiLogisticsPanel({
       method: "DELETE",
     });
     if (res.ok) {
+      if (editingFactoryId === id) resetFactoryForm();
       emit(t("工厂拆单已删除", "Factory dispatch deleted"));
       await load();
+      if (onChanged) onChanged();
     }
   };
 
@@ -397,10 +435,11 @@ export function OrderMultiLogisticsPanel({
     setBusy(true);
     try {
       const res = await fetch(`/api/v4/orders/${encodeURIComponent(orderNumber)}/logistics`, {
-        method: "POST",
+        method: editingShipmentId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           type: "shipment",
+          ...(editingShipmentId ? { id: editingShipmentId } : {}),
           ...shipForm,
           dispatchId: shipForm.dispatchId ? Number(shipForm.dispatchId) : null,
           boxCount: Number(shipForm.boxCount) || 1,
@@ -409,26 +448,18 @@ export function OrderMultiLogisticsPanel({
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || t("添加物流失败", "Failed to add shipment"));
-      setShipForm({
-        dispatchId: "",
-        factoryName: "",
-        carrier: "DHL Express",
-        trackingNumber: "",
-        shippingMode: "air",
-        boxCount: "1",
-        packageContents: "",
-        freightCost: "",
-        dutyCost: "",
-        currency: "USD",
-        status: "in_transit",
-        eta: "",
-        notes: "",
-      });
-      emit(t(`已添加物流单：${data.shipment?.carrier} ${data.shipment?.trackingNumber || ""}`, `Added shipment ${data.shipment?.trackingNumber || ""}`));
+      if (!res.ok) throw new Error(data.error || t("保存物流失败", "Failed to save shipment"));
+      const wasEdit = Boolean(editingShipmentId);
+      resetShipForm();
+      emit(
+        wasEdit
+          ? t(`物流单 ${data.shipment?.carrier} ${data.shipment?.trackingNumber || ""} 已更新`, `Updated shipment`)
+          : t(`已添加物流单：${data.shipment?.carrier} ${data.shipment?.trackingNumber || ""}`, `Added shipment ${data.shipment?.trackingNumber || ""}`),
+      );
       await load();
+      if (onChanged) onChanged();
     } catch (err) {
-      emit(err instanceof Error ? err.message : t("添加失败", "Failed"));
+      emit(err instanceof Error ? err.message : t("保存失败", "Failed"));
     } finally {
       setBusy(false);
     }
@@ -444,6 +475,7 @@ export function OrderMultiLogisticsPanel({
       if (!res.ok) throw new Error((await res.json()).error || "Failed");
       setShipments((prev) => prev.map((s) => (s.id === id ? { ...s, status } : s)));
       emit(t("物流包裹状态已更新", "Shipment status updated"));
+      if (onChanged) onChanged();
     } catch (err) {
       emit(err instanceof Error ? err.message : t("更新失败", "Error"));
     }
@@ -455,8 +487,10 @@ export function OrderMultiLogisticsPanel({
       method: "DELETE",
     });
     if (res.ok) {
+      if (editingShipmentId === id) resetShipForm();
       emit(t("物流记录已删除", "Shipment deleted"));
       await load();
+      if (onChanged) onChanged();
     }
   };
 
@@ -568,6 +602,27 @@ export function OrderMultiLogisticsPanel({
                           </select>
                           <button
                             type="button"
+                            title={t("编辑此工厂拆单（单号/成本/工期/备注）", "Edit factory dispatch")}
+                            onClick={() => {
+                              setEditingFactoryId(d.id);
+                              setFactoryForm({
+                                factoryName: d.factoryName,
+                                factoryCode: d.factoryCode || "",
+                                factoryOrderNumber: d.factoryOrderNumber || "",
+                                productScope: d.productScope || "",
+                                leadTime: d.leadTime || LEAD_TIME_PRESETS[2],
+                                expectedCompletionAt: d.expectedCompletionAt || "",
+                                factoryCostAmount: d.factoryCostAmount ? String(d.factoryCostAmount) : "",
+                                factoryCostCurrency: d.factoryCostCurrency || "CNY",
+                                notes: d.notes || "",
+                              });
+                            }}
+                            className="rounded px-1.5 py-1 font-bold text-[#143e34] hover:bg-[#e8f2ee]"
+                          >
+                            ✎
+                          </button>
+                          <button
+                            type="button"
                             title={t("删除此工厂拆单", "Delete factory")}
                             onClick={() => void deleteFactory(d.id, d.factoryName)}
                             className="rounded px-1.5 py-1 font-bold text-[#b4432a] hover:bg-[#fdeee9]"
@@ -602,8 +657,17 @@ export function OrderMultiLogisticsPanel({
             {/* Quick Add Factory Form */}
             <form onSubmit={addFactory} className="space-y-2 border-t border-[#edf1ee] pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-[#9b7630]">
-                <span>+ {t("新增拆单工厂（可无限添加多家）", "Add Factory Dispatch")}</span>
+                <span>
+                  {editingFactoryId
+                    ? `✎ ${t(`正在编辑工厂拆单 #${editingFactoryId}`, `Editing Factory #${editingFactoryId}`)}`
+                    : `+ ${t("新增拆单工厂（可无限添加多家）", "Add Factory Dispatch")}`}
+                </span>
                 <div className="flex items-center gap-2">
+                  {editingFactoryId && (
+                    <button type="button" onClick={resetFactoryForm} className="text-[10px] font-semibold text-[#64736c] underline">
+                      {t("取消编辑", "Cancel")}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setQuickNewFactoryOpen((v) => !v)}
@@ -793,7 +857,11 @@ export function OrderMultiLogisticsPanel({
                 disabled={busy}
                 className="w-full rounded-lg bg-[#143e34] py-2 font-bold text-white hover:bg-[#1e5749] disabled:opacity-45"
               >
-                {busy ? t("保存中…", "Saving…") : `+ ${t("添加工厂拆单 (写入 D1)", "Add Factory Dispatch (D1)")}`}
+                {busy
+                  ? t("保存中…", "Saving…")
+                  : editingFactoryId
+                    ? t("保存工厂拆单修改", "Save Factory Changes")
+                    : `+ ${t("添加工厂拆单 (写入 D1)", "Add Factory Dispatch (D1)")}`}
               </button>
             </form>
           </section>
@@ -879,6 +947,31 @@ export function OrderMultiLogisticsPanel({
                           </select>
                           <button
                             type="button"
+                            title={t("编辑此物流单（运单号/运费/关税/ETA）", "Edit shipment")}
+                            onClick={() => {
+                              setEditingShipmentId(s.id);
+                              setShipForm({
+                                dispatchId: s.dispatchId ? String(s.dispatchId) : "",
+                                factoryName: s.factoryName || "",
+                                carrier: s.carrier || "DHL Express",
+                                trackingNumber: s.trackingNumber || "",
+                                shippingMode: s.shippingMode || "air",
+                                boxCount: String(s.boxCount || 1),
+                                packageContents: s.packageContents || "",
+                                freightCost: s.freightCost ? String(s.freightCost) : "",
+                                dutyCost: s.dutyCost ? String(s.dutyCost) : "",
+                                currency: s.currency || "USD",
+                                status: s.status || "in_transit",
+                                eta: s.eta || "",
+                                notes: s.notes || "",
+                              });
+                            }}
+                            className="rounded px-1.5 py-1 font-bold text-[#143e34] hover:bg-[#e8f2ee]"
+                          >
+                            ✎
+                          </button>
+                          <button
+                            type="button"
                             title={t("删除此物流单", "Delete shipment")}
                             onClick={() => void deleteShipment(s.id)}
                             className="rounded px-1.5 py-1 font-bold text-[#b4432a] hover:bg-[#fdeee9]"
@@ -909,8 +1002,17 @@ export function OrderMultiLogisticsPanel({
             {/* Quick Add Shipment Form */}
             <form onSubmit={addShipment} className="space-y-2 border-t border-[#edf1ee] pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-[#9b7630]">
-                <span>+ {t("新增一票物流运单（可无限添加多票）", "Add Shipment / Tracking #")}</span>
+                <span>
+                  {editingShipmentId
+                    ? `✎ ${t(`正在编辑物流运单 #${editingShipmentId}`, `Editing Shipment #${editingShipmentId}`)}`
+                    : `+ ${t("新增一票物流运单（可无限添加多票）", "Add Shipment / Tracking #")}`}
+                </span>
                 <div className="flex items-center gap-2">
+                  {editingShipmentId && (
+                    <button type="button" onClick={resetShipForm} className="text-[10px] font-semibold text-[#64736c] underline">
+                      {t("取消编辑", "Cancel")}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setQuickNewCarrierOpen((v) => !v)}
@@ -1137,7 +1239,11 @@ export function OrderMultiLogisticsPanel({
                 disabled={busy}
                 className="w-full rounded-lg bg-[#d6aa58] py-2 font-bold text-[#143e34] hover:bg-[#e5be6d] disabled:opacity-45"
               >
-                {busy ? t("保存中…", "Saving…") : `+ ${t("添加物流单 (写入 D1)", "Add Shipment (D1)")}`}
+                {busy
+                  ? t("保存中…", "Saving…")
+                  : editingShipmentId
+                    ? t("保存物流运单修改", "Save Shipment Changes")
+                    : `+ ${t("添加物流单 (写入 D1)", "Add Shipment (D1)")}`}
               </button>
             </form>
           </section>

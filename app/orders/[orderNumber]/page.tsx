@@ -5,6 +5,14 @@ import { FormEvent, use, useCallback, useEffect, useState } from "react";
 import { OrderMultiLogisticsPanel } from "@/components/OrderMultiLogisticsPanel";
 import { googleMapsUrl, ORDER_STAGES, paymentBadge, stageBadge } from "@/lib/erp-ui-helpers";
 import { formatSixteenths } from "@/lib/measurement-sixteenths";
+import {
+  FABRIC_PRICE_GRADES,
+  LEAD_TIME_PRESETS,
+  REMOTE_CHANNEL_OPTIONS,
+  REMOTE_OPTIONS,
+  SMART_HUB_OPTIONS,
+  WHOLESALE_HARDWARE_PRICING,
+} from "@/lib/us-storefront-catalog";
 
 type Order = {
   orderNumber: string;
@@ -57,18 +65,64 @@ export default function OrderWorkspacePage({ params }: { params: Promise<{ order
   const [payAmount, setPayAmount] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const [editingItemId, setEditingItemId] = useState<number | null>(null);
   const [newItem, setNewItem] = useState({
     productType: "Custom Drapery",
     style: "Ripplefold",
-    fabricCode: "BZM22",
+    fabricCode: "",
+    fabricGrade: "",
     width: "96",
     height: "96",
     quantity: "1",
     mountType: "Outside",
     controlType: "Manual",
-    unitPrice: "850",
+    lining: "Unlined",
+    remoteId: "none",
+    remoteChannel: "unassigned",
+    hubId: "none",
+    leadTime: LEAD_TIME_PRESETS[2],
+    unitPrice: "",
     notes: "",
   });
+
+  const resetNewItem = () => {
+    setEditingItemId(null);
+    setNewItem({
+      productType: "Custom Drapery",
+      style: "Ripplefold",
+      fabricCode: "",
+      fabricGrade: "",
+      width: "96",
+      height: "96",
+      quantity: "1",
+      mountType: "Outside",
+      controlType: "Manual",
+      lining: "Unlined",
+      remoteId: "none",
+      remoteChannel: "unassigned",
+      hubId: "none",
+      leadTime: LEAD_TIME_PRESETS[2],
+      unitPrice: "",
+      notes: "",
+    });
+  };
+
+  const calcHardwarePrice = () => {
+    const w = Math.max(0, Number(newItem.width) || 0);
+    let total = 0;
+    if (newItem.productType === "Drapery Rod") total += w * WHOLESALE_HARDWARE_PRICING.manualRodPerInch;
+    else if (newItem.productType === "Motorized Track") total += w * WHOLESALE_HARDWARE_PRICING.motorizedTrackPerInch;
+    if (newItem.controlType.toLowerCase().includes("motor") || newItem.productType === "Motorized Track") {
+      total += WHOLESALE_HARDWARE_PRICING.motorPerUnit;
+    }
+    const rOpt = REMOTE_OPTIONS.find((r) => r.id === newItem.remoteId);
+    if (rOpt) total += rOpt.addPerOrderLine;
+    const hOpt = SMART_HUB_OPTIONS.find((h) => h.id === newItem.hubId);
+    if (hOpt) total += hOpt.addOneTime;
+    const rounded = Math.round(total * 100) / 100;
+    setNewItem((prev) => ({ ...prev, unitPrice: String(rounded) }));
+    notify(`已按批发五金标准核算 $${rounded.toFixed(2)}（可继续手改）`);
+  };
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -146,23 +200,47 @@ export default function OrderWorkspacePage({ params }: { params: Promise<{ order
     if (!order) return;
     setSaving(true);
     try {
-      const res = await fetch(`/api/v4/orders/${encodeURIComponent(order.orderNumber)}/items`, {
-        method: "POST",
+      const rOpt = REMOTE_OPTIONS.find((r) => r.id === newItem.remoteId);
+      const hOpt = SMART_HUB_OPTIONS.find((h) => h.id === newItem.hubId);
+      const specBits: string[] = [];
+      if (newItem.fabricGrade) specBits.push(`Grade ${newItem.fabricGrade}`);
+      if (rOpt && rOpt.id !== "none") specBits.push(`Remote: ${rOpt.labelZh}`);
+      if (newItem.remoteChannel && newItem.remoteChannel !== "unassigned") specBits.push(`Ch: ${newItem.remoteChannel}`);
+      if (hOpt && hOpt.id !== "none") specBits.push(`Hub: ${hOpt.labelZh}`);
+      if (newItem.leadTime.trim()) specBits.push(`Lead Time: ${newItem.leadTime.trim()}`);
+      const composedNotes = [newItem.notes.trim(), specBits.join(" | ")].filter(Boolean).join(" · ");
+      const url = editingItemId
+        ? `/api/v4/orders/${encodeURIComponent(order.orderNumber)}/items/${editingItemId}`
+        : `/api/v4/orders/${encodeURIComponent(order.orderNumber)}/items`;
+      const res = await fetch(url, {
+        method: editingItemId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sourceCalculator: "Braun",
-          ...newItem,
+          productType: newItem.productType,
+          style: newItem.style,
+          fabricCode: newItem.fabricCode
+            ? `${newItem.fabricCode}${newItem.fabricGrade ? ` [Grade ${newItem.fabricGrade}]` : ""}`
+            : newItem.fabricGrade
+              ? `Grade ${newItem.fabricGrade}`
+              : "",
+          width: newItem.width,
+          height: newItem.height,
           quantity: Number(newItem.quantity) || 1,
+          mountType: newItem.mountType,
+          controlType: newItem.controlType,
+          lining: newItem.lining,
           unitPrice: Number(newItem.unitPrice) || 0,
+          notes: composedNotes,
         }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error || "添加失败");
-      setNewItem((prev) => ({ ...prev, notes: "" }));
-      notify("窗位明细已添加并重算总价");
+      if (!res.ok) throw new Error(d.error || "保存失败");
+      notify(editingItemId ? "窗位明细已修改并重算总价" : "窗位明细已添加并重算总价");
+      resetNewItem();
       await load();
     } catch (err) {
-      notify(err instanceof Error ? err.message : "添加失败");
+      notify(err instanceof Error ? err.message : "保存失败");
     } finally {
       setSaving(false);
     }
@@ -362,7 +440,7 @@ export default function OrderWorkspacePage({ params }: { params: Promise<{ order
                   <th className="px-4 py-3">安装 / 控制</th>
                   <th className="px-4 py-3 text-right">小计</th>
                   <th className="px-4 py-3">房间与备注</th>
-                  {canEditItems && <th className="px-4 py-3 text-right">删</th>}
+                  {canEditItems && <th className="px-4 py-3 text-right">操作</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#edf1ee]">
@@ -383,7 +461,10 @@ export default function OrderWorkspacePage({ params }: { params: Promise<{ order
                     <td className="px-4 py-3 text-center font-bold">{item.quantity}</td>
                     <td className="px-4 py-3">
                       <div>{item.mountType || "—"}</div>
-                      <div className="text-[11px] text-[#6b7a74]">{item.controlType || item.lining || "—"}</div>
+                      <div className="text-[11px] text-[#6b7a74]">
+                        {item.controlType || "Manual"}
+                        {item.lining && item.lining !== "Unlined" ? ` · ${item.lining}` : ""}
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-right font-bold text-[#143e34]">
                       {item.lineTotal === undefined ? "受保护" : `$${item.lineTotal.toFixed(2)}`}
@@ -391,13 +472,44 @@ export default function OrderWorkspacePage({ params }: { params: Promise<{ order
                     <td className="px-4 py-3 text-[#55665f]">{item.notes || "—"}</td>
                     {canEditItems && (
                       <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => void deleteItem(item.id)}
-                          className="rounded px-2 py-0.5 font-bold text-[#b4432a] hover:bg-[#fdeee9]"
-                        >
-                          ×
-                        </button>
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            title="编辑此窗位"
+                            onClick={() => {
+                              setEditingItemId(item.id);
+                              setNewItem({
+                                productType: item.productType || "Custom Drapery",
+                                style: item.style || "Standard",
+                                fabricCode: item.fabricCode || "",
+                                fabricGrade: "",
+                                width: item.width ? String(item.width) : "",
+                                height: item.height ? String(item.height) : "",
+                                quantity: String(item.quantity || 1),
+                                mountType: item.mountType || "Outside",
+                                controlType: item.controlType || "Manual",
+                                lining: item.lining || "Unlined",
+                                remoteId: "none",
+                                remoteChannel: "unassigned",
+                                hubId: "none",
+                                leadTime: LEAD_TIME_PRESETS[2],
+                                unitPrice: item.unitPrice !== undefined ? String(item.unitPrice) : "",
+                                notes: item.notes || "",
+                              });
+                            }}
+                            className="rounded px-2 py-0.5 font-bold text-[#143e34] hover:bg-[#e8f2ee]"
+                          >
+                            ✎
+                          </button>
+                          <button
+                            type="button"
+                            title="删除此窗位"
+                            onClick={() => void deleteItem(item.id)}
+                            className="rounded px-2 py-0.5 font-bold text-[#b4432a] hover:bg-[#fdeee9]"
+                          >
+                            ×
+                          </button>
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -408,52 +520,166 @@ export default function OrderWorkspacePage({ params }: { params: Promise<{ order
           </div>
 
           {canEditItems && (
-            <form onSubmit={addItem} className="grid gap-2.5 border-t border-[#e8e5de] bg-[#f8faf8] p-4 text-xs sm:grid-cols-6">
-              <select
-                value={newItem.productType}
-                onChange={(e) => setNewItem({ ...newItem, productType: e.target.value })}
-                className="rounded-lg border border-[#cfd7d2] bg-white px-2.5 py-2"
-              >
-                <option value="Custom Drapery">Custom Drapery</option>
-                <option value="Z-Series Roman Shade">Z-Series Roman</option>
-                <option value="Roller Shade">Roller Shade</option>
-                <option value="Zebra Dual-Sheer Shade">Zebra Shade</option>
-                <option value="Honeycomb Cellular Shade">Honeycomb Shade</option>
-                <option value="Cornice Box">Cornice Box</option>
-              </select>
-              <input
-                value={newItem.fabricCode}
-                onChange={(e) => setNewItem({ ...newItem, fabricCode: e.target.value })}
-                placeholder="面料 SKU"
-                className="rounded-lg border border-[#cfd7d2] bg-white px-2.5 py-2"
-              />
-              <input
-                value={newItem.width}
-                onChange={(e) => setNewItem({ ...newItem, width: e.target.value })}
-                placeholder="宽 W (in)"
-                className="rounded-lg border border-[#cfd7d2] bg-white px-2.5 py-2"
-              />
-              <input
-                value={newItem.height}
-                onChange={(e) => setNewItem({ ...newItem, height: e.target.value })}
-                placeholder="高 H (in)"
-                className="rounded-lg border border-[#cfd7d2] bg-white px-2.5 py-2"
-              />
-              <input
-                type="number"
-                step="0.01"
-                value={newItem.unitPrice}
-                onChange={(e) => setNewItem({ ...newItem, unitPrice: e.target.value })}
-                placeholder="单价 ($)"
-                className="rounded-lg border border-[#cfd7d2] bg-white px-2.5 py-2"
-              />
-              <button
-                type="submit"
-                disabled={saving}
-                className="rounded-lg bg-[#143e34] px-3 py-2 font-bold text-white hover:bg-[#1e5749]"
-              >
-                + 新增窗位
-              </button>
+            <form onSubmit={addItem} className="space-y-2.5 border-t border-[#e8e5de] bg-[#f8faf8] p-4 text-xs">
+              <div className="flex items-center justify-between text-[11px] font-bold text-[#9b7630]">
+                <span>{editingItemId ? `✎ 正在编辑窗位 #${editingItemId}` : "+ 新增窗位 / 窗帘杆 / 电动轨道"}</span>
+                {editingItemId && (
+                  <button type="button" onClick={resetNewItem} className="text-[#64736c] underline">
+                    取消编辑
+                  </button>
+                )}
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
+                <select
+                  value={newItem.productType}
+                  onChange={(e) => setNewItem({ ...newItem, productType: e.target.value })}
+                  className="rounded-lg border border-[#cfd7d2] bg-white px-2.5 py-2"
+                >
+                  <option value="Custom Drapery">Custom Drapery / 布艺帘</option>
+                  <option value="Z-Series Roman Shade">Roman Shade / 罗马帘</option>
+                  <option value="Roller Shade">Roller Shade / 卷帘</option>
+                  <option value="Zebra Dual-Sheer Shade">Zebra Shade / 斑马帘</option>
+                  <option value="Honeycomb Cellular Shade">Honeycomb / 蜂巢帘</option>
+                  <option value="Cornice Box">Cornice Box / 窗帘盒</option>
+                  <option value="Drapery Rod">Drapery Rod / 手动杆 ($0.70/in)</option>
+                  <option value="Motorized Track">Motorized Track / 电动轨道 ($1.00/in)</option>
+                </select>
+                <div className="flex gap-1">
+                  <input
+                    value={newItem.fabricCode}
+                    onChange={(e) => setNewItem({ ...newItem, fabricCode: e.target.value })}
+                    placeholder="面料型号 (手填)"
+                    className="min-w-0 flex-1 rounded-lg border border-[#cfd7d2] bg-white px-2 py-2"
+                  />
+                  <select
+                    value={newItem.fabricGrade}
+                    onChange={(e) => setNewItem({ ...newItem, fabricGrade: e.target.value })}
+                    className="w-16 rounded-lg border border-[#cfd7d2] bg-white px-1 py-2"
+                  >
+                    <option value="">级</option>
+                    {FABRIC_PRICE_GRADES.map((g) => (
+                      <option key={g.grade} value={g.grade}>
+                        {g.grade}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <input
+                  value={newItem.width}
+                  onChange={(e) => setNewItem({ ...newItem, width: e.target.value })}
+                  placeholder="宽 W (in)"
+                  className="rounded-lg border border-[#cfd7d2] bg-white px-2.5 py-2"
+                />
+                <input
+                  value={newItem.height}
+                  onChange={(e) => setNewItem({ ...newItem, height: e.target.value })}
+                  placeholder="高 H (in)"
+                  className="rounded-lg border border-[#cfd7d2] bg-white px-2.5 py-2"
+                />
+                <select
+                  value={newItem.lining}
+                  onChange={(e) => setNewItem({ ...newItem, lining: e.target.value })}
+                  className="rounded-lg border border-[#cfd7d2] bg-white px-2 py-2"
+                >
+                  <option value="Unlined">无衬 / Unlined</option>
+                  <option value="Privacy Lining">透光防晒衬 (+12%)</option>
+                  <option value="Blackout Lining">全遮光衬 (+20%)</option>
+                  <option value="Thermal Interlining">隔热三层衬 (+28%)</option>
+                </select>
+                <select
+                  value={newItem.controlType}
+                  onChange={(e) => setNewItem({ ...newItem, controlType: e.target.value })}
+                  className="rounded-lg border border-[#cfd7d2] bg-white px-2 py-2"
+                >
+                  <option value="Manual">手动 / Manual</option>
+                  <option value="Cordless">无绳 / Cordless</option>
+                  <option value="Motorized (AOK/NOVO +$70)">电动电机 (+$70/台)</option>
+                </select>
+                <select
+                  value={newItem.remoteId}
+                  onChange={(e) => setNewItem({ ...newItem, remoteId: e.target.value })}
+                  className="rounded-lg border border-[#cfd7d2] bg-white px-2 py-2"
+                >
+                  {REMOTE_OPTIONS.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.labelZh}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={newItem.remoteChannel}
+                  onChange={(e) => setNewItem({ ...newItem, remoteChannel: e.target.value })}
+                  className="rounded-lg border border-[#cfd7d2] bg-white px-2 py-2"
+                >
+                  {REMOTE_CHANNEL_OPTIONS.map((ch) => (
+                    <option key={ch.id} value={ch.id}>
+                      {ch.labelZh}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={newItem.hubId}
+                  onChange={(e) => setNewItem({ ...newItem, hubId: e.target.value })}
+                  className="rounded-lg border border-[#cfd7d2] bg-white px-2 py-2"
+                >
+                  {SMART_HUB_OPTIONS.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.labelZh}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  list="order-page-lead-times"
+                  value={newItem.leadTime}
+                  onChange={(e) => setNewItem({ ...newItem, leadTime: e.target.value })}
+                  placeholder="工期 (可手填)"
+                  className="rounded-lg border border-[#cfd7d2] bg-white px-2.5 py-2"
+                />
+                <datalist id="order-page-lead-times">
+                  {LEAD_TIME_PRESETS.map((lt) => (
+                    <option key={lt} value={lt} />
+                  ))}
+                </datalist>
+                <div className="flex gap-1">
+                  <input
+                    type="number"
+                    min={1}
+                    value={newItem.quantity}
+                    onChange={(e) => setNewItem({ ...newItem, quantity: e.target.value })}
+                    placeholder="Qty"
+                    className="w-16 rounded-lg border border-[#cfd7d2] bg-white px-2 py-2"
+                  />
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={newItem.unitPrice}
+                    onChange={(e) => setNewItem({ ...newItem, unitPrice: e.target.value })}
+                    placeholder="单价 $"
+                    className="min-w-0 flex-1 rounded-lg border border-[#cfd7d2] bg-white px-2 py-2"
+                  />
+                  <button
+                    type="button"
+                    onClick={calcHardwarePrice}
+                    title="按杆/轨道/电机/遥控/Hub 批发标准试算"
+                    className="shrink-0 rounded-lg border border-[#c99d46] bg-[#fdf8ec] px-2 font-bold text-[#8c6419]"
+                  >
+                    ⚡
+                  </button>
+                </div>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="rounded-lg bg-[#143e34] px-3 py-2 font-bold text-white hover:bg-[#1e5749]"
+                >
+                  {editingItemId ? "保存修改" : "+ 新增窗位"}
+                </button>
+                <input
+                  value={newItem.notes}
+                  onChange={(e) => setNewItem({ ...newItem, notes: e.target.value })}
+                  placeholder="房间名 / 款式 / 特殊要求备注"
+                  className="rounded-lg border border-[#cfd7d2] bg-white px-2.5 py-2 sm:col-span-2 lg:col-span-6"
+                />
+              </div>
             </form>
           )}
         </section>

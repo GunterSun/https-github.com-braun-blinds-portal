@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, count, desc, eq, like, or, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import { appUsers, customers } from "@/db/schema";
-import { orders, orderSequences, unifiedOrderAssignments } from "@/db/order-schema";
+import { orderItems, orders, orderSequences, unifiedOrderAssignments } from "@/db/order-schema";
+import { orderFactoryDispatches, orderShipments } from "@/db/order-logistics-schema";
 import { getCurrentAppUser, writeAuditLog } from "@/lib/v4-auth";
 import { hasPermission } from "@/lib/permissions";
 
@@ -71,8 +72,51 @@ export async function GET(request: NextRequest) {
   const totals = await db.select({ total: count() }).from(orders)
     .innerJoin(customers, eq(orders.customerId, customers.id)).where(where);
 
+  const orderIds = rows.map((r) => r.id);
+  const itemCounts = new Map<number, number>();
+  const factoryTotals = new Map<number, { total: number; done: number }>();
+  const shipmentTotals = new Map<number, { total: number; arrived: number; boxes: number }>();
+
+  if (orderIds.length > 0) {
+    const [allItems, allFactories, allShipments] = await Promise.all([
+      db.select({ orderId: orderItems.orderId, quantity: orderItems.quantity }).from(orderItems).where(inArray(orderItems.orderId, orderIds)),
+      db.select({ orderId: orderFactoryDispatches.orderId, status: orderFactoryDispatches.status }).from(orderFactoryDispatches).where(inArray(orderFactoryDispatches.orderId, orderIds)),
+      db.select({ orderId: orderShipments.orderId, status: orderShipments.status, boxCount: orderShipments.boxCount }).from(orderShipments).where(inArray(orderShipments.orderId, orderIds)),
+    ]);
+    for (const it of allItems) {
+      itemCounts.set(it.orderId, (itemCounts.get(it.orderId) || 0) + Math.max(1, Number(it.quantity || 1)));
+    }
+    for (const f of allFactories) {
+      const cur = factoryTotals.get(f.orderId) || { total: 0, done: 0 };
+      cur.total += 1;
+      if (["completed", "shipped", "received"].includes(f.status)) cur.done += 1;
+      factoryTotals.set(f.orderId, cur);
+    }
+    for (const s of allShipments) {
+      const cur = shipmentTotals.get(s.orderId) || { total: 0, arrived: 0, boxes: 0 };
+      cur.total += 1;
+      cur.boxes += Math.max(1, Number(s.boxCount || 1));
+      if (["arrived_warehouse", "delivered"].includes(s.status)) cur.arrived += 1;
+      shipmentTotals.set(s.orderId, cur);
+    }
+  }
+
+  const enriched = rows.map((r) => {
+    const f = factoryTotals.get(r.id) || { total: 0, done: 0 };
+    const s = shipmentTotals.get(r.id) || { total: 0, arrived: 0, boxes: 0 };
+    return {
+      ...r,
+      itemCount: itemCounts.get(r.id) || 0,
+      factoryCount: f.total,
+      completedFactories: f.done,
+      shipmentCount: s.total,
+      arrivedShipments: s.arrived,
+      totalBoxes: s.boxes,
+    };
+  });
+
   return NextResponse.json({
-    orders: rows,
+    orders: enriched,
     page,
     pageSize,
     total: Number(totals[0]?.total || 0),

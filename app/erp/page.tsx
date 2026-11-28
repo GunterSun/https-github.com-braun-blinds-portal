@@ -51,6 +51,12 @@ type D1Order = {
   grandTotal: number;
   amountPaid: number;
   balanceDue: number;
+  itemCount?: number;
+  factoryCount?: number;
+  completedFactories?: number;
+  shipmentCount?: number;
+  arrivedShipments?: number;
+  totalBoxes?: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -2147,9 +2153,30 @@ ${
                           {(() => {
                             const meta = getStageMeta(o.status, isZh);
                             return (
-                              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}>
-                                {meta.label}
-                              </span>
+                              <>
+                                <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}>
+                                  {meta.label}
+                                </span>
+                                {((o.itemCount || 0) > 0 || (o.factoryCount || 0) > 0 || (o.shipmentCount || 0) > 0) && (
+                                  <div className="mt-1 flex flex-wrap gap-1 text-[10px]">
+                                    {(o.itemCount || 0) > 0 && (
+                                      <span className="rounded bg-[#f1f4f2] px-1.5 py-0.5 font-semibold text-[#354c43]">
+                                        🪟 {o.itemCount}
+                                      </span>
+                                    )}
+                                    {(o.factoryCount || 0) > 0 && (
+                                      <span className="rounded bg-[#fdf4df] px-1.5 py-0.5 font-semibold text-[#8c6115]">
+                                        🏭 {o.completedFactories || 0}/{o.factoryCount}
+                                      </span>
+                                    )}
+                                    {(o.shipmentCount || 0) > 0 && (
+                                      <span className="rounded bg-[#e7f1fb] px-1.5 py-0.5 font-semibold text-[#1c5286]">
+                                        🚚 {o.arrivedShipments || 0}/{o.shipmentCount}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </>
                             );
                           })()}
                         </td>
@@ -3331,8 +3358,20 @@ ${
                   ["overview", t("1. 概览", "1. Overview")],
                   ["measure", t("2. 测量", "2. Measure")],
                   ["quote", t("3. 报价签字", "3. Quote")],
-                  ["factory", t("4. 广州工厂", "4. Factory")],
-                  ["shipping", t("5. 物流自提", "5. Logistics")],
+                  [
+                    "factory",
+                    t(
+                      `4. 工厂${selectedOrder.factoryCount ? ` (${selectedOrder.factoryCount})` : ""}`,
+                      `4. Factory${selectedOrder.factoryCount ? ` (${selectedOrder.factoryCount})` : ""}`,
+                    ),
+                  ],
+                  [
+                    "shipping",
+                    t(
+                      `5. 物流${selectedOrder.shipmentCount ? ` (${selectedOrder.shipmentCount})` : ""}`,
+                      `5. Logistics${selectedOrder.shipmentCount ? ` (${selectedOrder.shipmentCount})` : ""}`,
+                    ),
+                  ],
                   ["install", t("6. 安装售后", "6. Install")],
                 ] as const
               ).map(([k, lbl]) => (
@@ -3856,6 +3895,7 @@ ${
                     isOwner={user?.role === "owner"}
                     onNotify={notify}
                     onSwitchToShipping={() => setDrawerTab("shipping")}
+                    onChanged={() => void refreshAllD1()}
                   />
 
                   {drawerTab === "factory" ? (

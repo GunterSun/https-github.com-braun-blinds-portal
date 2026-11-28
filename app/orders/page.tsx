@@ -18,6 +18,12 @@ type OrderRow = {
   grandTotal?: number;
   amountPaid?: number;
   balanceDue?: number;
+  itemCount?: number;
+  factoryCount?: number;
+  completedFactories?: number;
+  shipmentCount?: number;
+  arrivedShipments?: number;
+  totalBoxes?: number;
   updatedAt: string;
 };
 
@@ -272,7 +278,7 @@ export default function OrdersPage() {
                 <tr className="border-b border-[#e8e5de] bg-[#f8faf8] text-[10px] uppercase text-[#6b7a74]">
                   <th className="px-4 py-3">订单号</th>
                   <th className="px-4 py-3">客户 / 项目地址</th>
-                  <th className="px-4 py-3">进度阶段</th>
+                  <th className="px-4 py-3">进度 / 多厂多物流</th>
                   <th className="px-4 py-3">付款状态</th>
                   <th className="px-4 py-3 text-right">总额 / 尾款</th>
                   <th className="px-4 py-3 text-right">最后更新</th>
@@ -298,6 +304,23 @@ export default function OrdersPage() {
                       </td>
                       <td className="px-4 py-3">
                         <span className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${st.badge}`}>{st.zh}</span>
+                        <div className="mt-1 flex flex-wrap gap-1 text-[10px]">
+                          {(order.itemCount || 0) > 0 && (
+                            <span className="rounded bg-[#f1f4f2] px-1.5 py-0.5 font-semibold text-[#354c43]">
+                              🪟 {order.itemCount} 窗
+                            </span>
+                          )}
+                          {(order.factoryCount || 0) > 0 && (
+                            <span className="rounded bg-[#fdf4df] px-1.5 py-0.5 font-semibold text-[#8c6115]">
+                              🏭 {order.completedFactories || 0}/{order.factoryCount} 厂
+                            </span>
+                          )}
+                          {(order.shipmentCount || 0) > 0 && (
+                            <span className="rounded bg-[#e7f1fb] px-1.5 py-0.5 font-semibold text-[#1c5286]">
+                              🚚 {order.arrivedShipments || 0}/{order.shipmentCount} 票
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <span className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${pay.badge}`}>{pay.label}</span>
