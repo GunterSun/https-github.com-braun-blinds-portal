@@ -173,6 +173,22 @@ type D1HardwarePart = {
   leadTimeDays?: number;
 };
 
+type D1FactoryProfile = {
+  id: number;
+  factoryCode: string;
+  name: string;
+  englishName?: string;
+  specialties?: string;
+  contactName?: string;
+  phone?: string;
+  wechat?: string;
+  city?: string;
+  defaultLeadTime?: string;
+  defaultCurrency?: string;
+  defaultCarrier?: string;
+  status: string;
+};
+
 const ORDER_STAGE_OPTIONS: Array<{ value: string; zh: string; en: string; badgeClass: string }> = [
   { value: "draft", zh: "草稿", en: "Draft", badgeClass: "bg-[#f1f3f2] text-[#4b5c55]" },
   { value: "quoted", zh: "已报价", en: "Quoted", badgeClass: "bg-[#fdf4df] text-[#8c6115]" },
@@ -272,6 +288,7 @@ export default function UnifiedStaffErpPage() {
   const [installers, setInstallers] = useState<D1Installer[]>([]);
   const [d1Products, setD1Products] = useState<D1CatalogProduct[]>([]);
   const [d1Hardware, setD1Hardware] = useState<D1HardwarePart[]>([]);
+  const [d1Factories, setD1Factories] = useState<D1FactoryProfile[]>([]);
   const [fabricCount, setFabricCount] = useState<number | null>(null);
 
   const [ordersSubView, setOrdersSubView] = useState<"orders" | "customers">("orders");
@@ -347,6 +364,21 @@ export default function UnifiedStaffErpPage() {
     customerType: "retail",
   });
   const [creatingCustomer, setCreatingCustomer] = useState(false);
+  const [newFactoryOpen, setNewFactoryOpen] = useState(false);
+  const [newFactoryForm, setNewFactoryForm] = useState({
+    name: "",
+    factoryCode: "",
+    specialties: "",
+    contactName: "",
+    phone: "",
+    wechat: "",
+    city: "",
+    defaultLeadTime: LEAD_TIME_PRESETS[2],
+    defaultCurrency: "CNY",
+    defaultCarrier: "DHL Express",
+    notes: "",
+  });
+  const [creatingFactory, setCreatingFactory] = useState(false);
 
   // Quick Record Payment Modal (D1 /api/v4/customer-billing/transactions)
   const [payInvoice, setPayInvoice] = useState<D1BillingInvoice | null>(null);
@@ -487,6 +519,11 @@ export default function UnifiedStaffErpPage() {
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (Array.isArray(d?.parts)) setD1Hardware(d.parts);
+        }),
+      fetch("/api/v4/factories", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (Array.isArray(d?.factories)) setD1Factories(d.factories);
         }),
     ]).catch(() => {});
   };
@@ -687,6 +724,41 @@ export default function UnifiedStaffErpPage() {
       await refreshAllD1();
     } catch (err) {
       notify(err instanceof Error ? err.message : t("删除失败", "Error"));
+    }
+  };
+
+  const createD1Factory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newFactoryForm.name.trim()) return;
+    setCreatingFactory(true);
+    try {
+      const res = await fetch("/api/v4/factories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newFactoryForm),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || t("新建工厂档案失败", "Failed to create factory"));
+      setNewFactoryOpen(false);
+      setNewFactoryForm({
+        name: "",
+        factoryCode: "",
+        specialties: "",
+        contactName: "",
+        phone: "",
+        wechat: "",
+        city: "",
+        defaultLeadTime: LEAD_TIME_PRESETS[2],
+        defaultCurrency: "CNY",
+        defaultCarrier: "DHL Express",
+        notes: "",
+      });
+      await refreshAllD1();
+      notify(t(`新工厂档案「${data.factory?.name}」(${data.factory?.factoryCode}) 已建立`, `Factory "${data.factory?.name}" created`));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("创建失败", "Error"));
+    } finally {
+      setCreatingFactory(false);
     }
   };
 
@@ -1079,6 +1151,7 @@ ${
         setSelectedOrder(null);
         setNewOrderOpen(false);
         setNewCustomerOpen(false);
+        setNewFactoryOpen(false);
         setPayInvoice(null);
         setTeamOpen(false);
         setGlobalQuery("");
@@ -2263,6 +2336,60 @@ ${
         {/* ==================== TAB 4: SUPPLY, FACTORY & FIELD ==================== */}
         {tab === "supply" && (
           <div className="space-y-6">
+            {/* Factory Master Directory Banner */}
+            <div className="rounded-2xl border border-[#dfe6e1] bg-white p-5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-[#9b7630]">
+                    {t("合作工厂档案库 · 订单多厂拆单一键调用", "FACTORY MASTER DIRECTORY")}
+                  </div>
+                  <h2 className="mt-0.5 font-serif text-xl text-[#143e34]">
+                    🏭 {t(`合作工厂档案 (${d1Factories.length} 家)`, `Partner Factories (${d1Factories.length})`)}
+                  </h2>
+                </div>
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setNewFactoryOpen(true)}
+                    className="rounded-xl bg-[#143e34] px-4 py-2 font-bold text-white hover:bg-[#1e5749]"
+                  >
+                    + {t("新建工厂档案", "New Factory Profile")}
+                  </button>
+                  <a
+                    href="/factories"
+                    className="rounded-xl border border-[#c99d46] bg-[#fdf8ec] px-3.5 py-2 font-bold text-[#8c6419] hover:bg-[#f6ead0]"
+                  >
+                    {t("管理全部工厂档案 →", "Manage Directory →")}
+                  </a>
+                </div>
+              </div>
+              {d1Factories.length > 0 ? (
+                <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                  {d1Factories.slice(0, 8).map((f) => (
+                    <div key={f.id} className="rounded-xl border border-[#e3eae6] bg-[#fafbfa] p-3 text-xs">
+                      <div className="flex items-center justify-between gap-1">
+                        <strong className="truncate text-[#143e34]">{f.name}</strong>
+                        <span className="shrink-0 rounded bg-[#143e34] px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
+                          {f.factoryCode}
+                        </span>
+                      </div>
+                      {f.specialties && <div className="mt-1 truncate text-[11px] font-semibold text-[#8c6419]">{f.specialties}</div>}
+                      <div className="mt-1 text-[10px] text-[#6d7b75]">
+                        {f.city || "—"} {f.contactName ? `· ${f.contactName}` : ""} {f.wechat ? `· 微信 ${f.wechat}` : ""}
+                      </div>
+                      <div className="mt-0.5 text-[10px] text-[#6d7b75]">
+                        {f.defaultLeadTime || "—"} · {f.defaultCurrency || "CNY"} · {f.defaultCarrier || "DHL"}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-3 text-xs text-[#798781]">
+                  {t("暂无合作工厂档案，点击右上角「+ 新建工厂档案」添加您的布艺厂、卷帘厂、电机厂或窗帘盒厂，建档后每个订单拆单时可直接一键选用。", "No factories saved yet. Click '+ New Factory Profile' to add partner factories.")}
+                </p>
+              )}
+            </div>
+
             <div className="grid gap-5 lg:grid-cols-3">
               {/* Lane 1: Measure & Design */}
               <div className="rounded-2xl border border-[#dfe6e1] bg-white p-5 shadow-xs">
@@ -2297,6 +2424,7 @@ ${
                 </div>
                 <div className="mt-3 space-y-2.5">
                   {[
+                    ["/factories", t("合作工厂档案库（新建与管理）", "Factory Master Directory")],
                     ["/manufacturing-drawing", t("双语加工图制作", "Bilingual Manufacturing Drawings")],
                     ["/manufacturing-drawing-admin", t("老板审批加工图与分厂", "Drawing Approval & Assignment")],
                     ["/factory-work-orders", t("工厂生产单与海/空运费", "Factory Work Orders & Freight")],
@@ -3814,6 +3942,129 @@ ${
               </button>
               <button type="submit" disabled={creatingCustomer} className="rounded-lg bg-[#143e34] px-5 py-2 text-xs font-bold text-white">
                 {creatingCustomer ? t("保存中...", "Saving...") : t("保存客户", "Save Customer")}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== NEW D1 FACTORY PROFILE MODAL ==================== */}
+      {newFactoryOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setNewFactoryOpen(false)}
+        >
+          <form
+            onSubmit={createD1Factory}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg space-y-3 rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <h3 className="font-serif text-xl text-[#143e34]">🏭 {t("新建合作工厂档案 (D1)", "Create Partner Factory Profile")}</h3>
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <label className="col-span-2 block font-semibold text-[#3a4d45]">
+                {t("工厂名称 *", "Factory Name *")}
+                <input
+                  required
+                  value={newFactoryForm.name}
+                  onChange={(e) => setNewFactoryForm({ ...newFactoryForm, name: e.target.value })}
+                  placeholder={t("例如：广州臻品布艺窗帘厂 / 佛山卷帘厂", "e.g. Guangzhou Zhenp Drapery")}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 font-normal"
+                />
+              </label>
+              <label className="block font-semibold text-[#3a4d45]">
+                {t("工厂编号（选填）", "Factory Code")}
+                <input
+                  value={newFactoryForm.factoryCode}
+                  onChange={(e) => setNewFactoryForm({ ...newFactoryForm, factoryCode: e.target.value })}
+                  placeholder="GZ-ZP / FS-01"
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 font-mono font-normal uppercase"
+                />
+              </label>
+              <label className="block font-semibold text-[#3a4d45]">
+                {t("所在城市", "City")}
+                <input
+                  value={newFactoryForm.city}
+                  onChange={(e) => setNewFactoryForm({ ...newFactoryForm, city: e.target.value })}
+                  placeholder={t("广州 / 佛山 / 深圳 / 宁波", "Guangzhou / Foshan")}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 font-normal"
+                />
+              </label>
+              <label className="col-span-2 block font-semibold text-[#3a4d45]">
+                {t("主营品类 / Specialties", "Specialties")}
+                <input
+                  value={newFactoryForm.specialties}
+                  onChange={(e) => setNewFactoryForm({ ...newFactoryForm, specialties: e.target.value })}
+                  placeholder={t("布艺帘 / 罗马帘 / 卷帘 / 斑马帘 / 电机轨道 / 窗帘盒", "Drapery / Roman / Roller / Motors / Cornice")}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 font-normal"
+                />
+              </label>
+              <label className="block font-semibold text-[#3a4d45]">
+                {t("对接人", "Contact")}
+                <input
+                  value={newFactoryForm.contactName}
+                  onChange={(e) => setNewFactoryForm({ ...newFactoryForm, contactName: e.target.value })}
+                  placeholder={t("张经理", "Manager")}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 font-normal"
+                />
+              </label>
+              <label className="block font-semibold text-[#3a4d45]">
+                {t("微信 / 电话", "WeChat / Phone")}
+                <input
+                  value={newFactoryForm.wechat}
+                  onChange={(e) => setNewFactoryForm({ ...newFactoryForm, wechat: e.target.value })}
+                  placeholder="WeChat / +86 ..."
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 font-normal"
+                />
+              </label>
+              <label className="block font-semibold text-[#3a4d45]">
+                {t("默认工期", "Default Lead Time")}
+                <input
+                  list="erp-factory-modal-lead"
+                  value={newFactoryForm.defaultLeadTime}
+                  onChange={(e) => setNewFactoryForm({ ...newFactoryForm, defaultLeadTime: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 font-normal"
+                />
+                <datalist id="erp-factory-modal-lead">
+                  {LEAD_TIME_PRESETS.map((lt) => (
+                    <option key={lt} value={lt} />
+                  ))}
+                </datalist>
+              </label>
+              <label className="block font-semibold text-[#3a4d45]">
+                {t("默认币种 / 常用物流", "Currency & Carrier")}
+                <div className="mt-1 flex gap-1.5">
+                  <select
+                    value={newFactoryForm.defaultCurrency}
+                    onChange={(e) => setNewFactoryForm({ ...newFactoryForm, defaultCurrency: e.target.value })}
+                    className="w-20 rounded-lg border border-[#d6ddd9] bg-white px-2 py-2 font-normal"
+                  >
+                    <option value="CNY">CNY</option>
+                    <option value="USD">USD</option>
+                  </select>
+                  <input
+                    value={newFactoryForm.defaultCarrier}
+                    onChange={(e) => setNewFactoryForm({ ...newFactoryForm, defaultCarrier: e.target.value })}
+                    placeholder="DHL / 海运"
+                    className="min-w-0 flex-1 rounded-lg border border-[#d6ddd9] px-2.5 py-2 font-normal"
+                  />
+                </div>
+              </label>
+              <label className="col-span-2 block font-semibold text-[#3a4d45]">
+                {t("备注", "Notes")}
+                <input
+                  value={newFactoryForm.notes}
+                  onChange={(e) => setNewFactoryForm({ ...newFactoryForm, notes: e.target.value })}
+                  placeholder={t("打包要求、质检说明、打款方式等", "Packaging, QC, or billing notes")}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 font-normal"
+                />
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setNewFactoryOpen(false)} className="rounded-lg border border-[#d6ddd9] px-4 py-2 text-xs">
+                {t("取消", "Cancel")}
+              </button>
+              <button type="submit" disabled={creatingFactory} className="rounded-lg bg-[#143e34] px-5 py-2 text-xs font-bold text-white">
+                {creatingFactory ? t("保存中...", "Saving...") : t("保存工厂档案", "Save Factory")}
               </button>
             </div>
           </form>

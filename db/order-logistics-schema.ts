@@ -58,3 +58,33 @@ export const orderShipments = sqliteTable(
     trackingIdx: index("order_shipments_tracking_idx").on(table.trackingNumber),
   }),
 );
+
+export const factories = sqliteTable(
+  "factories",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    factoryCode: text("factory_code").notNull().default(""),
+    name: text("name").notNull(),
+    englishName: text("english_name").notNull().default(""),
+    specialties: text("specialties").notNull().default(""),
+    contactName: text("contact_name").notNull().default(""),
+    phone: text("phone").notNull().default(""),
+    wechat: text("wechat").notNull().default(""),
+    email: text("email").notNull().default(""),
+    city: text("city").notNull().default(""),
+    address: text("address").notNull().default(""),
+    defaultLeadTime: text("default_lead_time").notNull().default(""),
+    defaultCurrency: text("default_currency").notNull().default("CNY"),
+    defaultCarrier: text("default_carrier").notNull().default("DHL Express"),
+    bankInfo: text("bank_info").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    status: text("status").notNull().default("active"),
+    createdBy: integer("created_by"),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => ({
+    statusIdx: index("factories_status_idx").on(table.status, table.name),
+  }),
+);
+

@@ -42,6 +42,20 @@ export type OrderShipment = {
   createdAt: string;
 };
 
+type SavedFactoryProfile = {
+  id: number;
+  factoryCode: string;
+  name: string;
+  specialties: string;
+  contactName: string;
+  phone: string;
+  wechat: string;
+  city: string;
+  defaultLeadTime: string;
+  defaultCurrency: string;
+  defaultCarrier: string;
+};
+
 type LogisticsSummary = {
   factoryCount: number;
   completedFactories: number;
@@ -121,18 +135,32 @@ export function OrderMultiLogisticsPanel({
   const t = (zh: string, en: string) => (isZh ? zh : en);
   const [dispatches, setDispatches] = useState<OrderFactoryDispatch[]>([]);
   const [shipments, setShipments] = useState<OrderShipment[]>([]);
+  const [savedFactories, setSavedFactories] = useState<SavedFactoryProfile[]>([]);
+  const [quickNewFactoryOpen, setQuickNewFactoryOpen] = useState(false);
+  const [quickFactory, setQuickFactory] = useState({
+    name: "",
+    specialties: "",
+    contactName: "",
+    phone: "",
+    wechat: "",
+    city: "",
+    defaultLeadTime: LEAD_TIME_PRESETS[2],
+    defaultCurrency: "CNY",
+    defaultCarrier: "DHL Express",
+  });
   const [summary, setSummary] = useState<LogisticsSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
   const [factoryForm, setFactoryForm] = useState({
     factoryName: "",
+    factoryCode: "",
     factoryOrderNumber: "",
     productScope: "",
     leadTime: LEAD_TIME_PRESETS[2],
     expectedCompletionAt: "",
     factoryCostAmount: "",
-    factoryCostCurrency: "USD",
+    factoryCostCurrency: "CNY",
     notes: "",
   });
 
@@ -159,17 +187,65 @@ export function OrderMultiLogisticsPanel({
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v4/orders/${encodeURIComponent(orderNumber)}/logistics`, { cache: "no-store" });
+      const [res, facRes] = await Promise.all([
+        fetch(`/api/v4/orders/${encodeURIComponent(orderNumber)}/logistics`, { cache: "no-store" }),
+        fetch("/api/v4/factories?status=active", { cache: "no-store" }),
+      ]);
       if (res.ok) {
         const data = await res.json();
         setDispatches(data.dispatches || []);
         setShipments(data.shipments || []);
         setSummary(data.summary || null);
       }
+      if (facRes.ok) {
+        const fd = await facRes.json();
+        setSavedFactories(fd.factories || []);
+      }
     } finally {
       setLoading(false);
     }
   }, [orderNumber]);
+
+  const createQuickFactoryProfile = async () => {
+    if (!quickFactory.name.trim()) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/v4/factories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(quickFactory),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || t("新建工厂档案失败", "Failed to create factory"));
+      const f = data.factory as SavedFactoryProfile;
+      setSavedFactories((prev) => [f, ...prev]);
+      setFactoryForm((prev) => ({
+        ...prev,
+        factoryName: f.name,
+        factoryCode: f.factoryCode || "",
+        productScope: prev.productScope || f.specialties || "",
+        leadTime: f.defaultLeadTime || prev.leadTime,
+        factoryCostCurrency: f.defaultCurrency || prev.factoryCostCurrency,
+      }));
+      setQuickFactory({
+        name: "",
+        specialties: "",
+        contactName: "",
+        phone: "",
+        wechat: "",
+        city: "",
+        defaultLeadTime: LEAD_TIME_PRESETS[2],
+        defaultCurrency: "CNY",
+        defaultCarrier: "DHL Express",
+      });
+      setQuickNewFactoryOpen(false);
+      emit(t(`新工厂档案「${f.name}」已建档并自动填入拆单表`, `Factory "${f.name}" saved & selected`));
+    } catch (err) {
+      emit(err instanceof Error ? err.message : t("建档失败", "Error"));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => void load());
@@ -194,12 +270,13 @@ export function OrderMultiLogisticsPanel({
       if (!res.ok) throw new Error(data.error || t("添加工厂失败", "Failed to add factory"));
       setFactoryForm({
         factoryName: "",
+        factoryCode: "",
         factoryOrderNumber: "",
         productScope: "",
         leadTime: LEAD_TIME_PRESETS[2],
         expectedCompletionAt: "",
         factoryCostAmount: "",
-        factoryCostCurrency: "USD",
+        factoryCostCurrency: "CNY",
         notes: "",
       });
       emit(t(`已为订单 #${orderNumber} 添加拆单工厂：${data.dispatch?.factoryName}`, `Added factory ${data.dispatch?.factoryName}`));
@@ -446,9 +523,108 @@ export function OrderMultiLogisticsPanel({
 
             {/* Quick Add Factory Form */}
             <form onSubmit={addFactory} className="space-y-2 border-t border-[#edf1ee] pt-3">
-              <div className="text-[11px] font-bold text-[#9b7630]">
-                + {t("新增拆单工厂（可无限添加多家）", "Add Factory Dispatch")}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-[#9b7630]">
+                <span>+ {t("新增拆单工厂（可无限添加多家）", "Add Factory Dispatch")}</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setQuickNewFactoryOpen((v) => !v)}
+                    className="rounded-lg border border-[#c99d46] bg-[#fdf8ec] px-2 py-0.5 text-[10px] font-bold text-[#8c6419] hover:bg-[#f6ead0]"
+                  >
+                    {quickNewFactoryOpen ? t("收起建档", "Close") : t("+ 新建工厂档案", "+ New Factory Profile")}
+                  </button>
+                  <a href="/factories" className="text-[10px] font-semibold text-[#143e34] underline">
+                    {t("工厂档案库 →", "Directory →")}
+                  </a>
+                </div>
               </div>
+
+              {quickNewFactoryOpen && (
+                <div className="space-y-2 rounded-xl border border-[#e6d5a9] bg-[#fdfaf1] p-3">
+                  <div className="text-[11px] font-bold text-[#6e5114]">
+                    🏭 {t("新建永久合作工厂档案（保存后全局可复用）", "Create Permanent Factory Profile")}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input
+                      value={quickFactory.name}
+                      onChange={(e) => setQuickFactory({ ...quickFactory, name: e.target.value })}
+                      placeholder={t("工厂名称 *", "Factory Name *")}
+                      className="col-span-2 rounded-lg border border-[#dec996] bg-white px-2.5 py-1.5"
+                    />
+                    <input
+                      value={quickFactory.specialties}
+                      onChange={(e) => setQuickFactory({ ...quickFactory, specialties: e.target.value })}
+                      placeholder={t("主营品类（如 布艺/罗马帘）", "Specialties")}
+                      className="col-span-2 rounded-lg border border-[#dec996] bg-white px-2.5 py-1.5"
+                    />
+                    <input
+                      value={quickFactory.contactName}
+                      onChange={(e) => setQuickFactory({ ...quickFactory, contactName: e.target.value })}
+                      placeholder={t("对接人", "Contact")}
+                      className="rounded-lg border border-[#dec996] bg-white px-2.5 py-1.5"
+                    />
+                    <input
+                      value={quickFactory.wechat}
+                      onChange={(e) => setQuickFactory({ ...quickFactory, wechat: e.target.value })}
+                      placeholder={t("微信号 / 电话", "WeChat / Phone")}
+                      className="rounded-lg border border-[#dec996] bg-white px-2.5 py-1.5"
+                    />
+                    <input
+                      value={quickFactory.city}
+                      onChange={(e) => setQuickFactory({ ...quickFactory, city: e.target.value })}
+                      placeholder={t("城市（广州/佛山/深圳）", "City")}
+                      className="rounded-lg border border-[#dec996] bg-white px-2.5 py-1.5"
+                    />
+                    <select
+                      value={quickFactory.defaultCurrency}
+                      onChange={(e) => setQuickFactory({ ...quickFactory, defaultCurrency: e.target.value })}
+                      className="rounded-lg border border-[#dec996] bg-white px-2 py-1.5"
+                    >
+                      <option value="CNY">CNY (¥)</option>
+                      <option value="USD">USD ($)</option>
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || !quickFactory.name.trim()}
+                    onClick={() => void createQuickFactoryProfile()}
+                    className="w-full rounded-lg bg-[#d6aa58] py-1.5 font-bold text-[#143e34] hover:bg-[#e5be6d] disabled:opacity-45"
+                  >
+                    {t("保存至工厂档案库并选用", "Save Factory Profile & Select")}
+                  </button>
+                </div>
+              )}
+
+              {/* Saved D1 Factory Directory Chips */}
+              {savedFactories.length > 0 && (
+                <div className="space-y-1">
+                  <div className="text-[10px] font-semibold text-[#5e6e67]">
+                    {t("从已建工厂档案一键选用：", "Select from saved factory profiles:")}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {savedFactories.map((sf) => (
+                      <button
+                        key={sf.id}
+                        type="button"
+                        onClick={() =>
+                          setFactoryForm((prev) => ({
+                            ...prev,
+                            factoryName: sf.name,
+                            factoryCode: sf.factoryCode || "",
+                            productScope: prev.productScope || sf.specialties || "",
+                            leadTime: sf.defaultLeadTime || prev.leadTime,
+                            factoryCostCurrency: sf.defaultCurrency || prev.factoryCostCurrency,
+                          }))
+                        }
+                        className="rounded-full border border-[#c99d46] bg-[#fdf8ec] px-2.5 py-1 text-[10px] font-bold text-[#6e5114] hover:bg-[#f6ead0]"
+                      >
+                        🏭 {sf.name} {sf.city ? `(${sf.city})` : ""}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-wrap gap-1.5">
                 {FACTORY_PRESETS.map((preset) => (
                   <button
