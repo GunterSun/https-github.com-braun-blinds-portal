@@ -3,16 +3,51 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-type Package = { id: number; packageCode: string; status: string; windowCodesJson: string; releasedAt: string | null };
-type Fulfillment = { id: number; reference: string; mode: string; status: string; carrier: string; trackingNumber: string; trackingUrl: string; shippedAt: string | null; deliveredAt: string | null; pickupReadyAt: string | null; pickupAppointmentAt: string | null; warehouseInstructions: string; authorizedPickupPerson: string; packages: Package[]; signatures: { id: number; printedName: string; releasedBy: string; evidenceSha256: string; signedAt: string }[] };
+type PackageItem = {
+  id: number;
+  packageCode: string;
+  status: string;
+  windowCodesJson: string;
+  releasedAt: string | null;
+};
+
+type Fulfillment = {
+  id: number;
+  reference: string;
+  mode: string;
+  status: string;
+  carrier: string;
+  trackingNumber: string;
+  trackingUrl: string;
+  shippedAt: string | null;
+  deliveredAt: string | null;
+  pickupReadyAt: string | null;
+  pickupAppointmentAt: string | null;
+  warehouseInstructions: string;
+  authorizedPickupPerson: string;
+  packages: PackageItem[];
+  signatures: { id: number; printedName: string; releasedBy: string; evidenceSha256: string; signedAt: string }[];
+};
+
 type Lang = "zh" | "en";
 
 const labels: Record<string, [string, string]> = {
-  shipment: ["发货", "Shipment"], local_delivery: ["本地配送", "Local delivery"], installer_pickup: ["安装工自提", "Installer pickup"], customer_pickup: ["客户自提", "Customer pickup"],
-  preparing: ["准备中", "Preparing"], ready_for_pickup: ["可自提", "Ready for pickup"], shipped: ["已发货", "Shipped"], in_transit: ["运输中", "In transit"], delivered: ["已送达", "Delivered"], exception: ["异常", "Exception"], partially_released: ["部分交付", "Partially released"], completed: ["已完成", "Completed"], released: ["已交付", "Released"],
+  shipment: ["跨境发货", "Shipment"],
+  local_delivery: ["本地配送", "Local Delivery"],
+  installer_pickup: ["安装师傅自提", "Installer Pickup"],
+  customer_pickup: ["客户仓库自提", "Customer Pickup"],
+  preparing: ["备货打包中", "Preparing"],
+  ready_for_pickup: ["已到仓可自提", "Ready for Pickup"],
+  shipped: ["已发出", "Shipped"],
+  in_transit: ["运输在途", "In Transit"],
+  delivered: ["已签收送达", "Delivered"],
+  exception: ["物流异常", "Exception"],
+  partially_released: ["部分交付", "Partially Released"],
+  completed: ["已全部交付", "Completed"],
+  released: ["已交付", "Released"],
 };
 
-export default function Page() {
+export default function CustomerFulfillmentPage() {
   const [items, setItems] = useState<Fulfillment[]>([]);
   const [lang, setLang] = useState<Lang>("zh");
   const [message, setMessage] = useState("");
@@ -20,43 +55,274 @@ export default function Page() {
   const [submitting, setSubmitting] = useState(false);
   const [selected, setSelected] = useState<number[]>([]);
   const [form, setForm] = useState({ pickupCode: "", printedName: "", signatureText: "", releasedBy: "" });
-  const t = (zh: string, en: string) => lang === "zh" ? zh : en;
-  const label = (value: string) => labels[value]?.[lang === "zh" ? 0 : 1] || t("未知状态", "Unknown status");
-  const locale = lang === "zh" ? "zh-CN" : "en-US";
-  const load = () => fetch("/api/v4/customer-fulfillment", { cache: "no-store" }).then(r => r.json()).then(data => setItems(data.fulfillments || []));
-  useEffect(() => { void load(); }, []);
 
-  const startSigning = (id: number) => { setSigning(id); setSelected([]); setMessage(""); setForm({ pickupCode: "", printedName: "", signatureText: "", releasedBy: "" }); };
-  const cancelSigning = () => { setSigning(null); setSelected([]); };
-  const sign = async (fulfillment: Fulfillment) => {
-    if (submitting || !selected.length || !form.pickupCode || !form.printedName || !form.signatureText || !form.releasedBy) return;
-    setSubmitting(true); setMessage("");
-    try {
-      const response = await fetch("/api/v4/customer-fulfillment/pickup", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": `pickup-${crypto.randomUUID()}-${crypto.randomUUID()}` }, body: JSON.stringify({ ...form, fulfillmentId: fulfillment.id, packageIds: selected }) });
-      const data = await response.json();
-      setMessage(response.ok ? t("自提签收已记录并锁定。", "Pickup handoff signed and locked.") : data.error || t("无法完成自提签收。", "Unable to complete pickup handoff."));
-      if (response.ok) { cancelSigning(); await load(); }
-    } finally { setSubmitting(false); }
+  const t = (zh: string, en: string) => (lang === "zh" ? zh : en);
+  const label = (value: string) => labels[value]?.[lang === "zh" ? 0 : 1] || value;
+  const locale = lang === "zh" ? "zh-CN" : "en-US";
+
+  const load = () =>
+    fetch("/api/v4/customer-fulfillment", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data) => setItems(data.fulfillments || []));
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const startSigning = (id: number) => {
+    setSigning(id);
+    setSelected([]);
+    setMessage("");
+    setForm({ pickupCode: "", printedName: "", signatureText: "", releasedBy: "" });
   };
 
-  return <main className="page">
-    <header><div><small>BRAUN INTERNATIONAL · DELIVERY & PICKUP</small><h1>{t("物流追踪与自提", "Delivery tracking & pickup")}</h1><p>{t("只显示已确认记录；系统不会推断预计到达、已送达或可自提状态。", "Only confirmed records are shown. ETA, delivered and pickup-ready states are never inferred.")}</p></div><nav><button type="button" onClick={() => setLang(lang === "zh" ? "en" : "zh")}>{lang === "zh" ? "English" : "中文"}</button><Link href="/customer-portal">{t("房产", "Properties")}</Link></nav></header>
-    {message && <p className="message" role="status">{message}</p>}
-    {!items.length && <section className="card">{t("尚无物流记录。", "No fulfillment records.")}</section>}
-    {items.map(fulfillment => <section className="card" key={fulfillment.id}>
-      <div className="title"><div><small>{fulfillment.reference} · {label(fulfillment.mode)}</small><h2>{label(fulfillment.status)}</h2></div>{fulfillment.trackingUrl ? <a href={fulfillment.trackingUrl} target="_blank" rel="noreferrer">{t(`前往 ${fulfillment.carrier} 查询`, `Track with ${fulfillment.carrier}`)}</a> : <span>{fulfillment.carrier || t("尚无承运商记录", "No carrier record")}</span>}</div>
-      {fulfillment.trackingNumber && <p>{t("追踪号码", "Tracking number")}: <b>{fulfillment.trackingNumber}</b></p>}
-      {fulfillment.pickupReadyAt && <p className="ready">✓ {t("已确认可自提", "Pickup ready confirmed")} · {new Date(fulfillment.pickupReadyAt).toLocaleString(locale)}</p>}
-      {fulfillment.pickupAppointmentAt && <p>{t("自提预约", "Pickup appointment")}: {new Date(fulfillment.pickupAppointmentAt).toLocaleString(locale)}</p>}
-      {fulfillment.authorizedPickupPerson && <p>{t("授权自提人", "Authorized pickup person")}: <b>{fulfillment.authorizedPickupPerson}</b></p>}
-      {fulfillment.warehouseInstructions && <p className="instructions"><b>{t("仓库说明", "Warehouse instructions")}</b><br />{fulfillment.warehouseInstructions}</p>}
-      <h3>{t("包裹与窗位", "Packages & Windows")}</h3>
-      <div className="packages">{fulfillment.packages.map(pkg => <label key={pkg.id}><input aria-label={t(`选择包裹 ${pkg.packageCode}`, `Select package ${pkg.packageCode}`)} disabled={!!pkg.releasedAt || signing !== fulfillment.id || submitting} type="checkbox" checked={selected.includes(pkg.id)} onChange={e => setSelected(e.target.checked ? [...selected, pkg.id] : selected.filter(x => x !== pkg.id))} /><b>{pkg.packageCode}</b><span>{JSON.parse(pkg.windowCodesJson).join(", ") || "—"}</span><strong>{label(pkg.status)}</strong></label>)}</div>
-      {fulfillment.mode === "customer_pickup" && fulfillment.packages.some(pkg => !pkg.releasedAt) && (signing === fulfillment.id ? <div className="sign"><p>{t("请选择本次实际领取的包裹，并由客户及交付员工当场完成签收。", "Select only packages physically collected now, then complete the handoff with the customer and releasing employee present.")}</p><input placeholder={t("自提码", "Pickup code")} value={form.pickupCode} onChange={e => setForm({ ...form, pickupCode: e.target.value })} /><input placeholder={t("客户姓名", "Customer printed name")} value={form.printedName} onChange={e => setForm({ ...form, printedName: e.target.value })} /><input placeholder={t("输入客户完整法律签名", "Type customer legal signature")} value={form.signatureText} onChange={e => setForm({ ...form, signatureText: e.target.value })} /><input placeholder={t("交付员工姓名", "Releasing employee name")} value={form.releasedBy} onChange={e => setForm({ ...form, releasedBy: e.target.value })} /><div className="signActions"><button className="cancel" type="button" disabled={submitting} onClick={cancelSigning}>{t("取消", "Cancel")}</button><button disabled={submitting || !selected.length || !form.pickupCode || !form.printedName || !form.signatureText || !form.releasedBy} onClick={() => void sign(fulfillment)}>{submitting ? t("正在锁定…", "Locking…") : t("签署所选包裹交接", "Sign selected package handoff")}</button></div></div> : <button onClick={() => startSigning(fulfillment.id)}>{t("选择包裹并签署自提", "Select packages and sign pickup")}</button>)}
-      {fulfillment.signatures.map(signature => <p className="evidence" key={signature.id}>✓ {t("客户", "Customer")} {signature.printedName} / {t("交付员工", "released by")} {signature.releasedBy} · {new Date(signature.signedAt).toLocaleString(locale)} · SHA {signature.evidenceSha256.slice(0, 12)}…</p>)}
-    </section>)}
-    <style jsx>{styles}</style>
-  </main>;
-}
+  const cancelSigning = () => {
+    setSigning(null);
+    setSelected([]);
+  };
 
-const styles = `.page{min-height:100vh;background:#f3f0e9;color:#20372f;padding:20px;font-family:Arial,"PingFang SC",sans-serif}header,.card,.message{max-width:1100px;margin:auto;box-sizing:border-box}header{background:#153f34;color:white;border-radius:20px;padding:24px;display:flex;justify-content:space-between;gap:18px}nav{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}a,button{border:0;border-radius:9px;padding:10px 12px;background:#dfb45c;color:#173f35;text-decoration:none;font-weight:800}button:disabled{opacity:.5;cursor:not-allowed}.card{margin-top:14px;background:white;border:1px solid #ddd7ca;border-radius:16px;padding:18px}.message,.ready{background:#e8f3ed;padding:10px}.title{display:flex;justify-content:space-between;gap:12px}.instructions{background:#f6f4ee;padding:12px;border-radius:9px}.packages{display:grid;gap:8px}.packages label{display:grid;grid-template-columns:auto 1fr 2fr 1fr;gap:10px;background:#f1f4f1;padding:12px}.sign{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;background:#f6f4ee;padding:14px;border-radius:12px}.sign p,.signActions{grid-column:1/-1}.sign input{padding:10px}.signActions{display:flex;justify-content:flex-end;gap:8px}.signActions button{background:#1e6650;color:white}.signActions .cancel{background:#e7e6df;color:#20372f}.evidence{color:#17603f;font-weight:700}@media(max-width:650px){.page{padding:10px}header,.title{flex-direction:column}.packages label,.sign{grid-template-columns:1fr}.sign p,.signActions{grid-column:1}.signActions{flex-direction:column}}`;
+  const sign = async (fulfillment: Fulfillment) => {
+    if (submitting || !selected.length || !form.pickupCode || !form.printedName || !form.signatureText || !form.releasedBy) return;
+    setSubmitting(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/v4/customer-fulfillment/pickup", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": `pickup-${crypto.randomUUID()}-${crypto.randomUUID()}`,
+        },
+        body: JSON.stringify({ ...form, fulfillmentId: fulfillment.id, packageIds: selected }),
+      });
+      const data = await response.json();
+      setMessage(
+        response.ok
+          ? t("✓ 自提签收已记录并永久锁定。", "✓ Pickup handoff signed and locked.")
+          : data.error || t("无法完成自提签收。", "Unable to complete pickup handoff."),
+      );
+      if (response.ok) {
+        cancelSigning();
+        await load();
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-[#f4f1ea] px-4 py-6 text-[#1a332b] sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl space-y-5">
+        <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl bg-[#143e34] p-6 text-white shadow-sm">
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#ecd091]">
+              BRAUN INTERNATIONAL · DELIVERY &amp; PICKUP
+            </div>
+            <h1 className="mt-1 font-serif text-3xl">{t("物流追踪与仓库自提签收", "Delivery Tracking & Warehouse Pickup")}</h1>
+            <p className="mt-1 text-xs text-[#cde0d8]">
+              {t("仅显示经核实的发货、DHL 追踪与 Ontario 仓库自提状态，确保每一箱窗位准确交接。", "Displays verified carrier tracking, Ontario warehouse pickup readiness, and signed package handoffs.")}
+            </p>
+          </div>
+          <nav className="flex flex-wrap gap-2 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setLang(lang === "zh" ? "en" : "zh")}
+              className="rounded-xl border border-white/25 px-3.5 py-2 text-white hover:bg-white/10"
+            >
+              {lang === "zh" ? "English" : "中文"}
+            </button>
+            <Link
+              href="/customer-portal"
+              className="rounded-xl bg-[#d6aa58] px-3.5 py-2 text-[#143e34] hover:bg-[#e5be6d]"
+            >
+              ← {t("返回房产门户", "Properties")}
+            </Link>
+          </nav>
+        </header>
+
+        {message && (
+          <div role="status" className="rounded-xl border border-[#b9d6c8] bg-[#e6f3ec] px-4 py-3 text-xs font-semibold text-[#17603f]">
+            {message}
+          </div>
+        )}
+
+        {!items.length && (
+          <section className="rounded-2xl border border-[#ddd7ca] bg-white p-10 text-center text-sm text-[#64736c]">
+            {t("尚无物流与自提记录。", "No fulfillment records yet.")}
+          </section>
+        )}
+
+        {items.map((fulfillment) => (
+          <section key={fulfillment.id} className="space-y-4 rounded-2xl border border-[#ddd7ca] bg-white p-6 shadow-xs">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#edf1ee] pb-4">
+              <div>
+                <div className="font-mono text-[11px] text-[#7a8780]">
+                  {fulfillment.reference} · {label(fulfillment.mode)}
+                </div>
+                <h2 className="mt-1 font-serif text-2xl text-[#143e34]">{label(fulfillment.status)}</h2>
+              </div>
+              {fulfillment.trackingUrl ? (
+                <a
+                  href={fulfillment.trackingUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-xl bg-[#d6aa58] px-4 py-2 text-xs font-bold text-[#143e34] hover:bg-[#e5be6d]"
+                >
+                  {t(`前往 ${fulfillment.carrier} 查件 ↗`, `Track with ${fulfillment.carrier} ↗`)}
+                </a>
+              ) : (
+                <span className="rounded-full bg-[#eef5f1] px-3 py-1 text-xs font-semibold text-[#143e34]">
+                  {fulfillment.carrier || t("仓库自提 / 本地交付", "Warehouse / Local")}
+                </span>
+              )}
+            </div>
+
+            <div className="space-y-2 text-xs">
+              {fulfillment.trackingNumber && (
+                <div>
+                  {t("追踪单号", "Tracking #")}: <strong className="font-mono text-[#143e34]">{fulfillment.trackingNumber}</strong>
+                </div>
+              )}
+              {fulfillment.pickupReadyAt && (
+                <div className="rounded-xl border border-[#b9d6c8] bg-[#e6f3ec] px-3.5 py-2.5 font-semibold text-[#17603f]">
+                  ✓ {t("已确认到仓可自提", "Pickup Ready Confirmed")} · {new Date(fulfillment.pickupReadyAt).toLocaleString(locale)}
+                </div>
+              )}
+              {fulfillment.pickupAppointmentAt && (
+                <div>
+                  {t("预约自提时间", "Pickup Appointment")}: <strong>{new Date(fulfillment.pickupAppointmentAt).toLocaleString(locale)}</strong>
+                </div>
+              )}
+              {fulfillment.authorizedPickupPerson && (
+                <div>
+                  {t("授权自提人", "Authorized Pickup Person")}: <strong>{fulfillment.authorizedPickupPerson}</strong>
+                </div>
+              )}
+              {fulfillment.warehouseInstructions && (
+                <div className="rounded-xl bg-[#f6f4ee] p-3.5 text-[#45564f]">
+                  <strong className="block text-[#143e34]">{t("仓库自提说明", "Warehouse Instructions")}</strong>
+                  <span className="mt-1 block">{fulfillment.warehouseInstructions}</span>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <h3 className="font-serif text-lg text-[#143e34]">{t("包裹与对应窗位", "Packages & Window Codes")}</h3>
+              <div className="mt-2 space-y-2 text-xs">
+                {fulfillment.packages.map((pkg) => {
+                  let codes = "—";
+                  try {
+                    const arr = JSON.parse(pkg.windowCodesJson);
+                    if (Array.isArray(arr) && arr.length) codes = arr.join(", ");
+                  } catch {
+                    codes = pkg.windowCodesJson || "—";
+                  }
+                  return (
+                    <label
+                      key={pkg.id}
+                      className="grid items-center gap-2 rounded-xl border border-[#e3eae6] bg-[#f8faf8] px-3.5 py-2.5 sm:grid-cols-12"
+                    >
+                      <span className="sm:col-span-1">
+                        <input
+                          aria-label={t(`选择包裹 ${pkg.packageCode}`, `Select package ${pkg.packageCode}`)}
+                          disabled={!!pkg.releasedAt || signing !== fulfillment.id || submitting}
+                          type="checkbox"
+                          checked={selected.includes(pkg.id)}
+                          onChange={(e) =>
+                            setSelected(e.target.checked ? [...selected, pkg.id] : selected.filter((x) => x !== pkg.id))
+                          }
+                        />
+                      </span>
+                      <strong className="font-mono text-[#143e34] sm:col-span-3">{pkg.packageCode}</strong>
+                      <span className="text-[#5e6e67] sm:col-span-5">{codes}</span>
+                      <span className="font-bold text-[#17603f] sm:col-span-3 sm:text-right">{label(pkg.status)}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            {fulfillment.mode === "customer_pickup" &&
+              fulfillment.packages.some((pkg) => !pkg.releasedAt) &&
+              (signing === fulfillment.id ? (
+                <div className="space-y-3 rounded-2xl border border-[#e6d5a9] bg-[#fdfaf1] p-4 text-xs">
+                  <p className="font-semibold text-[#6e5114]">
+                    {t("请勾选本次现场领取的包裹，由客户与仓库交付员工当场核对并完成签收。", "Select physically collected packages and complete the handoff with the customer and releasing staff.")}
+                  </p>
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <input
+                      placeholder={t("自提验证码 *", "Pickup Code *")}
+                      value={form.pickupCode}
+                      onChange={(e) => setForm({ ...form, pickupCode: e.target.value })}
+                      className="rounded-xl border border-[#dec996] bg-white px-3.5 py-2.5"
+                    />
+                    <input
+                      placeholder={t("客户姓名 *", "Customer Printed Name *")}
+                      value={form.printedName}
+                      onChange={(e) => setForm({ ...form, printedName: e.target.value })}
+                      className="rounded-xl border border-[#dec996] bg-white px-3.5 py-2.5"
+                    />
+                    <input
+                      placeholder={t("客户完整法律签名 *", "Customer Legal Signature *")}
+                      value={form.signatureText}
+                      onChange={(e) => setForm({ ...form, signatureText: e.target.value })}
+                      className="rounded-xl border border-[#dec996] bg-white px-3.5 py-2.5 font-serif italic"
+                    />
+                    <input
+                      placeholder={t("交付员工姓名 *", "Releasing Employee Name *")}
+                      value={form.releasedBy}
+                      onChange={(e) => setForm({ ...form, releasedBy: e.target.value })}
+                      className="rounded-xl border border-[#dec996] bg-white px-3.5 py-2.5"
+                    />
+                  </div>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={cancelSigning}
+                      className="rounded-xl border border-[#cfd7d2] bg-white px-4 py-2 font-semibold text-[#45564f]"
+                    >
+                      {t("取消", "Cancel")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        submitting ||
+                        !selected.length ||
+                        !form.pickupCode ||
+                        !form.printedName ||
+                        !form.signatureText ||
+                        !form.releasedBy
+                      }
+                      onClick={() => void sign(fulfillment)}
+                      className="rounded-xl bg-[#143e34] px-5 py-2 font-bold text-white hover:bg-[#1e5749] disabled:opacity-45"
+                    >
+                      {submitting ? t("正在锁定…", "Locking…") : t("签署所选包裹交接", "Sign Selected Package Handoff")}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => startSigning(fulfillment.id)}
+                  className="rounded-xl bg-[#143e34] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#1e5749]"
+                >
+                  ✍️ {t("选择包裹并签署自提", "Select Packages & Sign Pickup")}
+                </button>
+              ))}
+
+            {fulfillment.signatures.length > 0 && (
+              <div className="space-y-1.5 border-t border-[#edf1ee] pt-3 text-xs">
+                {fulfillment.signatures.map((sig) => (
+                  <div key={sig.id} className="font-semibold text-[#17603f]">
+                    ✓ {t("客户", "Customer")} {sig.printedName} / {t("交付员工", "Released by")} {sig.releasedBy} ·{" "}
+                    {new Date(sig.signedAt).toLocaleString(locale)} · SHA {sig.evidenceSha256.slice(0, 12)}…
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        ))}
+      </div>
+    </main>
+  );
+}

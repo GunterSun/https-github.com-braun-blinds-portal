@@ -8,8 +8,14 @@ import { CompanyBookkeepingPage } from "@/lib/smart-agent-workspace";
 import {
   buildChinaFactoryPoText,
   buildQuickBooksCsv,
+  FABRIC_PRICE_GRADES,
   getZSeriesSwatchImage,
+  LEAD_TIME_PRESETS,
+  REMOTE_CHANNEL_OPTIONS,
+  REMOTE_OPTIONS,
+  SMART_HUB_OPTIONS,
   TECHNICAL_RESOURCES,
+  WHOLESALE_HARDWARE_PRICING,
   type PortalLocale,
 } from "@/lib/us-storefront-catalog";
 
@@ -297,20 +303,38 @@ export default function UnifiedStaffErpPage() {
   const [newItemForm, setNewItemForm] = useState({
     productType: "Custom Drapery",
     style: "Ripplefold",
-    fabricCode: "BZM22",
+    fabricCode: "",
+    fabricGrade: "",
     width: "96",
     height: "96",
     quantity: "1",
     mountType: "Outside",
     controlType: "Manual",
-    unitPrice: "850",
+    lining: "Unlined",
+    remoteId: "none",
+    remoteChannel: "unassigned",
+    hubId: "none",
+    leadTime: LEAD_TIME_PRESETS[2],
+    unitPrice: "",
     notes: "",
   });
+  const [editingItemId, setEditingItemId] = useState<number | null>(null);
   const [addingItem, setAddingItem] = useState(false);
 
   // New Order & New Customer Modals (write straight to D1)
   const [newOrderOpen, setNewOrderOpen] = useState(false);
-  const [newOrderForm, setNewOrderForm] = useState({ customerId: "", projectName: "", projectAddress: "", externalPrefix: "SO" });
+  const [newOrderQuickCustomer, setNewOrderQuickCustomer] = useState(false);
+  const [newOrderForm, setNewOrderForm] = useState({
+    customerId: "",
+    quickCustomerName: "",
+    quickCustomerCompany: "",
+    quickCustomerPhone: "",
+    quickCustomerEmail: "",
+    quickCustomerType: "retail",
+    projectName: "",
+    projectAddress: "",
+    externalPrefix: "SO",
+  });
   const [creatingOrder, setCreatingOrder] = useState(false);
   const [newCustomerOpen, setNewCustomerOpen] = useState(false);
   const [newCustomerForm, setNewCustomerForm] = useState({
@@ -536,37 +560,132 @@ export default function UnifiedStaffErpPage() {
     }
   };
 
+  const resetItemForm = () => {
+    setEditingItemId(null);
+    setNewItemForm({
+      productType: "Custom Drapery",
+      style: "Ripplefold",
+      fabricCode: "",
+      fabricGrade: "",
+      width: "96",
+      height: "96",
+      quantity: "1",
+      mountType: "Outside",
+      controlType: "Manual",
+      lining: "Unlined",
+      remoteId: "none",
+      remoteChannel: "unassigned",
+      hubId: "none",
+      leadTime: LEAD_TIME_PRESETS[2],
+      unitPrice: "",
+      notes: "",
+    });
+  };
+
+  const estimateWholesaleHardwarePrice = () => {
+    const w = Math.max(0, Number(newItemForm.width) || 0);
+    let total = 0;
+    if (newItemForm.productType === "Drapery Rod") {
+      total += w * WHOLESALE_HARDWARE_PRICING.manualRodPerInch;
+    } else if (newItemForm.productType === "Motorized Track") {
+      total += w * WHOLESALE_HARDWARE_PRICING.motorizedTrackPerInch;
+    }
+    const isMotorized =
+      newItemForm.controlType.toLowerCase().includes("motor") || newItemForm.productType === "Motorized Track";
+    if (isMotorized) {
+      total += WHOLESALE_HARDWARE_PRICING.motorPerUnit;
+    }
+    const remoteOpt = REMOTE_OPTIONS.find((r) => r.id === newItemForm.remoteId);
+    if (remoteOpt) total += remoteOpt.addPerOrderLine;
+    const hubOpt = SMART_HUB_OPTIONS.find((h) => h.id === newItemForm.hubId);
+    if (hubOpt) total += hubOpt.addOneTime;
+    const rounded = Math.round(total * 100) / 100;
+    setNewItemForm((prev) => ({ ...prev, unitPrice: String(rounded) }));
+    notify(
+      t(
+        `已按批发价自动核算五金/电机合计 $${rounded.toFixed(2)}（可继续手动改价）`,
+        `Calculated wholesale hardware subtotal $${rounded.toFixed(2)} (editable)`,
+      ),
+    );
+  };
+
   const addOrderLineItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedOrder) return;
     setAddingItem(true);
     try {
-      const res = await fetch(`/api/v4/orders/${encodeURIComponent(selectedOrder.orderNumber)}/items`, {
-        method: "POST",
+      const remoteOpt = REMOTE_OPTIONS.find((r) => r.id === newItemForm.remoteId);
+      const hubOpt = SMART_HUB_OPTIONS.find((h) => h.id === newItemForm.hubId);
+      const specBits: string[] = [];
+      if (newItemForm.fabricGrade) specBits.push(`Grade ${newItemForm.fabricGrade}`);
+      if (remoteOpt && remoteOpt.id !== "none") {
+        specBits.push(`Remote: ${isZh ? remoteOpt.labelZh : remoteOpt.labelEn}`);
+      }
+      if (newItemForm.remoteChannel && newItemForm.remoteChannel !== "unassigned") {
+        specBits.push(`Ch: ${newItemForm.remoteChannel}`);
+      }
+      if (hubOpt && hubOpt.id !== "none") {
+        specBits.push(`Hub: ${isZh ? hubOpt.labelZh : hubOpt.labelEn}`);
+      }
+      if (newItemForm.leadTime.trim()) {
+        specBits.push(`Lead Time: ${newItemForm.leadTime.trim()}`);
+      }
+      const composedNotes = [newItemForm.notes.trim(), specBits.join(" | ")].filter(Boolean).join(" · ");
+      const url = editingItemId
+        ? `/api/v4/orders/${encodeURIComponent(selectedOrder.orderNumber)}/items/${editingItemId}`
+        : `/api/v4/orders/${encodeURIComponent(selectedOrder.orderNumber)}/items`;
+      const res = await fetch(url, {
+        method: editingItemId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sourceCalculator: "Braun",
           productType: newItemForm.productType,
           style: newItemForm.style,
-          fabricCode: newItemForm.fabricCode,
+          fabricCode: newItemForm.fabricCode
+            ? `${newItemForm.fabricCode}${newItemForm.fabricGrade ? ` [Grade ${newItemForm.fabricGrade}]` : ""}`
+            : newItemForm.fabricGrade
+              ? `Grade ${newItemForm.fabricGrade}`
+              : "",
           width: newItemForm.width,
           height: newItemForm.height,
           quantity: Number(newItemForm.quantity) || 1,
           mountType: newItemForm.mountType,
           controlType: newItemForm.controlType,
+          lining: newItemForm.lining,
           unitPrice: Number(newItemForm.unitPrice) || 0,
-          notes: newItemForm.notes,
+          notes: composedNotes,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || t("添加窗位失败", "Failed to add item"));
-      notify(t("窗位明细已写入云端订单并自动重算总额", "Window line item added & totals updated"));
-      setNewItemForm((prev) => ({ ...prev, notes: "" }));
+      if (!res.ok) throw new Error(data.error || t("保存窗位失败", "Failed to save item"));
+      notify(
+        editingItemId
+          ? t("窗位明细已更新并重算总额", "Line item updated & totals recalculated")
+          : t("窗位明细已写入云端订单并自动重算总额", "Window line item added & totals updated"),
+      );
+      resetItemForm();
       await Promise.all([loadOrderDetails(selectedOrder), refreshAllD1()]);
     } catch (err) {
-      notify(err instanceof Error ? err.message : t("添加失败", "Failed"));
+      notify(err instanceof Error ? err.message : t("保存失败", "Failed"));
     } finally {
       setAddingItem(false);
+    }
+  };
+
+  const deleteDraftOrder = async (orderNumber: string) => {
+    if (!window.confirm(t(`确认永久删除草稿订单 #${orderNumber}？此操作不可撤销。`, `Permanently delete draft order #${orderNumber}?`))) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/v4/orders/${encodeURIComponent(orderNumber)}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || t("删除失败", "Failed to delete order"));
+      setSelectedOrder(null);
+      setSelectedOrderItems([]);
+      notify(t(`订单 #${orderNumber} 已永久删除`, `Order #${orderNumber} deleted`));
+      await refreshAllD1();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("删除失败", "Error"));
     }
   };
 
@@ -997,17 +1116,47 @@ ${
 
   const createD1Order = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newOrderForm.customerId) {
-      notify(t("请先选择客户", "Please select a customer"));
+    const useQuickCustomer = newOrderQuickCustomer || customers.length === 0;
+    if (!useQuickCustomer && !newOrderForm.customerId) {
+      notify(t("请先选择客户或切换到快速新建客户", "Please select a customer or create one inline"));
+      return;
+    }
+    if (useQuickCustomer && !newOrderForm.quickCustomerName.trim()) {
+      notify(t("请填写新客户名称", "Enter new customer name"));
       return;
     }
     setCreatingOrder(true);
     try {
+      let targetCustomerId = Number(newOrderForm.customerId);
+      if (useQuickCustomer) {
+        const cleanName = newOrderForm.quickCustomerName.trim();
+        const fallbackSlug = cleanName.toLowerCase().replace(/[^a-z0-9]/g, "") || "client";
+        const phoneDigits = newOrderForm.quickCustomerPhone.replace(/\D/g, "").slice(-4) || Date.now().toString().slice(-4);
+        const email =
+          newOrderForm.quickCustomerEmail.trim() || `${fallbackSlug}.${phoneDigits}@client.braunblinds.local`;
+        const cRes = await fetch("/api/v4/customers", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            displayName: cleanName,
+            companyName: newOrderForm.quickCustomerCompany.trim() || cleanName,
+            contactName: cleanName,
+            email,
+            phone: newOrderForm.quickCustomerPhone.trim(),
+            customerType: newOrderForm.quickCustomerType,
+            confirmCreate: true,
+          }),
+        });
+        const cData = await cRes.json();
+        if (!cRes.ok) throw new Error(cData.error || t("新建客户失败", "Failed to create customer"));
+        targetCustomerId = Number(cData.customer?.id);
+      }
+
       const res = await fetch("/api/v4/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          customerId: Number(newOrderForm.customerId),
+          customerId: targetCustomerId,
           projectName: newOrderForm.projectName,
           projectAddress: newOrderForm.projectAddress,
           externalPrefix: newOrderForm.externalPrefix,
@@ -1016,12 +1165,23 @@ ${
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || t("创建失败", "Failed to create order"));
       setNewOrderOpen(false);
-      setNewOrderForm({ customerId: "", projectName: "", projectAddress: "", externalPrefix: "SO" });
-      notify(t(`新订单 #${data.order?.orderNumber} 已写入云端数据库`, `Order #${data.order?.orderNumber} created in D1`));
-      const refreshed = await fetch("/api/v4/orders?pageSize=100", { cache: "no-store" });
-      if (refreshed.ok) {
-        const d = await refreshed.json();
-        if (Array.isArray(d?.orders)) setOrders(d.orders);
+      setNewOrderQuickCustomer(false);
+      setNewOrderForm({
+        customerId: "",
+        quickCustomerName: "",
+        quickCustomerCompany: "",
+        quickCustomerPhone: "",
+        quickCustomerEmail: "",
+        quickCustomerType: "retail",
+        projectName: "",
+        projectAddress: "",
+        externalPrefix: "SO",
+      });
+      notify(t(`新订单 #${data.order?.orderNumber} 已写入云端数据库，可直接添加窗位`, `Order #${data.order?.orderNumber} created in D1`));
+      await refreshAllD1();
+      if (data.order) {
+        setTab("orders");
+        void loadOrderDetails(data.order as D1Order);
       }
     } catch (err) {
       notify(err instanceof Error ? err.message : t("创建失败", "Error"));
@@ -1857,7 +2017,36 @@ ${
                 </table>
                 {filteredOrders.length === 0 && (
                   <div className="p-10 text-center text-xs text-[#798781]">
-                    {t("未找到匹配的云端订单。您可点击右上角“新建云端订单”或前往 /data-import 导入 Excel。", "No matching D1 orders. Create one or import via /data-import.")}
+                    {orders.length === 0 ? (
+                      <div className="mx-auto max-w-md space-y-3">
+                        <div className="font-serif text-lg text-[#143e34]">
+                          {t("数据库已清空，准备录入第一笔真实订单", "Clean Database Ready for Live Orders")}
+                        </div>
+                        <p className="text-xs text-[#64736c]">
+                          {t(
+                            "支持在弹窗内一步完成「新建客户 + 创建正式订单」，创建后自动打开窗位明细录入抽屉。",
+                            "Create a customer and real order in one step, then add windows, motors, remotes & hubs right inside the drawer.",
+                          )}
+                        </p>
+                        <div className="flex flex-wrap justify-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setNewOrderOpen(true)}
+                            className="rounded-xl bg-[#143e34] px-4 py-2 text-xs font-bold text-white hover:bg-[#1e5749]"
+                          >
+                            + {t("立即录入第一笔真实订单", "Create First Real Order")}
+                          </button>
+                          <a
+                            href="/trade"
+                            className="rounded-xl border border-[#c99d46] bg-[#fdf8ec] px-4 py-2 text-xs font-bold text-[#8c6419] hover:bg-[#f6ead0]"
+                          >
+                            ⚡ {t("打开批发极速批单网格", "Open Trade Bulk Grid")}
+                          </a>
+                        </div>
+                      </div>
+                    ) : (
+                      t("未找到匹配的云端订单。请尝试清空搜索关键词或筛选条件。", "No matching D1 orders for current filters.")
+                    )}
                   </div>
                 )}
               </div>
@@ -2938,27 +3127,58 @@ ${
                     ) : (
                       <div className="mt-2 divide-y divide-[#edf1ee]">
                         {selectedOrderItems.map((it) => (
-                          <div key={it.id} className="flex items-start justify-between gap-2 py-2">
+                          <div key={it.id} className="flex items-start justify-between gap-2 py-2.5">
                             <div>
                               <div className="font-semibold text-[#143e34]">
                                 {it.productType} · {it.fabricCode || "TBD"} {it.style ? `(${it.style})` : ""}
                               </div>
                               <div className="text-[11px] text-[#64736c]">
-                                {it.width || "—"}&quot;W × {it.height || "—"}&quot;H · {it.mountType || "Inside"} · {it.controlType || "Manual"} · Qty {it.quantity}
+                                {it.width || "—"}&quot;W × {it.height || "—"}&quot;H · {it.mountType || "Inside"} · {it.controlType || "Manual"}
+                                {it.lining && it.lining !== "Unlined" ? ` · ${it.lining}` : ""} · Qty {it.quantity}
                               </div>
                               {it.notes && <div className="text-[10px] text-[#8a9791]">{it.notes}</div>}
                             </div>
-                            <div className="flex shrink-0 items-center gap-2 text-right">
+                            <div className="flex shrink-0 items-center gap-1.5 text-right">
                               <span className="font-bold text-[#143e34]">${Number(it.lineTotal || 0).toFixed(2)}</span>
                               {(selectedOrder.status === "draft" || selectedOrder.status === "quoted") && (
-                                <button
-                                  type="button"
-                                  title={t("删除此窗位", "Delete item")}
-                                  onClick={() => void deleteOrderLineItem(it.id)}
-                                  className="rounded px-1.5 py-0.5 text-[11px] font-bold text-[#b4432a] hover:bg-[#fdeee9]"
-                                >
-                                  ×
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    title={t("编辑此窗位", "Edit item")}
+                                    onClick={() => {
+                                      setEditingItemId(it.id);
+                                      setNewItemForm({
+                                        productType: it.productType || "Custom Drapery",
+                                        style: it.style || "Standard",
+                                        fabricCode: it.fabricCode || "",
+                                        fabricGrade: "",
+                                        width: it.width ? String(it.width) : "",
+                                        height: it.height ? String(it.height) : "",
+                                        quantity: String(it.quantity || 1),
+                                        mountType: it.mountType || "Inside",
+                                        controlType: it.controlType || "Manual",
+                                        lining: it.lining || "Unlined",
+                                        remoteId: "none",
+                                        remoteChannel: "unassigned",
+                                        hubId: "none",
+                                        leadTime: LEAD_TIME_PRESETS[2],
+                                        unitPrice: String(Number(it.unitPrice || 0)),
+                                        notes: it.notes || "",
+                                      });
+                                    }}
+                                    className="rounded px-1.5 py-0.5 text-[11px] font-bold text-[#143e34] hover:bg-[#e8f2ee]"
+                                  >
+                                    ✎
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title={t("删除此窗位", "Delete item")}
+                                    onClick={() => void deleteOrderLineItem(it.id)}
+                                    className="rounded px-1.5 py-0.5 text-[11px] font-bold text-[#b4432a] hover:bg-[#fdeee9]"
+                                  >
+                                    ×
+                                  </button>
+                                </>
                               )}
                             </div>
                           </div>
@@ -2966,70 +3186,177 @@ ${
                       </div>
                     )}
 
-                    {/* Inline Add Window Line Item (allowed when draft/quoted) */}
+                    {/* Inline Add / Edit Window Line Item (allowed when draft/quoted) */}
                     {(selectedOrder.status === "draft" || selectedOrder.status === "quoted") && (
                       <form onSubmit={addOrderLineItem} className="mt-3 grid grid-cols-2 gap-2 border-t border-[#edf1ee] pt-3">
-                        <div className="col-span-2 text-[11px] font-bold text-[#9b7630]">
-                          + {t("直接新增窗位到该订单", "Add Window Line Item")}
+                        <div className="col-span-2 flex items-center justify-between text-[11px] font-bold text-[#9b7630]">
+                          <span>
+                            {editingItemId
+                              ? `✎ ${t(`正在编辑窗位 #${editingItemId}`, `Editing Line Item #${editingItemId}`)}`
+                              : `+ ${t("直接新增窗位 / 窗帘杆 / 电动轨道", "Add Window / Rod / Motorized Track")}`}
+                          </span>
+                          {editingItemId && (
+                            <button
+                              type="button"
+                              onClick={resetItemForm}
+                              className="text-[11px] font-semibold text-[#64736c] underline"
+                            >
+                              {t("取消编辑", "Cancel edit")}
+                            </button>
+                          )}
                         </div>
                         <select
                           value={newItemForm.productType}
                           onChange={(e) => setNewItemForm({ ...newItemForm, productType: e.target.value })}
                           className="rounded-lg border border-[#d6ddd9] bg-white px-2 py-1.5 text-xs"
                         >
-                          <option value="Custom Drapery">Custom Drapery / 布艺帘</option>
-                          <option value="Z-Series Roman Shade">Z-Series Roman / 罗马帘</option>
+                          <option value="Custom Drapery">Custom Drapery / 定制布艺帘</option>
+                          <option value="Z-Series Roman Shade">Roman Shade / 罗马帘</option>
                           <option value="Roller Shade">Roller Shade / 卷帘</option>
                           <option value="Zebra Dual-Sheer Shade">Zebra Shade / 斑马帘</option>
                           <option value="Honeycomb Cellular Shade">Honeycomb / 蜂巢帘</option>
-                          <option value="Cornice Box">Cornice / 窗帘盒</option>
+                          <option value="Cornice Box">Cornice Box / 窗帘盒</option>
+                          <option value="Drapery Rod">Drapery Rod / 单独手动窗帘杆 ($0.70/in)</option>
+                          <option value="Motorized Track">Motorized Track / 单独电动轨道 ($1.00/in)</option>
                         </select>
-                        <input
-                          value={newItemForm.fabricCode}
-                          onChange={(e) => setNewItemForm({ ...newItemForm, fabricCode: e.target.value })}
-                          placeholder="Fabric SKU e.g. BZM22"
-                          className="rounded-lg border border-[#d6ddd9] px-2 py-1.5 text-xs"
-                        />
+                        <div className="flex gap-1.5">
+                          <input
+                            value={newItemForm.fabricCode}
+                            onChange={(e) => setNewItemForm({ ...newItemForm, fabricCode: e.target.value })}
+                            placeholder={t("面料型号 (手填)", "Fabric SKU")}
+                            className="min-w-0 flex-1 rounded-lg border border-[#d6ddd9] px-2 py-1.5 text-xs"
+                          />
+                          <select
+                            value={newItemForm.fabricGrade}
+                            onChange={(e) => setNewItemForm({ ...newItemForm, fabricGrade: e.target.value })}
+                            className="w-20 rounded-lg border border-[#d6ddd9] bg-white px-1.5 py-1.5 text-xs"
+                          >
+                            <option value="">{t("级别", "Grade")}</option>
+                            {FABRIC_PRICE_GRADES.map((g) => (
+                              <option key={g.grade} value={g.grade}>
+                                {g.grade}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                         <input
                           value={newItemForm.width}
                           onChange={(e) => setNewItemForm({ ...newItemForm, width: e.target.value })}
-                          placeholder="Width (in)"
+                          placeholder={t("宽度 W (in)", "Width (in)")}
                           className="rounded-lg border border-[#d6ddd9] px-2 py-1.5 text-xs"
                         />
                         <input
                           value={newItemForm.height}
                           onChange={(e) => setNewItemForm({ ...newItemForm, height: e.target.value })}
-                          placeholder="Height (in)"
+                          placeholder={t("高度 H (in)", "Height (in)")}
                           className="rounded-lg border border-[#d6ddd9] px-2 py-1.5 text-xs"
                         />
+                        <select
+                          value={newItemForm.lining}
+                          onChange={(e) => setNewItemForm({ ...newItemForm, lining: e.target.value })}
+                          className="rounded-lg border border-[#d6ddd9] bg-white px-2 py-1.5 text-xs"
+                        >
+                          <option value="Unlined">{t("衬布：无衬 / Unlined", "Lining: Unlined")}</option>
+                          <option value="Privacy Lining">{t("衬布：透光防晒衬 (+12%)", "Lining: Privacy (+12%)")}</option>
+                          <option value="Blackout Lining">{t("衬布：全遮光衬 (+20%)", "Lining: Blackout (+20%)")}</option>
+                          <option value="Thermal Interlining">{t("衬布：加厚隔热三层衬 (+28%)", "Lining: Thermal (+28%)")}</option>
+                        </select>
+                        <select
+                          value={newItemForm.controlType}
+                          onChange={(e) => setNewItemForm({ ...newItemForm, controlType: e.target.value })}
+                          className="rounded-lg border border-[#d6ddd9] bg-white px-2 py-1.5 text-xs"
+                        >
+                          <option value="Manual">{t("控制：手动 / Manual", "Control: Manual")}</option>
+                          <option value="Cordless">{t("控制：无绳 / Cordless", "Control: Cordless")}</option>
+                          <option value="Motorized (AOK/NOVO +$70)">{t("控制：电动电机 (+$70/台)", "Control: Motorized (+$70)")}</option>
+                        </select>
+                        <select
+                          value={newItemForm.remoteId}
+                          onChange={(e) => setNewItemForm({ ...newItemForm, remoteId: e.target.value })}
+                          className="rounded-lg border border-[#d6ddd9] bg-white px-2 py-1.5 text-xs"
+                        >
+                          {REMOTE_OPTIONS.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {isZh ? opt.labelZh : opt.labelEn}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          value={newItemForm.remoteChannel}
+                          onChange={(e) => setNewItemForm({ ...newItemForm, remoteChannel: e.target.value })}
+                          className="rounded-lg border border-[#d6ddd9] bg-white px-2 py-1.5 text-xs"
+                        >
+                          {REMOTE_CHANNEL_OPTIONS.map((ch) => (
+                            <option key={ch.id} value={ch.id}>
+                              {isZh ? ch.labelZh : ch.labelEn}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          value={newItemForm.hubId}
+                          onChange={(e) => setNewItemForm({ ...newItemForm, hubId: e.target.value })}
+                          className="rounded-lg border border-[#d6ddd9] bg-white px-2 py-1.5 text-xs"
+                        >
+                          {SMART_HUB_OPTIONS.map((hub) => (
+                            <option key={hub.id} value={hub.id}>
+                              {isZh ? hub.labelZh : hub.labelEn}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          list="erp-lead-time-presets"
+                          value={newItemForm.leadTime}
+                          onChange={(e) => setNewItemForm({ ...newItemForm, leadTime: e.target.value })}
+                          placeholder={t("工期 (可手填)", "Lead Time")}
+                          className="rounded-lg border border-[#d6ddd9] px-2 py-1.5 text-xs"
+                        />
+                        <datalist id="erp-lead-time-presets">
+                          {LEAD_TIME_PRESETS.map((lt) => (
+                            <option key={lt} value={lt} />
+                          ))}
+                        </datalist>
                         <input
                           type="number"
                           min={1}
                           value={newItemForm.quantity}
                           onChange={(e) => setNewItemForm({ ...newItemForm, quantity: e.target.value })}
-                          placeholder="Qty"
+                          placeholder={t("数量 Qty", "Qty")}
                           className="rounded-lg border border-[#d6ddd9] px-2 py-1.5 text-xs"
                         />
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={newItemForm.unitPrice}
-                          onChange={(e) => setNewItemForm({ ...newItemForm, unitPrice: e.target.value })}
-                          placeholder="Unit Price ($)"
-                          className="rounded-lg border border-[#d6ddd9] px-2 py-1.5 text-xs"
-                        />
+                        <div className="flex gap-1">
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={newItemForm.unitPrice}
+                            onChange={(e) => setNewItemForm({ ...newItemForm, unitPrice: e.target.value })}
+                            placeholder={t("单价 $ (手填)", "Unit Price $")}
+                            className="min-w-0 flex-1 rounded-lg border border-[#d6ddd9] px-2 py-1.5 text-xs"
+                          />
+                          <button
+                            type="button"
+                            title={t("按杆/轨道/电机/遥控/Hub 批发标准价试算", "Calculate wholesale hardware price")}
+                            onClick={estimateWholesaleHardwarePrice}
+                            className="shrink-0 rounded-lg border border-[#c99d46] bg-[#fdf8ec] px-2 py-1 text-[11px] font-bold text-[#8c6419] hover:bg-[#f6ead0]"
+                          >
+                            ⚡算价
+                          </button>
+                        </div>
                         <input
                           value={newItemForm.notes}
                           onChange={(e) => setNewItemForm({ ...newItemForm, notes: e.target.value })}
-                          placeholder={t("房间 / 备注", "Room / Notes")}
+                          placeholder={t("房间名 / 款式 / 备注", "Room / Style / Notes")}
                           className="col-span-2 rounded-lg border border-[#d6ddd9] px-2 py-1.5 text-xs"
                         />
                         <button
                           type="submit"
                           disabled={addingItem}
-                          className="col-span-2 rounded-lg bg-[#143e34] py-1.5 font-bold text-white hover:bg-[#1e5749]"
+                          className="col-span-2 rounded-lg bg-[#143e34] py-2 font-bold text-white hover:bg-[#1e5749]"
                         >
-                          {addingItem ? t("写入中...", "Saving...") : t("添加到订单并重算总价", "Add Line Item & Recalculate")}
+                          {addingItem
+                            ? t("写入中...", "Saving...")
+                            : editingItemId
+                              ? t("保存修改并重算总价", "Save Item Changes & Recalculate")
+                              : t("添加到订单并重算总价", "Add Line Item & Recalculate")}
                         </button>
                       </form>
                     )}
@@ -3067,13 +3394,26 @@ ${
                     💬 {t("一键复制客户英文进度短信 / 微信通知", "Copy Client Status Update SMS / Message")}
                   </button>
 
-                  <div className="flex flex-wrap gap-2">
-                    <a href={`/orders/${selectedOrder.orderNumber}`} className="rounded-lg bg-[#143e34] px-4 py-2 font-bold text-white">
-                      {t("打开完整云端订单页 →", "Open Full Order Page →")}
-                    </a>
-                    <a href={`/customers/${selectedOrder.customerId}`} className="rounded-lg border border-[#d6ddd9] px-4 py-2 font-semibold text-[#143e34]">
-                      {t("查看客户档案", "Customer Profile")}
-                    </a>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap gap-2">
+                      <a href={`/orders/${selectedOrder.orderNumber}`} className="rounded-lg bg-[#143e34] px-4 py-2 font-bold text-white">
+                        {t("打开完整云端订单页 →", "Open Full Order Page →")}
+                      </a>
+                      <a href={`/customers/${selectedOrder.customerId}`} className="rounded-lg border border-[#d6ddd9] px-4 py-2 font-semibold text-[#143e34]">
+                        {t("查看客户档案", "Customer Profile")}
+                      </a>
+                    </div>
+                    {user?.role === "owner" &&
+                      ["draft", "quoted", "cancelled"].includes(selectedOrder.status) &&
+                      Number(selectedOrder.amountPaid || 0) <= 0.01 && (
+                        <button
+                          type="button"
+                          onClick={() => void deleteDraftOrder(selectedOrder.orderNumber)}
+                          className="rounded-lg border border-[#e7b7ab] bg-[#fdf0ec] px-3 py-2 font-bold text-[#a53b2a] hover:bg-[#fae2db]"
+                        >
+                          🗑 {t("删除草稿订单", "Delete Order")}
+                        </button>
+                      )}
                   </div>
                 </>
               )}
@@ -3271,33 +3611,98 @@ ${
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md space-y-3 rounded-2xl bg-white p-6 shadow-2xl"
           >
-            <h3 className="font-serif text-xl text-[#143e34]">{t("新建云端正式订单 (D1)", "Create New Cloud Order")}</h3>
-            <label className="block text-xs font-semibold text-[#3a4d45]">
-              {t("选择客户 *", "Select Customer *")}
-              <select
-                required
-                value={newOrderForm.customerId}
-                onChange={(e) => setNewOrderForm({ ...newOrderForm, customerId: e.target.value })}
-                className="mt-1 w-full rounded-lg border border-[#d6ddd9] bg-white px-3 py-2 text-xs font-normal"
-              >
-                <option value="">{t("请选择客户...", "Choose customer...")}</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.displayName} {c.companyName ? `(${c.companyName})` : ""} · {c.customerNumber}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block text-xs font-semibold text-[#3a4d45]">
-              {t("项目名称 / Sidemark", "Project Name / Sidemark")}
-              <input
-                required
-                value={newOrderForm.projectName}
-                onChange={(e) => setNewOrderForm({ ...newOrderForm, projectName: e.target.value })}
-                placeholder="e.g. LILY CLAREMONT"
-                className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs font-normal"
-              />
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-serif text-xl text-[#143e34]">{t("新建云端正式订单 (D1)", "Create New Cloud Order")}</h3>
+              {customers.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setNewOrderQuickCustomer((v) => !v)}
+                  className="rounded-lg border border-[#c99d46] bg-[#fdf8ec] px-2.5 py-1 text-[11px] font-bold text-[#8c6419]"
+                >
+                  {newOrderQuickCustomer ? t("选已有客户", "Pick Existing") : t("+ 快速新建客户", "+ New Customer")}
+                </button>
+              )}
+            </div>
+            {newOrderQuickCustomer || customers.length === 0 ? (
+              <div className="space-y-2.5 rounded-xl border border-[#e6d5a9] bg-[#fdfaf1] p-3">
+                <div className="text-[11px] font-bold text-[#8c6419]">
+                  {t("一步新建客户并创建订单", "Create Customer & Order in One Step")}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    required
+                    value={newOrderForm.quickCustomerName}
+                    onChange={(e) => setNewOrderForm({ ...newOrderForm, quickCustomerName: e.target.value })}
+                    placeholder={t("客户姓名 / 公司名 *", "Customer / Company Name *")}
+                    className="col-span-2 rounded-lg border border-[#dec996] bg-white px-3 py-2 text-xs"
+                  />
+                  <input
+                    value={newOrderForm.quickCustomerPhone}
+                    onChange={(e) => setNewOrderForm({ ...newOrderForm, quickCustomerPhone: e.target.value })}
+                    placeholder={t("手机号", "Phone")}
+                    className="rounded-lg border border-[#dec996] bg-white px-3 py-2 text-xs"
+                  />
+                  <select
+                    value={newOrderForm.quickCustomerType}
+                    onChange={(e) => setNewOrderForm({ ...newOrderForm, quickCustomerType: e.target.value })}
+                    className="rounded-lg border border-[#dec996] bg-white px-2.5 py-2 text-xs"
+                  >
+                    <option value="retail">Retail / 零售业主</option>
+                    <option value="wholesale">Wholesale / 批发商</option>
+                    <option value="designer">Designer / 设计师</option>
+                    <option value="contractor">Contractor / 建筑商</option>
+                  </select>
+                  <input
+                    type="email"
+                    value={newOrderForm.quickCustomerEmail}
+                    onChange={(e) => setNewOrderForm({ ...newOrderForm, quickCustomerEmail: e.target.value })}
+                    placeholder={t("邮箱（选填，留空自动生成）", "Email (optional)")}
+                    className="col-span-2 rounded-lg border border-[#dec996] bg-white px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+            ) : (
+              <label className="block text-xs font-semibold text-[#3a4d45]">
+                {t("选择客户 *", "Select Customer *")}
+                <select
+                  required
+                  value={newOrderForm.customerId}
+                  onChange={(e) => setNewOrderForm({ ...newOrderForm, customerId: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] bg-white px-3 py-2 text-xs font-normal"
+                >
+                  <option value="">{t("请选择客户...", "Choose customer...")}</option>
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.displayName} {c.companyName ? `(${c.companyName})` : ""} · {c.customerNumber}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <div className="grid grid-cols-3 gap-2">
+              <label className="col-span-2 block text-xs font-semibold text-[#3a4d45]">
+                {t("项目名称 / Sidemark *", "Project Name / Sidemark *")}
+                <input
+                  required
+                  value={newOrderForm.projectName}
+                  onChange={(e) => setNewOrderForm({ ...newOrderForm, projectName: e.target.value })}
+                  placeholder="e.g. IRVINE RESIDENCE"
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-3 py-2 text-xs font-normal"
+                />
+              </label>
+              <label className="block text-xs font-semibold text-[#3a4d45]">
+                {t("单号前缀", "Prefix")}
+                <select
+                  value={newOrderForm.externalPrefix}
+                  onChange={(e) => setNewOrderForm({ ...newOrderForm, externalPrefix: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] bg-white px-2 py-2 text-xs font-normal"
+                >
+                  <option value="SO">SO (零售)</option>
+                  <option value="WH">WH (批发)</option>
+                  <option value="PO">PO (工程)</option>
+                </select>
+              </label>
+            </div>
             <label className="block text-xs font-semibold text-[#3a4d45]">
               {t("项目地址", "Project Address")}
               <input

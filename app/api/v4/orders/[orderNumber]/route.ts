@@ -165,6 +165,54 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ o
   return NextResponse.json({ order: updated[0] });
 }
 
+export async function DELETE(_request: NextRequest, context: { params: Promise<{ orderNumber: string }> }) {
+  const user = await getCurrentAppUser();
+  if (!user) return NextResponse.json({ error: "请先登录 / Authentication required" }, { status: 401 });
+  if (user.role !== "owner") {
+    return NextResponse.json({ error: "仅老板账号可删除订单 / Owner role required" }, { status: 403 });
+  }
+  const orderNumber = normalizeOrderNumber((await context.params).orderNumber);
+  if (!orderNumber) return NextResponse.json({ error: "订单号无效 / Invalid order number" }, { status: 400 });
+
+  const db = await getDb();
+  const existing = await db.select().from(orders).where(eq(orders.orderNumber, orderNumber)).limit(1);
+  if (!existing[0]) {
+    return NextResponse.json({ error: "未找到订单 / Order not found" }, { status: 404 });
+  }
+  if (!["draft", "quoted", "cancelled"].includes(existing[0].status)) {
+    return NextResponse.json(
+      { error: "仅草稿、已报价或已取消状态的订单允许删除（已进入生产的订单请先改为已取消）" },
+      { status: 409 },
+    );
+  }
+  if (Number(existing[0].amountPaid || 0) > 0.01) {
+    return NextResponse.json(
+      { error: "该订单已有收款记录，为保障财务对账安全不允许直接删除" },
+      { status: 409 },
+    );
+  }
+
+  try {
+    await db.delete(orderItems).where(eq(orderItems.orderId, existing[0].id));
+    await db.delete(unifiedOrderAssignments).where(eq(unifiedOrderAssignments.orderId, existing[0].id));
+    await db.delete(orders).where(eq(orders.id, existing[0].id));
+  } catch {
+    return NextResponse.json(
+      { error: "该订单已关联账单/工单或安装记录，无法直接删除，请先将状态改为已取消" },
+      { status: 409 },
+    );
+  }
+
+  await writeAuditLog({
+    userId: user.id,
+    action: "order_deleted",
+    entityType: "order",
+    entityId: orderNumber,
+    details: { before: auditFields(existing[0]) },
+  });
+  return NextResponse.json({ ok: true, deletedOrderNumber: orderNumber });
+}
+
 async function canAccess(orderId: number, customerId: number, user: { id:number; role:AppRole; customerId:number|null }) {
   if (user.role === "owner") return true;
   if (user.role === "customer") return user.customerId === customerId;
