@@ -40,7 +40,7 @@ export default function SetupOwnerPage() {
     };
   }, []);
 
-  const pwLongEnough = form.password.length >= 10;
+  const pwLongEnough = form.password.length >= 6;
   const pwMatches = form.password.length > 0 && form.password === form.confirmPassword;
   const phoneDigits = form.phone.replace(/\D/g, "").length;
   const phoneValid = phoneDigits >= 7 && phoneDigits <= 20;
@@ -56,8 +56,8 @@ export default function SetupOwnerPage() {
       setError("请输入有效手机号（至少 7 位数字）");
       return;
     }
-    if (form.password.length < 10) {
-      setError("登录密码至少需要 10 位字符");
+    if (form.password.length < 6) {
+      setError("登录密码至少需要 6 位字符");
       return;
     }
     if (form.password !== form.confirmPassword) {
@@ -231,11 +231,11 @@ export default function SetupOwnerPage() {
                 />
               </label>
               <label className="block font-bold">
-                登录密码（至少 10 位）*
+                登录密码（至少 6 位）*
                 <div className="mt-1 flex gap-2">
                   <input
                     required
-                    minLength={10}
+                    minLength={6}
                     type={showPassword ? "text" : "password"}
                     autoComplete="new-password"
                     value={form.password}
@@ -272,7 +272,7 @@ export default function SetupOwnerPage() {
                   {phoneValid ? "✓" : "○"} 手机号有效
                 </span>
                 <span className={pwLongEnough ? "font-bold text-[#17603f]" : "text-[#7a8780]"}>
-                  {pwLongEnough ? "✓" : "○"} 密码 ≥ 10 位
+                  {pwLongEnough ? "✓" : "○"} 密码 ≥ 6 位
                 </span>
                 <span className={pwMatches ? "font-bold text-[#17603f]" : "text-[#7a8780]"}>
                   {pwMatches ? "✓" : "○"} 两次密码一致

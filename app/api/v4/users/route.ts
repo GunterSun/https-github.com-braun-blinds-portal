@@ -54,8 +54,8 @@ export async function POST(request: NextRequest) {
   if (!email || !username || !displayName || !role) {
     return NextResponse.json({ error: "姓名、邮箱、用户名和角色均为必填项" }, { status: 400 });
   }
-  if (password.length < 8) {
-    return NextResponse.json({ error: "密码长度至少 8 位" }, { status: 400 });
+  if (password.length < 6) {
+    return NextResponse.json({ error: "密码长度至少 6 位" }, { status: 400 });
   }
 
   const db = await getDb();
@@ -123,8 +123,8 @@ export async function PATCH(request: NextRequest) {
     patch.status = body.status;
   }
   if (typeof body.newPassword === "string" && body.newPassword.length > 0) {
-    if (body.newPassword.length < 8) {
-      return NextResponse.json({ error: "新密码至少 8 位" }, { status: 400 });
+    if (body.newPassword.length < 6) {
+      return NextResponse.json({ error: "新密码至少 6 位" }, { status: 400 });
     }
     const pw = await hashPassword(body.newPassword);
     patch.passwordHash = pw.hash;

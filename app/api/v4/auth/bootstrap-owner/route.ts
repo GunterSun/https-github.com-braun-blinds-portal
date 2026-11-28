@@ -98,8 +98,8 @@ export async function POST(request: NextRequest) {
   if (phoneDigits.length < 7 || phoneDigits.length > 20) {
     return NextResponse.json({ error: "请输入有效手机号（7-20 位数字）/ Valid phone number required" }, { status: 400 });
   }
-  if (password.length < 10) {
-    return NextResponse.json({ error: "密码长度至少需要 10 位 / Password must be at least 10 characters" }, { status: 400 });
+  if (password.length < 6) {
+    return NextResponse.json({ error: "密码长度至少需要 6 位 / Password must be at least 6 characters" }, { status: 400 });
   }
 
   let result: { id: number }[];

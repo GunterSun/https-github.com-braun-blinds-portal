@@ -336,7 +336,7 @@ export default function Portal({user, signOutPath, customerAuth}:{user:User;sign
         ):tab==="account"?(
           <div className="panel password-panel">
             <h2>{t("修改密码","Change Password")}</h2>
-            <p>{t("新密码至少 8 位。","New password must be at least 8 characters.")}</p>
+            <p>{t("新密码至少 6 位。","New password must be at least 6 characters.")}</p>
             <div className="password-fields">
               <label>{t("当前密码","Current Password")}<input type="password" value={passwordForm.currentPassword} onChange={e=>setPasswordForm({...passwordForm,currentPassword:e.target.value})}/></label>
               <label>{t("新密码","New Password")}<input type="password" value={passwordForm.newPassword} onChange={e=>setPasswordForm({...passwordForm,newPassword:e.target.value})}/></label>

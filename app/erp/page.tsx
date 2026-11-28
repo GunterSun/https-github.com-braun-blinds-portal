@@ -3921,11 +3921,11 @@ ${
               />
               <input
                 required
-                minLength={8}
+                minLength={6}
                 type="password"
                 value={teamForm.password}
                 onChange={(e) => setTeamForm({ ...teamForm, password: e.target.value })}
-                placeholder={t("初始密码 (至少8位) *", "Password (min 8 chars) *")}
+                placeholder={t("初始密码 (至少6位) *", "Password (min 6 chars) *")}
                 className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
               />
               <button

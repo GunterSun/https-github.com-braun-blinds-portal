@@ -16,7 +16,7 @@ function AcceptInviteForm() {
 
   const isZh = lang === "zh-CN";
   const t = (zh: string, en: string) => (isZh ? zh : en);
-  const pwLongEnough = password.length >= 10;
+  const pwLongEnough = password.length >= 6;
   const pwMatches = password.length > 0 && password === confirm;
 
   const submit = async (e: FormEvent) => {
@@ -68,10 +68,10 @@ function AcceptInviteForm() {
           {!done && (
             <>
               <label className="block font-bold">
-                {t("设置登录密码（至少 10 位）*", "New Password (10+ characters) *")}
+                {t("设置登录密码（至少 6 位）*", "New Password (6+ characters) *")}
                 <div className="mt-1 flex gap-2">
                   <input
-                    minLength={10}
+                    minLength={6}
                     required
                     type={show ? "text" : "password"}
                     autoComplete="new-password"
@@ -92,7 +92,7 @@ function AcceptInviteForm() {
               <label className="block font-bold">
                 {t("确认密码 *", "Confirm Password *")}
                 <input
-                  minLength={10}
+                  minLength={6}
                   required
                   type={show ? "text" : "password"}
                   autoComplete="new-password"
@@ -104,7 +104,7 @@ function AcceptInviteForm() {
 
               <div className="flex flex-wrap gap-3 text-[11px]">
                 <span className={pwLongEnough ? "font-bold text-[#17603f]" : "text-[#7a8780]"}>
-                  {pwLongEnough ? "✓" : "○"} {t("至少 10 位字符", "10+ characters")}
+                  {pwLongEnough ? "✓" : "○"} {t("至少 6 位字符", "6+ characters")}
                 </span>
                 <span className={pwMatches ? "font-bold text-[#17603f]" : "text-[#7a8780]"}>
                   {pwMatches ? "✓" : "○"} {t("两次密码一致", "Passwords match")}
