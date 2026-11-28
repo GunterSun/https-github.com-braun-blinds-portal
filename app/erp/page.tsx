@@ -631,10 +631,10 @@ export default function UnifiedStaffErpPage() {
       .finally(() => setAuthChecked(true));
   }, []);
 
-  const loadOrderDetails = async (order: D1Order) => {
+  const loadOrderDetails = async (order: D1Order, initialTab: OrderDrawerTab = "overview") => {
     setSelectedOrder(order);
     setSelectedOrderSignature(null);
-    setDrawerTab("overview");
+    setDrawerTab(initialTab);
     setLoadingOrderItems(true);
     try {
       const [res, sigRes] = await Promise.all([
@@ -1380,8 +1380,10 @@ ${
     const totalRevenue = orders.reduce((s, o) => s + Number(o.grandTotal || 0), 0);
     const totalBalance = orders.reduce((s, o) => s + Math.max(0, Number(o.balanceDue || 0)), 0);
     const unpaidCount = orders.filter((o) => Number(o.balanceDue || 0) > 0.01).length;
+    const signedOrders = orders.filter((o) => o.signatureStatus === "signed").length;
+    const unsignedOrders = orders.length - signedOrders;
     const pendingSigs = invoices.filter((i) => i.signatureRequest?.status === "pending" || i.signatureRequest?.status === "viewed").length;
-    return { totalRevenue, totalBalance, unpaidCount, pendingSigs };
+    return { totalRevenue, totalBalance, unpaidCount, signedOrders, unsignedOrders, pendingSigs };
   }, [orders, invoices]);
 
   useEffect(() => {
@@ -1831,13 +1833,23 @@ ${
                 <div className="mt-2 font-serif text-3xl text-[#143e34]">{leads.measures.length + leads.swatches.length}</div>
                 <div className="mt-1 text-[11px] text-[#64736c]">{t(`${leads.measures.length} 测量预约 · ${leads.swatches.length} 色卡申请`, `${leads.measures.length} measures · ${leads.swatches.length} swatches`)}</div>
               </div>
-              <div className="rounded-2xl border border-[#dfe6e1] bg-white p-5 shadow-xs">
-                <div className="text-[11px] font-semibold text-[#6d7b75]">{t("客户档案 / 待签发票", "Customers / Pending Signs")}</div>
-                <div className="mt-2 font-serif text-3xl text-[#143e34]">
-                  {customers.length} <span className="text-lg text-[#9b7630]">/ {kpis.pendingSigs}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setOrderTypeFilter("unsigned");
+                  setOrdersSubView("orders");
+                  setTab("orders");
+                }}
+                className="rounded-2xl border border-[#dfe6e1] bg-white p-5 text-left shadow-xs transition hover:border-[#143e34]"
+              >
+                <div className="text-[11px] font-semibold text-[#6d7b75]">{t("客户签字进度（已签 / 待签）", "Order Signatures (Signed / Unsigned)")}</div>
+                <div className="mt-2 font-serif text-3xl text-[#17603f]">
+                  {kpis.signedOrders} <span className="text-lg text-[#9b7630]">/ {kpis.unsignedOrders}</span>
                 </div>
-                <div className="mt-1 text-[11px] text-[#64736c]">{t("点击右侧模块直达处理", "Live from D1")}</div>
-              </div>
+                <div className="mt-1 text-[11px] text-[#64736c]">
+                  {t(`共 ${customers.length} 位客户 · 点击查看待签订单 →`, `${customers.length} customers · Click to view unsigned →`)}
+                </div>
+              </button>
             </div>
 
             {/* Visual Order Pipeline Funnel (click any stage to filter Orders) */}
@@ -1899,27 +1911,96 @@ ${
               </div>
             )}
 
-            {/* Quick Role Actions */}
+            {/* Quick Daily Actions */}
             <div className="rounded-2xl border border-[#dfe6e1] bg-white p-6 shadow-xs">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#9b7630]">
-                {t("高频工作直达（告别在 52 个页面中翻找）", "QUICK WORKFLOW LAUNCHERS")}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold uppercase tracking-wider text-[#9b7630]">
+                  {t("高频日常快捷操作（一步直达）", "QUICK DAILY ACTIONS")}
+                </div>
+                <a href="/hub" className="text-[11px] font-semibold text-[#1f5b49] hover:underline">
+                  {t("12 个核心模块索引 →", "12 Core Modules →")}
+                </a>
               </div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {[
-                  { title: t("📱 拍照画线测量", "📱 Photo-Voice Measure"), desc: t("手机/iPad 现场拍窗标尺寸", "Capture site dimensions"), href: "/photo-measure" },
-                  { title: t("📅 今日现场排期", "📅 Field Today"), desc: t("查看今日测量与安装师傅任务", "Today's measure & install"), href: "/field-today" },
-                  { title: t("🏭 广州工厂生产单", "🏭 Factory Work Orders"), desc: t("审批加工图与追踪发货运费", "Drawings, QC & freight"), href: "/factory-work-orders" },
-                  { title: t("✦ 智能体与旧版工作台", "✦ AI Agent & Legacy"), desc: t("粘贴微信自动录单 / Excel 中心", "WeChat paste & Excel center"), href: "/workspace-legacy" },
-                ].map((card) => (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewOrderForm((prev) => ({ ...prev, externalPrefix: "SO" }));
+                    setNewOrderOpen(true);
+                  }}
+                  className="rounded-xl border border-[#143e34]/25 bg-[#eef6f2] p-4 text-left transition hover:border-[#143e34]"
+                >
+                  <div className="text-sm font-bold text-[#143e34]">+ {t("新建零售订单 (SO)", "New Retail Order (SO)")}</div>
+                  <div className="mt-1 text-xs text-[#4b6359]">{t("录入真实业主订单、报价与现场签字", "Create retail order, quote & e-sign")}</div>
+                </button>
+                <a
+                  href="/trade"
+                  className="rounded-xl border border-[#c99d46]/50 bg-[#fdf8ec] p-4 transition hover:border-[#9b7630]"
+                >
+                  <div className="text-sm font-bold text-[#8c6115]">⚡ {t("批发极速批单 (WH)", "Wholesale Grid Order (WH)")}</div>
+                  <div className="mt-1 text-xs text-[#6d5a34]">{t("批量录窗、折扣免税、签字与 PDF", "Bulk grid, trade pricing & e-sign")}</div>
+                </a>
+                <a
+                  href="/invoices"
+                  className="rounded-xl border border-[#e3eae6] bg-[#f8faf8] p-4 transition hover:border-[#143e34] hover:bg-[#eef5f1]"
+                >
+                  <div className="text-sm font-bold text-[#143e34]">
+                    ✍️ {t("零售/批发签字总表", "Invoice E-Signatures")}
+                  </div>
+                  <div className="mt-1 text-xs text-[#64736c]">
+                    {t(`待签 ${kpis.unsignedOrders} 单 · 一键发签字与付款链接`, `${kpis.unsignedOrders} unsigned · Send sign & pay links`)}
+                  </div>
+                </a>
+                <a
+                  href="/factories"
+                  className="rounded-xl border border-[#e3eae6] bg-[#f8faf8] p-4 transition hover:border-[#143e34] hover:bg-[#eef5f1]"
+                >
+                  <div className="text-sm font-bold text-[#143e34]">
+                    🏭 {t(`合作工厂档案 (${d1Factories.length})`, `Partner Factories (${d1Factories.length})`)}
+                  </div>
+                  <div className="mt-1 text-xs text-[#64736c]">{t("维护布艺/卷帘/轨道厂，支持一单拆多厂", "Manage factories for multi-factory orders")}</div>
+                </a>
+                <a
+                  href="/logistics-companies"
+                  className="rounded-xl border border-[#e3eae6] bg-[#f8faf8] p-4 transition hover:border-[#143e34] hover:bg-[#eef5f1]"
+                >
+                  <div className="text-sm font-bold text-[#143e34]">
+                    🚚 {t(`中国/美国物流 (${d1LogisticsCompanies.length})`, `China/US Logistics (${d1LogisticsCompanies.length})`)}
+                  </div>
+                  <div className="mt-1 text-xs text-[#64736c]">{t("管理中国货代、中美专线与美国本地快递", "Manage China forwarders & US carriers")}</div>
+                </a>
+                <a
+                  href="/measure"
+                  className="rounded-xl border border-[#e3eae6] bg-[#f8faf8] p-4 transition hover:border-[#143e34] hover:bg-[#eef5f1]"
+                >
+                  <div className="text-sm font-bold text-[#143e34]">📐 {t("现场测量与拍照", "Smart & Photo Measure")}</div>
+                  <div className="mt-1 text-xs text-[#64736c]">{t("三点精准尺寸、拍照标注与草图", "Three-point measure, photo markup & sketch")}</div>
+                </a>
+                <a
+                  href="/installations"
+                  className="rounded-xl border border-[#e3eae6] bg-[#f8faf8] p-4 transition hover:border-[#143e34] hover:bg-[#eef5f1]"
+                >
+                  <div className="text-sm font-bold text-[#143e34]">🔧 {t("安装排期与售后", "Installs & Aftercare")}</div>
+                  <div className="mt-1 text-xs text-[#64736c]">{t("南加州安装师傅任务与保修工单", "SoCal installer schedule & warranty")}</div>
+                </a>
+                {user?.role === "owner" ? (
+                  <button
+                    type="button"
+                    onClick={() => void loadTeamUsers()}
+                    className="rounded-xl border border-[#d6aa58] bg-[#fffaf0] p-4 text-left transition hover:bg-[#fdf3db]"
+                  >
+                    <div className="text-sm font-bold text-[#143e34]">🔐 {t("老板权限与账号授权", "Owner Access & Roles")}</div>
+                    <div className="mt-1 text-xs text-[#6d5a34]">{t("审批谁能登录并精确勾选 12 项权限", "Control login access & 12 custom permissions")}</div>
+                  </button>
+                ) : (
                   <a
-                    key={card.href}
-                    href={card.href}
+                    href="/calculators"
                     className="rounded-xl border border-[#e3eae6] bg-[#f8faf8] p-4 transition hover:border-[#143e34] hover:bg-[#eef5f1]"
                   >
-                    <div className="text-sm font-bold text-[#143e34]">{card.title}</div>
-                    <div className="mt-1 text-xs text-[#64736c]">{card.desc}</div>
+                    <div className="text-sm font-bold text-[#143e34]">🧮 {t("产品报价计算器", "Pricing Calculators")}</div>
+                    <div className="mt-1 text-xs text-[#64736c]">{t("Braun 与 Z 系列 800 规格算价", "Braun & Z-Series 800-SKU pricing")}</div>
                   </a>
-                ))}
+                )}
               </div>
             </div>
 
@@ -2433,7 +2514,19 @@ ${
                           ${Number(o.balanceDue || 0).toFixed(2)}
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <span className="font-semibold text-[#1f5b49]">{t("6 合 1 详情 →", "Open →")}</span>
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void loadOrderDetails(o, "quote");
+                              }}
+                              className="rounded-md border border-[#c99d46] bg-[#fdf8ec] px-2 py-1 text-[10px] font-bold text-[#8c6115] hover:bg-[#f6ead0]"
+                            >
+                              ✍️ {o.signatureStatus === "signed" ? t("查签", "Signed") : t("签字", "Sign")}
+                            </button>
+                            <span className="font-semibold text-[#1f5b49]">{t("详情 →", "Open →")}</span>
+                          </div>
                         </td>
                       </tr>
                     ))}

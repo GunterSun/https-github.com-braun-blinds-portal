@@ -3,11 +3,25 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const HIDDEN_PATHS = new Set(["/", "/trade", "/erp", "/login", "/setup-owner", "/customer-portal"]);
+const HIDDEN_EXACT = new Set(["/", "/trade", "/erp", "/login", "/setup-owner", "/customer-portal"]);
+const HIDDEN_PREFIXES = ["/sign-invoice", "/pay", "/payment", "/accept-customer-invite"];
+
+const STAFF_LINKS = [
+  { href: "/trade", label: "批发批单", accent: true },
+  { href: "/orders", label: "订单" },
+  { href: "/invoices", label: "Invoice 签名" },
+  { href: "/customers", label: "客户" },
+  { href: "/factories", label: "合作工厂" },
+  { href: "/logistics-companies", label: "物流公司" },
+  { href: "/installations", label: "安装排期" },
+  { href: "/hub", label: "模块中心", outlined: true },
+];
 
 export function GlobalSubpageBar() {
   const pathname = usePathname();
-  if (!pathname || HIDDEN_PATHS.has(pathname)) return null;
+  if (!pathname || HIDDEN_EXACT.has(pathname) || HIDDEN_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+    return null;
+  }
 
   return (
     <div className="print:hidden sticky top-0 z-40 border-b border-[#1d4c40] bg-[#102f28] text-white shadow-sm">
@@ -24,39 +38,28 @@ export function GlobalSubpageBar() {
         </div>
 
         <nav className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
-          <Link href="/" className="rounded px-2 py-1 text-[#d5e5de] hover:bg-white/10">
-            公开官网
-          </Link>
-          <Link href="/trade" className="rounded px-2 py-1 text-[#ecd091] hover:bg-white/10">
-            批发批单
-          </Link>
-          <Link href="/orders" className="rounded px-2 py-1 text-[#d5e5de] hover:bg-white/10">
-            订单
-          </Link>
-          <Link href="/customers" className="rounded px-2 py-1 text-[#d5e5de] hover:bg-white/10">
-            客户
-          </Link>
-          <Link href="/catalog" className="rounded px-2 py-1 text-[#d5e5de] hover:bg-white/10">
-            产品目录
-          </Link>
-          <Link href="/fabrics" className="rounded px-2 py-1 text-[#d5e5de] hover:bg-white/10">
-            面料库
-          </Link>
-          <Link href="/factory-work-orders" className="rounded px-2 py-1 text-[#d5e5de] hover:bg-white/10">
-            工厂单
-          </Link>
-          <Link href="/billing-admin" className="rounded px-2 py-1 text-[#d5e5de] hover:bg-white/10">
-            账单
-          </Link>
-          <Link href="/installations" className="rounded px-2 py-1 text-[#d5e5de] hover:bg-white/10">
-            安装排期
-          </Link>
-          <Link href="/hub" className="rounded border border-white/20 px-2 py-1 text-[#d5e5de] hover:bg-white/10">
-            全部模块
-          </Link>
+          {STAFF_LINKS.map((item) => {
+            const active = pathname === item.href || (item.href !== "/" && pathname.startsWith(`${item.href}/`));
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`rounded px-2 py-1 transition ${
+                  active
+                    ? "bg-white/20 text-white"
+                    : item.outlined
+                      ? "border border-white/25 text-[#d5e5de] hover:bg-white/10"
+                      : item.accent
+                        ? "text-[#ecd091] hover:bg-white/10"
+                        : "text-[#d5e5de] hover:bg-white/10"
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
         </nav>
       </div>
     </div>
   );
 }
-
