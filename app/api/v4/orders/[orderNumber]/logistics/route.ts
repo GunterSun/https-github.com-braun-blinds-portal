@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { orderFactoryDispatches, orderShipments } from "@/db/order-logistics-schema";
 import { findAccessibleOrder } from "@/lib/order-access";
-import { hasPermission } from "@/lib/permissions";
+import { userHasPermission } from "@/lib/permissions";
 import { getCurrentAppUser, writeAuditLog } from "@/lib/v4-auth";
 
 const FACTORY_STATUSES = new Set([
@@ -60,7 +60,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ or
       .orderBy(asc(orderShipments.id)),
   ]);
 
-  const showCosts = user.role === "owner";
+  const showCosts = userHasPermission(user, "finance.view");
   const dispatches = showCosts
     ? dispatchesRaw
     : dispatchesRaw.map((d) => ({ ...d, factoryCostAmount: 0 }));
@@ -102,8 +102,8 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ or
 export async function POST(request: NextRequest, context: { params: Promise<{ orderNumber: string }> }) {
   const user = await getCurrentAppUser();
   if (!user) return NextResponse.json({ error: "请先登录 / Authentication required" }, { status: 401 });
-  if (!hasPermission(user.role, "orders.edit") && user.role !== "factory") {
-    return NextResponse.json({ error: "无权编辑订单工厂与物流 / Permission denied" }, { status: 403 });
+  if (!userHasPermission(user, "factory.update") && !userHasPermission(user, "shipping.manage")) {
+    return NextResponse.json({ error: "老板未授予工厂或物流管理权限 / Permission denied" }, { status: 403 });
   }
   const { orderNumber } = await context.params;
   const order = await findAccessibleOrder(orderNumber, user);
@@ -238,8 +238,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ or
 export async function PATCH(request: NextRequest, context: { params: Promise<{ orderNumber: string }> }) {
   const user = await getCurrentAppUser();
   if (!user) return NextResponse.json({ error: "请先登录 / Authentication required" }, { status: 401 });
-  if (!hasPermission(user.role, "orders.edit") && user.role !== "factory") {
-    return NextResponse.json({ error: "无权修改 / Permission denied" }, { status: 403 });
+  if (!userHasPermission(user, "factory.update") && !userHasPermission(user, "shipping.manage")) {
+    return NextResponse.json({ error: "老板未授予工厂或物流修改权限 / Permission denied" }, { status: 403 });
   }
   const { orderNumber } = await context.params;
   const order = await findAccessibleOrder(orderNumber, user);
@@ -368,8 +368,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ o
 export async function DELETE(request: NextRequest, context: { params: Promise<{ orderNumber: string }> }) {
   const user = await getCurrentAppUser();
   if (!user) return NextResponse.json({ error: "请先登录 / Authentication required" }, { status: 401 });
-  if (!hasPermission(user.role, "orders.edit")) {
-    return NextResponse.json({ error: "无权删除 / Permission denied" }, { status: 403 });
+  if (!userHasPermission(user, "factory.update") && !userHasPermission(user, "shipping.manage")) {
+    return NextResponse.json({ error: "老板未授予删除权限 / Permission denied" }, { status: 403 });
   }
   const { orderNumber } = await context.params;
   const order = await findAccessibleOrder(orderNumber, user);
@@ -413,3 +413,4 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
 
   return NextResponse.json({ error: "未知类型" }, { status: 400 });
 }
+

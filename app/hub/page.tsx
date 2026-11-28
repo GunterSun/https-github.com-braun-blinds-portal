@@ -2,12 +2,20 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { GRANTABLE_PERMISSIONS, userHasPermission, type Permission } from "@/lib/permissions";
 import { UNIFIED_MODULES, type UnifiedModule } from "@/lib/unified-modules";
 import commonEn from "@/locales/en/common.json";
 import commonZh from "@/locales/zh-CN/common.json";
 
 type Role = "owner" | "sales" | "factory" | "installer" | "customer";
-type CurrentUser = { displayName: string; email: string; phone: string; role: Role; preferredLocale: "en" | "zh-CN" };
+type CurrentUser = {
+  displayName: string;
+  email: string;
+  phone: string;
+  role: Role;
+  preferredLocale: "en" | "zh-CN";
+  permissions?: Permission[];
+};
 
 const roleNames: Record<Role, { zh: string; en: string }> = {
   owner: { zh: "老板 / 管理员", en: "Owner / Admin" },
@@ -49,6 +57,7 @@ export default function UnifiedHubPage() {
             phone: data.user.phone || "",
             role: data.user.role,
             preferredLocale: data.user.preferredLocale === "en" ? "en" : "zh-CN",
+            permissions: Array.isArray(data.user.permissions) ? data.user.permissions : undefined,
           };
           setUser(nextUser);
           setPhone(nextUser.phone);
@@ -60,7 +69,43 @@ export default function UnifiedHubPage() {
 
   const roleModules = useMemo(() => {
     if (!user) return [];
-    return UNIFIED_MODULES.filter((m) => m.roles.includes(user.role));
+    if (user.role === "owner") return UNIFIED_MODULES;
+    const has = (p: Permission) => userHasPermission(user, p);
+    return UNIFIED_MODULES.filter((m) => {
+      if (["public-storefront", "trade-portal", "erp-hub"].includes(m.key)) {
+        return user.role !== "customer" || m.key === "public-storefront";
+      }
+      if (["dashboard", "search"].includes(m.key)) {
+        return has("orders.view.all") || has("orders.view.assigned");
+      }
+      if (["customers", "customer-access"].includes(m.key)) return has("customers.manage") || has("customers.view");
+      if (["quote-issuance", "z-series-estimate", "z-series-quotes", "calculators"].includes(m.key)) {
+        return has("pricing.view.wholesale") || has("orders.create") || has("orders.edit");
+      }
+      if (["resources", "fabric-library", "hardware-library"].includes(m.key)) {
+        return has("catalog.manage") || has("pricing.view.wholesale");
+      }
+      if (["smart-measure", "room-sketch", "wall-elevation", "design-studio", "measure-qa", "workflow-handoff"].includes(m.key)) {
+        return has("measure.access");
+      }
+      if (["factories", "manufacturing-drawing", "manufacturing-drawing-admin", "factory-work-orders", "factory"].includes(m.key)) {
+        return has("factory.update");
+      }
+      if (["logistics-companies", "shipping", "fulfillment-admin"].includes(m.key)) {
+        return has("shipping.manage");
+      }
+      if (["field-today", "installation", "field-offline", "installation-evidence", "installation-customer-admin", "service-admin"].includes(m.key)) {
+        return has("installation.update");
+      }
+      if (["billing-admin", "payments"].includes(m.key)) {
+        return has("payments.manage") || has("finance.view");
+      }
+      if (["finance", "reports", "migration-import", "users"].includes(m.key)) {
+        return has("finance.view");
+      }
+      if (user.role === "customer") return m.roles.includes("customer");
+      return m.roles.includes(user.role) && (has("orders.view.all") || has("orders.view.assigned"));
+    });
   }, [user]);
 
   const visibleModules = useMemo(() => {
@@ -178,6 +223,15 @@ export default function UnifiedHubPage() {
               <div className="mt-0.5 text-sm font-bold text-[#143e34]">
                 {user.displayName} <span className="font-normal text-[#69716d]">({user.email})</span>
               </div>
+              {user.role !== "owner" && Array.isArray(user.permissions) && (
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {GRANTABLE_PERMISSIONS.filter((p) => user.permissions?.includes(p.key)).map((p) => (
+                    <span key={p.key} className="rounded-full bg-[#eef5f1] px-2 py-0.5 text-[10px] font-semibold text-[#1b5a47]">
+                      {lang === "zh-CN" ? p.zh : p.en}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <input

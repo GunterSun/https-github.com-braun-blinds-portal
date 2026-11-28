@@ -2,6 +2,7 @@ import { and, eq, gt, isNull, or } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { getDb } from "@/db";
 import { appSessions, appUsers, auditLogs } from "@/db/schema";
+import { resolveUserPermissions, type Permission } from "@/lib/permissions";
 
 export const V4_SESSION_COOKIE = "braun_v4_session";
 const SESSION_DAYS = 14;
@@ -75,6 +76,7 @@ export async function getCurrentAppUser() {
       preferredLocale: appUsers.preferredLocale,
       role: appUsers.role,
       status: appUsers.status,
+      customPermissionsJson: appUsers.customPermissionsJson,
       customerId: appUsers.customerId,
       sessionId: appSessions.id,
     })
@@ -84,7 +86,17 @@ export async function getCurrentAppUser() {
     .limit(1);
   const user = rows[0];
   if (!user || user.status !== "active" || !normalizeRole(user.role)) return null;
-  return { ...user, role: user.role as AppRole };
+  const role = user.role as AppRole;
+  const permissions: Permission[] = resolveUserPermissions(role, user.customPermissionsJson);
+  return { ...user, role, permissions };
+}
+
+export async function revokeAllUserSessions(userId: number) {
+  const db = await getDb();
+  await db
+    .update(appSessions)
+    .set({ revokedAt: new Date().toISOString() })
+    .where(and(eq(appSessions.userId, userId), isNull(appSessions.revokedAt)));
 }
 
 export async function revokeCurrentAppSession() {

@@ -5,7 +5,7 @@ import { appUsers, customers } from "@/db/schema";
 import { orderItems, orders, orderSequences, unifiedOrderAssignments } from "@/db/order-schema";
 import { orderFactoryDispatches, orderShipments } from "@/db/order-logistics-schema";
 import { getCurrentAppUser, writeAuditLog } from "@/lib/v4-auth";
-import { hasPermission } from "@/lib/permissions";
+import { userHasPermission } from "@/lib/permissions";
 
 const PAGE_SIZE_DEFAULT = 25;
 const PAGE_SIZE_MAX = 100;
@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
   if (user.role === "customer") {
     if (!user.customerId) return NextResponse.json({ orders: [], page, pageSize, total: 0 });
     conditions.push(eq(orders.customerId, user.customerId));
-  } else if (user.role !== "owner") {
+  } else if (!userHasPermission(user, "orders.view.all")) {
     conditions.push(sql`exists (
       select 1 from unified_order_assignments assignment
       where assignment.order_id = ${orders.id} and assignment.user_id = ${user.id}
@@ -101,11 +101,13 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  const canSeePrices = userHasPermission(user, "pricing.view.wholesale") || userHasPermission(user, "finance.view");
   const enriched = rows.map((r) => {
     const f = factoryTotals.get(r.id) || { total: 0, done: 0 };
     const s = shipmentTotals.get(r.id) || { total: 0, arrived: 0, boxes: 0 };
     return {
       ...r,
+      ...(canSeePrices ? {} : { grandTotal: undefined, amountPaid: undefined, balanceDue: undefined }),
       itemCount: itemCounts.get(r.id) || 0,
       factoryCount: f.total,
       completedFactories: f.done,
@@ -120,15 +122,15 @@ export async function GET(request: NextRequest) {
     page,
     pageSize,
     total: Number(totals[0]?.total || 0),
-    capabilities: { create: hasPermission(user.role, "orders.create") },
+    capabilities: { create: userHasPermission(user, "orders.create") },
   });
 }
 
 export async function POST(request: NextRequest) {
   const user = await getCurrentAppUser();
   if (!user) return NextResponse.json({ error: "请先登录 / Authentication required" }, { status: 401 });
-  if (!hasPermission(user.role, "orders.create")) {
-    return NextResponse.json({ error: "无权创建订单 / Permission denied" }, { status: 403 });
+  if (!userHasPermission(user, "orders.create")) {
+    return NextResponse.json({ error: "老板未授予「新建订单」权限 / Permission denied" }, { status: 403 });
   }
 
   let body: Record<string, unknown>;

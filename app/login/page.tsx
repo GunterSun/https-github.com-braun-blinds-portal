@@ -102,8 +102,8 @@ export default function LoginPage() {
           <h1 className="mt-3 font-serif text-3xl text-[#143e34]">{t("欢迎回来", "Welcome Back")}</h1>
           <p className="mt-1 text-xs text-[#64736c]">
             {t(
-              "支持邮箱、用户名或手机号登录。员工登录直达 5 大 ERP 工作台，客户登录直达查单中心。",
-              "Sign in with email, username, or phone. Staff open the 5-Module ERP; clients open the Order Tracking Portal.",
+              "仅限老板授权开通的账号登录（不开放外部自助注册）。支持邮箱、用户名或手机号登录。",
+              "Access is granted by the Owner only (no self-registration). Sign in with email, username, or phone.",
             )}
           </p>
 

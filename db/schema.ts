@@ -12,6 +12,7 @@ export const appUsers = sqliteTable("app_users", {
   preferredLocale: text("preferred_locale").notNull().default("zh-CN"),
   role: text("role").notNull().default("customer"),
   status: text("status").notNull().default("active"),
+  customPermissionsJson: text("custom_permissions_json").notNull().default(""),
   customerId: integer("customer_id"),
   lastLoginAt: text("last_login_at"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),

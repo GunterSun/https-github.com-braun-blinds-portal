@@ -5,7 +5,7 @@ import { customers } from "@/db/schema";
 import { orderItems, orders, unifiedOrderAssignments } from "@/db/order-schema";
 import { orderFactoryDispatches, orderShipments } from "@/db/order-logistics-schema";
 import { getCurrentAppUser, writeAuditLog, type AppRole } from "@/lib/v4-auth";
-import { hasPermission } from "@/lib/permissions";
+import { userHasPermission, type Permission } from "@/lib/permissions";
 
 const ORDER_STATUSES = new Set([
   "draft", "quoted", "confirmed", "in_production", "ready_to_ship", "shipped",
@@ -46,15 +46,17 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ or
 
   const items = await db.select().from(orderItems).where(eq(orderItems.orderId, result[0].order.id))
     .orderBy(asc(orderItems.sortOrder), asc(orderItems.id));
-  const includeSalesAmounts = ["owner", "sales", "customer"].includes(user.role);
+  const includeSalesAmounts =
+    userHasPermission(user, "pricing.view.wholesale") || userHasPermission(user, "finance.view");
   const order = includeSalesAmounts ? result[0].order : omit(result[0].order, [
     "subtotal", "discountAmount", "taxAmount", "installationFee", "shippingCharge",
     "grandTotal", "amountPaid", "balanceDue", "paymentStatus",
   ]);
+  const includeCost = userHasPermission(user, "finance.view");
   const visibleItems = items.map((item) => {
-    if (user.role === "owner") return item;
+    if (includeCost) return item;
     const withoutCost = omit(item, ["costEstimateUsd"]);
-    return ["sales", "customer"].includes(user.role)
+    return includeSalesAmounts
       ? withoutCost
       : omit(withoutCost, ["unitPrice", "lineTotal"]);
   });
@@ -65,8 +67,8 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ or
 export async function PATCH(request: NextRequest, context: { params: Promise<{ orderNumber: string }> }) {
   const user = await getCurrentAppUser();
   if (!user) return NextResponse.json({ error: "请先登录 / Authentication required" }, { status: 401 });
-  if (!hasPermission(user.role, "orders.edit")) {
-    return NextResponse.json({ error: "无权修改订单 / Permission denied" }, { status: 403 });
+  if (!userHasPermission(user, "orders.edit")) {
+    return NextResponse.json({ error: "老板未授予「编辑订单」权限 / Permission denied" }, { status: 403 });
   }
   const orderNumber = normalizeOrderNumber((await context.params).orderNumber);
   if (!orderNumber) return NextResponse.json({ error: "订单号无效 / Invalid order number" }, { status: 400 });
@@ -216,8 +218,12 @@ export async function DELETE(_request: NextRequest, context: { params: Promise<{
   return NextResponse.json({ ok: true, deletedOrderNumber: orderNumber });
 }
 
-async function canAccess(orderId: number, customerId: number, user: { id:number; role:AppRole; customerId:number|null }) {
-  if (user.role === "owner") return true;
+async function canAccess(
+  orderId: number,
+  customerId: number,
+  user: { id: number; role: AppRole; customerId: number | null; permissions?: readonly Permission[] },
+) {
+  if (userHasPermission(user, "orders.view.all")) return true;
   if (user.role === "customer") return user.customerId === customerId;
   const db = await getDb();
   const assignment = await db.select({ id: unifiedOrderAssignments.id }).from(unifiedOrderAssignments)

@@ -2,7 +2,7 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { logisticsCompanies } from "@/db/order-logistics-schema";
-import { hasPermission } from "@/lib/permissions";
+import { userHasPermission } from "@/lib/permissions";
 import { getCurrentAppUser, writeAuditLog } from "@/lib/v4-auth";
 
 const REGIONS = new Set(["china", "us", "cross_border"]);
@@ -16,8 +16,8 @@ function clean(value: unknown, max = 300) {
 export async function GET(request: NextRequest) {
   const user = await getCurrentAppUser();
   if (!user) return NextResponse.json({ error: "请先登录 / Authentication required" }, { status: 401 });
-  if (user.role === "customer") {
-    return NextResponse.json({ error: "无权查看物流公司档案 / Permission denied" }, { status: 403 });
+  if (user.role === "customer" || !userHasPermission(user, "shipping.manage")) {
+    return NextResponse.json({ error: "老板未授予「物流公司」权限 / Permission denied" }, { status: 403 });
   }
 
   const url = new URL(request.url);
@@ -48,8 +48,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const user = await getCurrentAppUser();
   if (!user) return NextResponse.json({ error: "请先登录 / Authentication required" }, { status: 401 });
-  if (!hasPermission(user.role, "orders.edit")) {
-    return NextResponse.json({ error: "无权新建物流公司 / Permission denied" }, { status: 403 });
+  if (!userHasPermission(user, "shipping.manage")) {
+    return NextResponse.json({ error: "老板未授予「物流公司」权限 / Permission denied" }, { status: 403 });
   }
 
   let body: Record<string, unknown>;
@@ -114,8 +114,8 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const user = await getCurrentAppUser();
   if (!user) return NextResponse.json({ error: "请先登录 / Authentication required" }, { status: 401 });
-  if (!hasPermission(user.role, "orders.edit")) {
-    return NextResponse.json({ error: "无权修改物流公司 / Permission denied" }, { status: 403 });
+  if (!userHasPermission(user, "shipping.manage")) {
+    return NextResponse.json({ error: "老板未授予「物流公司」权限 / Permission denied" }, { status: 403 });
   }
 
   let body: Record<string, unknown>;
@@ -205,3 +205,4 @@ export async function DELETE(request: NextRequest) {
   });
   return NextResponse.json({ ok: true });
 }
+

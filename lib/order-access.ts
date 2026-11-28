@@ -1,9 +1,15 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { orderItems, orders, unifiedOrderAssignments } from "@/db/order-schema";
+import { userHasPermission, type Permission } from "@/lib/permissions";
 import type { AppRole } from "@/lib/v4-auth";
 
-export type OrderAccessUser = { id:number; role:AppRole; customerId:number|null };
+export type OrderAccessUser = {
+  id: number;
+  role: AppRole;
+  customerId: number | null;
+  permissions?: readonly Permission[];
+};
 
 export function normalizeUnifiedOrderNumber(value: unknown) {
   const match = decodeURIComponent(String(value ?? "")).trim().toUpperCase().match(/^(?:CWF\s*)?(\d{5})$/);
@@ -17,7 +23,7 @@ export async function findAccessibleOrder(rawOrderNumber: unknown, user: OrderAc
   const rows = await db.select().from(orders).where(eq(orders.orderNumber, orderNumber)).limit(1);
   const order = rows[0];
   if (!order) return null;
-  if (user.role === "owner") return order;
+  if (userHasPermission(user, "orders.view.all")) return order;
   if (user.role === "customer") return user.customerId === order.customerId ? order : null;
   const assignment = await db.select({ id: unifiedOrderAssignments.id }).from(unifiedOrderAssignments)
     .where(and(eq(unifiedOrderAssignments.orderId, order.id), eq(unifiedOrderAssignments.userId, user.id))).limit(1);

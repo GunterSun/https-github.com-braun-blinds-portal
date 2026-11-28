@@ -2,7 +2,7 @@ import { asc, desc, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { factories } from "@/db/order-logistics-schema";
-import { hasPermission } from "@/lib/permissions";
+import { userHasPermission } from "@/lib/permissions";
 import { getCurrentAppUser, writeAuditLog } from "@/lib/v4-auth";
 
 const CURRENCIES = new Set(["USD", "CNY"]);
@@ -15,8 +15,8 @@ function clean(value: unknown, max = 300) {
 export async function GET(request: NextRequest) {
   const user = await getCurrentAppUser();
   if (!user) return NextResponse.json({ error: "请先登录 / Authentication required" }, { status: 401 });
-  if (user.role === "customer") {
-    return NextResponse.json({ error: "无权查看工厂档案 / Permission denied" }, { status: 403 });
+  if (user.role === "customer" || !userHasPermission(user, "factory.update")) {
+    return NextResponse.json({ error: "老板未授予「合作工厂」权限 / Permission denied" }, { status: 403 });
   }
 
   const db = await getDb();
@@ -37,8 +37,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const user = await getCurrentAppUser();
   if (!user) return NextResponse.json({ error: "请先登录 / Authentication required" }, { status: 401 });
-  if (!hasPermission(user.role, "orders.edit")) {
-    return NextResponse.json({ error: "无权新建工厂档案 / Permission denied" }, { status: 403 });
+  if (!userHasPermission(user, "factory.update")) {
+    return NextResponse.json({ error: "老板未授予「合作工厂」权限 / Permission denied" }, { status: 403 });
   }
 
   let body: Record<string, unknown>;
@@ -98,8 +98,8 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const user = await getCurrentAppUser();
   if (!user) return NextResponse.json({ error: "请先登录 / Authentication required" }, { status: 401 });
-  if (!hasPermission(user.role, "orders.edit")) {
-    return NextResponse.json({ error: "无权修改工厂档案 / Permission denied" }, { status: 403 });
+  if (!userHasPermission(user, "factory.update")) {
+    return NextResponse.json({ error: "老板未授予「合作工厂」权限 / Permission denied" }, { status: 403 });
   }
 
   let body: Record<string, unknown>;
@@ -185,3 +185,4 @@ export async function DELETE(request: NextRequest) {
   });
   return NextResponse.json({ ok: true });
 }
+

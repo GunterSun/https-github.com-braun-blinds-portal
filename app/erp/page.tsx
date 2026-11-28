@@ -5,6 +5,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Z_SERIES_CATALOG, zSeriesWholesalePrice } from "@/app/z-series-data";
 import { OrderMultiLogisticsPanel } from "@/components/OrderMultiLogisticsPanel";
 import { VisualFabricGallery } from "@/components/VisualFabricGallery";
+import {
+  GRANTABLE_PERMISSIONS,
+  defaultGrantablePermissionsForRole,
+  userHasPermission,
+  type Permission,
+} from "@/lib/permissions";
 import { CompanyBookkeepingPage } from "@/lib/smart-agent-workspace";
 import {
   buildChinaFactoryPoText,
@@ -30,6 +36,7 @@ type CurrentUser = {
   email: string;
   role: AppRole;
   preferredLocale: PortalLocale;
+  permissions?: Permission[];
 };
 
 type D1Order = {
@@ -69,6 +76,8 @@ type D1TeamUser = {
   phone?: string;
   role: AppRole;
   status: string;
+  permissions?: Permission[];
+  hasCustomPermissions?: boolean;
   lastLoginAt?: string | null;
 };
 
@@ -338,9 +347,28 @@ export default function UnifiedStaffErpPage() {
     email: "",
     phone: "",
     role: "sales" as AppRole,
+    status: "active" as "active" | "pending",
     password: "",
+    permissions: defaultGrantablePermissionsForRole("sales") as Permission[],
   });
   const [savingTeam, setSavingTeam] = useState(false);
+  const [lastCreatedAccount, setLastCreatedAccount] = useState<{
+    displayName: string;
+    username: string;
+    email: string;
+    password: string;
+    status: string;
+  } | null>(null);
+  const [editingUserId, setEditingUserId] = useState<number | null>(null);
+  const [editUserForm, setEditUserForm] = useState({
+    displayName: "",
+    phone: "",
+    role: "sales" as AppRole,
+    status: "active" as "active" | "pending" | "disabled",
+    newPassword: "",
+    permissions: [] as Permission[],
+  });
+  const [savingEditUser, setSavingEditUser] = useState(false);
   const [newItemForm, setNewItemForm] = useState({
     productType: "Custom Drapery",
     style: "Ripplefold",
@@ -583,6 +611,7 @@ export default function UnifiedStaffErpPage() {
             email: data.user.email,
             role: data.user.role,
             preferredLocale: data.user.preferredLocale === "en" ? "en" : "zh-CN",
+            permissions: Array.isArray(data.user.permissions) ? data.user.permissions : undefined,
           });
           setLang(data.user.preferredLocale === "en" ? "en" : "zh-CN");
           void refreshAllD1();
@@ -1126,24 +1155,102 @@ ${
     }
   };
 
+  const togglePermissionInList = (list: Permission[], perm: Permission): Permission[] =>
+    list.includes(perm) ? list.filter((item) => item !== perm) : [...list, perm];
+
   const createTeamUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingTeam(true);
     try {
+      const createdSnapshot = {
+        displayName: teamForm.displayName.trim(),
+        username: teamForm.username.trim().toLowerCase(),
+        email: teamForm.email.trim().toLowerCase(),
+        password: teamForm.password,
+        status: teamForm.status,
+      };
       const res = await fetch("/api/v4/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(teamForm),
+        body: JSON.stringify({
+          displayName: teamForm.displayName,
+          username: teamForm.username,
+          email: teamForm.email,
+          phone: teamForm.phone,
+          role: teamForm.role,
+          status: teamForm.status,
+          password: teamForm.password,
+          permissions: teamForm.role === "owner" ? undefined : teamForm.permissions,
+        }),
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || t("创建失败", "Failed to create user"));
-      setTeamForm({ displayName: "", username: "", email: "", phone: "", role: "sales", password: "" });
+      setLastCreatedAccount(createdSnapshot);
+      setTeamForm({
+        displayName: "",
+        username: "",
+        email: "",
+        phone: "",
+        role: "sales",
+        status: "active",
+        password: "",
+        permissions: defaultGrantablePermissionsForRole("sales"),
+      });
       notify(t(`新账号 ${d.user?.username} (${d.user?.role}) 已创建`, `Account ${d.user?.username} created`));
       await Promise.all([loadTeamUsers(), refreshAllD1()]);
     } catch (err) {
       notify(err instanceof Error ? err.message : t("创建失败", "Error"));
     } finally {
       setSavingTeam(false);
+    }
+  };
+
+  const startEditUser = (u: D1TeamUser) => {
+    setEditingUserId(u.id);
+    const grantableSet = new Set(GRANTABLE_PERMISSIONS.map((p) => p.key));
+    const currentPerms = Array.isArray(u.permissions)
+      ? u.permissions.filter((p) => grantableSet.has(p))
+      : defaultGrantablePermissionsForRole(u.role);
+    setEditUserForm({
+      displayName: u.displayName || "",
+      phone: u.phone || "",
+      role: u.role,
+      status: u.status === "pending" ? "pending" : u.status === "disabled" ? "disabled" : "active",
+      newPassword: "",
+      permissions: currentPerms,
+    });
+  };
+
+  const saveEditUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUserId) return;
+    setSavingEditUser(true);
+    try {
+      const payload: Record<string, unknown> = {
+        userId: editingUserId,
+        displayName: editUserForm.displayName,
+        phone: editUserForm.phone,
+        role: editUserForm.role,
+        status: editUserForm.status,
+        permissions: editUserForm.role === "owner" ? undefined : editUserForm.permissions,
+      };
+      if (editUserForm.newPassword.trim()) {
+        payload.newPassword = editUserForm.newPassword.trim();
+      }
+      const res = await fetch("/api/v4/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || t("更新权限失败", "Failed to update permissions"));
+      setEditingUserId(null);
+      notify(t("账号权限与登录设置已保存", "Account permissions & access saved"));
+      await Promise.all([loadTeamUsers(), refreshAllD1()]);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("保存失败", "Error"));
+    } finally {
+      setSavingEditUser(false);
     }
   };
 
@@ -1158,9 +1265,33 @@ ${
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || t("操作失败", "Failed"));
       setTeamUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, status: nextStatus } : x)));
-      notify(t(`账号 ${u.username || u.email} 已设为 ${nextStatus}`, `Account set to ${nextStatus}`));
+      notify(
+        nextStatus === "active"
+          ? t(`已授权 ${u.displayName} 登录系统`, `Authorized ${u.displayName} to sign in`)
+          : t(`已停用 ${u.displayName} 并立即强制下线`, `Disabled ${u.displayName} and revoked active sessions`),
+      );
     } catch (err) {
       notify(err instanceof Error ? err.message : t("操作失败", "Error"));
+    }
+  };
+
+  const deleteTeamUser = async (u: D1TeamUser) => {
+    const ok = window.confirm(
+      t(
+        `确定永久删除账号「${u.displayName} (${u.username || u.email})」？该账号将被立即踢出下线且无法登录。`,
+        `Permanently delete account "${u.displayName} (${u.username || u.email})"? Their sessions will be revoked immediately.`,
+      ),
+    );
+    if (!ok) return;
+    try {
+      const res = await fetch(`/api/v4/users?userId=${u.id}`, { method: "DELETE" });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || t("删除失败", "Failed to delete"));
+      if (editingUserId === u.id) setEditingUserId(null);
+      setTeamUsers((prev) => prev.filter((x) => x.id !== u.id));
+      notify(t(`已删除账号 ${u.displayName}`, `Deleted account ${u.displayName}`));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t("删除失败", "Error"));
     }
   };
 
@@ -1433,13 +1564,44 @@ ${
     return { rev, cogs, profit, pct: rev > 0 ? (profit / rev) * 100 : 0, lockedComm, releasableComm };
   }, [margins]);
 
+  const canUseTab = (key: ErpTab) => {
+    if (!user || user.role === "owner") return true;
+    if (key === "today") return true;
+    if (key === "orders") {
+      return (
+        userHasPermission(user, "orders.view.all") ||
+        userHasPermission(user, "orders.view.assigned") ||
+        userHasPermission(user, "orders.create") ||
+        userHasPermission(user, "orders.edit") ||
+        userHasPermission(user, "customers.manage")
+      );
+    }
+    if (key === "catalog") {
+      return userHasPermission(user, "catalog.manage") || userHasPermission(user, "pricing.view.wholesale");
+    }
+    if (key === "supply") {
+      return (
+        userHasPermission(user, "measure.access") ||
+        userHasPermission(user, "factory.update") ||
+        userHasPermission(user, "shipping.manage") ||
+        userHasPermission(user, "installation.update")
+      );
+    }
+    if (key === "finance") {
+      return userHasPermission(user, "finance.view") || userHasPermission(user, "payments.manage");
+    }
+    return false;
+  };
+
   const navItems: Array<{ key: ErpTab; zh: string; en: string; badge?: number }> = [
     { key: "today", zh: "1. 今日工作台", en: "1. Today", badge: leads.measures.length + leads.swatches.length + kpis.unpaidCount || undefined },
     { key: "orders", zh: "2. 订单中心", en: "2. Orders", badge: orders.length || undefined },
     { key: "catalog", zh: "3. 产品与价格", en: "3. Catalog & Pricing" },
     { key: "supply", zh: "4. 供应链与现场", en: "4. Supply & Field" },
     { key: "finance", zh: "5. 财务与 ERP", en: "5. Finance & ERP" },
-  ];
+  ].filter((item) => canUseTab(item.key));
+
+  const activeTab: ErpTab = navItems.some((item) => item.key === tab) ? tab : "today";
 
   return (
     <div className="min-h-screen bg-[#f4f6f3] text-[#172420]">
@@ -1534,9 +1696,9 @@ ${
               <button
                 type="button"
                 onClick={() => void loadTeamUsers()}
-                className="hidden rounded-lg px-2.5 py-1.5 text-[#ecd091] hover:bg-white/10 sm:inline-block"
+                className="rounded-lg border border-[#d6aa58]/60 bg-[#d6aa58]/15 px-2.5 py-1.5 font-bold text-[#f3d99d] hover:bg-[#d6aa58]/25"
               >
-                👥 {t("团队账号", "Team")}
+                🔐 {t("权限与账号", "Access")}
               </button>
             )}
             <a href="/hub" className="hidden rounded-lg px-2.5 py-1.5 text-[#c7dbd2] hover:bg-white/10 lg:inline-block">
@@ -1579,7 +1741,7 @@ ${
                 type="button"
                 onClick={() => setTab(item.key)}
                 className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
-                  tab === item.key
+                  activeTab === item.key
                     ? "bg-[#f4eee1] text-[#143e34] shadow"
                     : "text-[#cde0d8] hover:bg-white/10 hover:text-white"
                 }`}
@@ -1588,7 +1750,7 @@ ${
                 {item.badge !== undefined && (
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[10px] ${
-                      tab === item.key ? "bg-[#c66a48] text-white" : "bg-white/15 text-white"
+                      activeTab === item.key ? "bg-[#c66a48] text-white" : "bg-white/15 text-white"
                     }`}
                   >
                     {item.badge}
@@ -1618,7 +1780,7 @@ ${
         )}
 
         {/* ==================== TAB 1: TODAY ==================== */}
-        {tab === "today" && (
+        {activeTab === "today" && (
           <div className="space-y-6">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-2xl border border-[#dfe6e1] bg-white p-5 shadow-xs">
@@ -1884,7 +2046,7 @@ ${
         )}
 
         {/* ==================== TAB 2: ONE-ORDER END-TO-END ==================== */}
-        {tab === "orders" && (
+        {activeTab === "orders" && (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -2233,7 +2395,7 @@ ${
         )}
 
         {/* ==================== TAB 3: CATALOG & PRICE EXPLORER ==================== */}
-        {tab === "catalog" && (
+        {activeTab === "catalog" && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -2436,7 +2598,7 @@ ${
         )}
 
         {/* ==================== TAB 4: SUPPLY, FACTORY & FIELD ==================== */}
-        {tab === "supply" && (
+        {activeTab === "supply" && (
           <div className="space-y-6">
             {/* Factory Master Directory Banner */}
             <div className="rounded-2xl border border-[#dfe6e1] bg-white p-5 shadow-xs">
@@ -2986,7 +3148,7 @@ ${
         )}
 
         {/* ==================== TAB 5: FINANCE, MARGIN & QUICKBOOKS ==================== */}
-        {tab === "finance" && (
+        {activeTab === "finance" && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex rounded-xl border border-[#d6ddd9] bg-white p-1 text-xs font-semibold">
@@ -4446,112 +4608,435 @@ ${
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
+            className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
           >
-            <div className="flex items-start justify-between">
+            <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="text-[10px] font-bold uppercase tracking-widest text-[#9b7630]">
-                  {t("老板专属权限 · 团队与角色管理", "OWNER ADMIN · TEAM & ROLES")}
+                  {t("老板专属授权中心 · 登录管控与自定义权限", "OWNER ACCESS CONTROL · LOGIN & CUSTOM PERMISSIONS")}
                 </div>
-                <h3 className="mt-1 font-serif text-2xl text-[#143e34]">{t("公司员工、安装师傅与工厂账号管理", "Staff, Installer & Factory Accounts")}</h3>
+                <h3 className="mt-1 font-serif text-2xl text-[#143e34]">
+                  {t("员工 / 工厂 / 安装师傅 账号与权限管理", "Team Accounts & Granular Permissions")}
+                </h3>
+                <p className="mt-1 text-xs text-[#5d6c65]">
+                  {t(
+                    "系统不开放外部注册：其他人必须由老板在此创建并「授权允许登录」，且只能使用老板勾选的模块。点击「停用登录」会立即强制踢出下线。",
+                    "No open self-signup: others can sign in ONLY after you create & authorize them here, with exact permissions you choose. Disabling revokes active sessions immediately.",
+                  )}
+                </p>
               </div>
-              <button type="button" onClick={() => setTeamOpen(false)} className="rounded-full border border-[#d6ddd9] px-2.5 py-1 text-sm">
+              <button
+                type="button"
+                onClick={() => setTeamOpen(false)}
+                className="rounded-full border border-[#d6ddd9] px-2.5 py-1 text-sm hover:bg-[#f4f6f5]"
+              >
                 ×
               </button>
             </div>
 
-            <form onSubmit={createTeamUser} className="mt-4 grid gap-2.5 rounded-xl border border-[#dfe6e1] bg-[#f8faf8] p-4 text-xs sm:grid-cols-3">
-              <div className="sm:col-span-3 font-bold text-[#143e34]">+ {t("开通新员工 / 安装师傅 / 经销商账号", "Create New Account")}</div>
-              <input
-                required
-                value={teamForm.displayName}
-                onChange={(e) => setTeamForm({ ...teamForm, displayName: e.target.value })}
-                placeholder={t("显示姓名 *", "Display Name *")}
-                className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
-              />
-              <input
-                required
-                value={teamForm.username}
-                onChange={(e) => setTeamForm({ ...teamForm, username: e.target.value })}
-                placeholder={t("登录用户名 *", "Username *")}
-                className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
-              />
-              <select
-                value={teamForm.role}
-                onChange={(e) => setTeamForm({ ...teamForm, role: e.target.value as AppRole })}
-                className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
-              >
-                <option value="sales">Sales / 销售顾问</option>
-                <option value="installer">Installer / 安装师傅</option>
-                <option value="factory">Factory / 广州工厂</option>
-                <option value="customer">Customer / 客户账号</option>
-                <option value="owner">Owner / 管理员</option>
-              </select>
-              <input
-                required
-                type="email"
-                value={teamForm.email}
-                onChange={(e) => setTeamForm({ ...teamForm, email: e.target.value })}
-                placeholder={t("邮箱 *", "Email *")}
-                className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
-              />
-              <input
-                value={teamForm.phone}
-                onChange={(e) => setTeamForm({ ...teamForm, phone: e.target.value })}
-                placeholder={t("手机号", "Phone")}
-                className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
-              />
-              <input
-                required
-                minLength={6}
-                type="password"
-                value={teamForm.password}
-                onChange={(e) => setTeamForm({ ...teamForm, password: e.target.value })}
-                placeholder={t("初始密码 (至少6位) *", "Password (min 6 chars) *")}
-                className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
-              />
+            {lastCreatedAccount && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#b7dcc8] bg-[#eef8f2] px-4 py-3 text-xs text-[#154d35]">
+                <div>
+                  <div className="font-bold">
+                    ✓ {t("账号已创建", "Account Created")} · {lastCreatedAccount.displayName} (
+                    {lastCreatedAccount.status === "active" ? t("已允许登录", "Login Authorized") : t("暂未开放登录", "Login Blocked Until Approved")})
+                  </div>
+                  <div className="mt-0.5 font-mono text-[11px]">
+                    {t("账号", "Login")}: {lastCreatedAccount.username} / {lastCreatedAccount.email} · {t("密码", "Password")}: {lastCreatedAccount.password}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const text = `Braun Blinds ERP\nURL: ${window.location.origin}/login\n账号 / Login: ${lastCreatedAccount.username} (${lastCreatedAccount.email})\n密码 / Password: ${lastCreatedAccount.password}`;
+                      void navigator.clipboard?.writeText(text);
+                      notify(t("登录账号与密码已复制，可直接微信发给对方", "Login credentials copied to clipboard"));
+                    }}
+                    className="rounded-lg bg-[#143e34] px-3 py-1.5 text-[11px] font-bold text-white"
+                  >
+                    📋 {t("复制登录信息", "Copy Login")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLastCreatedAccount(null)}
+                    className="rounded-lg border border-[#b7dcc8] px-2 py-1 text-[11px]"
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <form onSubmit={createTeamUser} className="mt-4 space-y-3 rounded-xl border border-[#dfe6e1] bg-[#f8faf8] p-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-[#143e34]">+ {t("开通新账号并勾选权限", "Create Account & Choose Permissions")}</span>
+                <label className="flex items-center gap-2 text-[11px] font-semibold text-[#2d453b]">
+                  <span>{t("登录授权状态：", "Login Access:")}</span>
+                  <select
+                    value={teamForm.status}
+                    onChange={(e) => setTeamForm({ ...teamForm, status: e.target.value as "active" | "pending" })}
+                    className="rounded-lg border border-[#cfd8d3] bg-white px-2.5 py-1 text-[11px]"
+                  >
+                    <option value="active">{t("✅ 立即允许登录 (active)", "✅ Allow Login Now")}</option>
+                    <option value="pending">{t("🔒 暂不开放登录，待老板审批 (pending)", "🔒 Hold Login Until Approved")}</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                <input
+                  required
+                  value={teamForm.displayName}
+                  onChange={(e) => setTeamForm({ ...teamForm, displayName: e.target.value })}
+                  placeholder={t("显示姓名 *", "Display Name *")}
+                  className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
+                />
+                <input
+                  required
+                  value={teamForm.username}
+                  onChange={(e) => setTeamForm({ ...teamForm, username: e.target.value })}
+                  placeholder={t("登录用户名 *", "Username *")}
+                  className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
+                />
+                <select
+                  value={teamForm.role}
+                  onChange={(e) => {
+                    const nextRole = e.target.value as AppRole;
+                    setTeamForm({
+                      ...teamForm,
+                      role: nextRole,
+                      permissions: defaultGrantablePermissionsForRole(nextRole),
+                    });
+                  }}
+                  className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
+                >
+                  <option value="sales">Sales / 销售顾问</option>
+                  <option value="installer">Installer / 安装师傅</option>
+                  <option value="factory">Factory / 合作工厂</option>
+                  <option value="customer">Customer / 客户账号</option>
+                  <option value="owner">Owner / 老板管理员（全权限）</option>
+                </select>
+                <input
+                  required
+                  type="email"
+                  value={teamForm.email}
+                  onChange={(e) => setTeamForm({ ...teamForm, email: e.target.value })}
+                  placeholder={t("邮箱 *", "Email *")}
+                  className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
+                />
+                <input
+                  value={teamForm.phone}
+                  onChange={(e) => setTeamForm({ ...teamForm, phone: e.target.value })}
+                  placeholder={t("手机号（选填）", "Phone (optional)")}
+                  className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
+                />
+                <input
+                  required
+                  minLength={6}
+                  type="password"
+                  value={teamForm.password}
+                  onChange={(e) => setTeamForm({ ...teamForm, password: e.target.value })}
+                  placeholder={t("初始密码 (至少6位) *", "Password (min 6 chars) *")}
+                  className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
+                />
+              </div>
+
+              {teamForm.role !== "owner" ? (
+                <div className="rounded-xl border border-[#e0e7e2] bg-white p-3">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-[#143e34]">
+                      🔐 {t("由老板勾选给此人的具体权限", "Select Exact Permissions for This Person")} ({teamForm.permissions.length}/{GRANTABLE_PERMISSIONS.length})
+                    </span>
+                    <div className="flex gap-2 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setTeamForm({ ...teamForm, permissions: GRANTABLE_PERMISSIONS.map((p) => p.key) })}
+                        className="rounded-md border border-[#d6ddd9] px-2 py-0.5 text-[#143e34] hover:bg-[#f2f6f4]"
+                      >
+                        {t("全选", "Select All")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTeamForm({ ...teamForm, permissions: [] })}
+                        className="rounded-md border border-[#d6ddd9] px-2 py-0.5 text-[#64736c] hover:bg-[#f2f6f4]"
+                      >
+                        {t("清空", "Clear")}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid gap-1.5 sm:grid-cols-2">
+                    {GRANTABLE_PERMISSIONS.map((perm) => {
+                      const checked = teamForm.permissions.includes(perm.key);
+                      return (
+                        <label
+                          key={perm.key}
+                          className={`flex cursor-pointer items-start gap-2 rounded-lg border px-2.5 py-2 transition ${
+                            checked ? "border-[#143e34] bg-[#eef6f2]" : "border-[#e6ece8] bg-[#fafbfa] hover:border-[#b7c7bf]"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setTeamForm({
+                                ...teamForm,
+                                permissions: togglePermissionInList(teamForm.permissions, perm.key),
+                              })
+                            }
+                            className="mt-0.5 h-3.5 w-3.5 accent-[#143e34]"
+                          />
+                          <div className="leading-tight">
+                            <div className="font-bold text-[#143e34]">{isZh ? perm.zh : perm.en}</div>
+                            <div className="mt-0.5 text-[10px] text-[#64736c]">{isZh ? perm.descZh : perm.descEn}</div>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-lg border border-[#ead9af] bg-[#fff9eb] px-3 py-2 text-[11px] font-semibold text-[#7a5814]">
+                  👑 {t("Owner / 老板管理员默认拥有系统全部最高权限（含账号审批与财务毛利）。", "Owner role has full system permissions including user access control and finance.")}
+                </div>
+              )}
+
               <button
                 type="submit"
                 disabled={savingTeam}
-                className="rounded-lg bg-[#143e34] py-2 font-bold text-white hover:bg-[#1e5749] sm:col-span-3"
+                className="w-full rounded-lg bg-[#143e34] py-2.5 font-bold text-white hover:bg-[#1e5749] disabled:opacity-60"
               >
-                {savingTeam ? t("创建中...", "Creating...") : t("立即开通账号 (写入 D1)", "Create Account (D1)")}
+                {savingTeam ? t("创建中...", "Creating...") : t("确认创建账号并应用勾选权限 (写入 D1)", "Create Account with Selected Permissions")}
               </button>
             </form>
 
-            <div className="mt-4 divide-y divide-[#edf1ee] text-xs">
-              {teamUsers.map((u) => (
-                <div key={u.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                  <div>
-                    <div className="font-bold text-[#143e34]">
-                      {u.displayName}{" "}
-                      <span className="ml-1 rounded-full bg-[#eef5f1] px-2 py-0.5 text-[10px] uppercase text-[#1b5a47]">{u.role}</span>
+            <div className="mt-5">
+              <div className="mb-2 text-xs font-bold text-[#143e34]">
+                {t(`已登记账号列表 (${teamUsers.length})`, `Registered Accounts (${teamUsers.length})`)}
+              </div>
+              <div className="divide-y divide-[#edf1ee] rounded-xl border border-[#e3eae5] text-xs">
+                {teamUsers.map((u) => {
+                  const isEditing = editingUserId === u.id;
+                  const statusLabel =
+                    u.status === "active"
+                      ? t("已授权登录", "Authorized")
+                      : u.status === "pending"
+                        ? t("待老板授权", "Pending")
+                        : t("已停用", "Disabled");
+                  const statusClass =
+                    u.status === "active"
+                      ? "bg-[#e4f3eb] text-[#1a6244]"
+                      : u.status === "pending"
+                        ? "bg-[#fef4db] text-[#8f6011]"
+                        : "bg-[#fdeee9] text-[#a53b2a]";
+                  const grantedSpecs = GRANTABLE_PERMISSIONS.filter((p) => u.permissions?.includes(p.key));
+
+                  return (
+                    <div key={u.id} className="p-3.5">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5 font-bold text-[#143e34]">
+                            <span>{u.displayName}</span>
+                            <span className="rounded-full bg-[#eef5f1] px-2 py-0.5 text-[10px] uppercase text-[#1b5a47]">{u.role}</span>
+                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusClass}`}>{statusLabel}</span>
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-[#6d7b75]">
+                            {u.username ? `@${u.username} · ` : ""}
+                            {u.email} {u.phone ? `· ${u.phone}` : ""}
+                          </div>
+                          <div className="mt-2 flex flex-wrap gap-1">
+                            {u.role === "owner" ? (
+                              <span className="rounded-md bg-[#fdf4df] px-2 py-0.5 text-[10px] font-semibold text-[#8c6115]">
+                                👑 {t("全部最高权限", "All Owner Permissions")}
+                              </span>
+                            ) : grantedSpecs.length > 0 ? (
+                              grantedSpecs.map((p) => (
+                                <span
+                                  key={p.key}
+                                  className="rounded-md border border-[#dce6e0] bg-[#f6faf7] px-2 py-0.5 text-[10px] font-medium text-[#224e3f]"
+                                >
+                                  ✓ {isZh ? p.zh : p.en}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="rounded-md bg-[#fdeee9] px-2 py-0.5 text-[10px] font-medium text-[#a53b2a]">
+                                {t("未勾选任何业务权限（仅基础工作台）", "No module permissions granted")}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {u.id !== user?.id && (
+                          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => (isEditing ? setEditingUserId(null) : startEditUser(u))}
+                              className="rounded-lg border border-[#143e34] bg-[#eef5f1] px-2.5 py-1 text-[11px] font-bold text-[#143e34] hover:bg-[#dfece5]"
+                            >
+                              {isEditing ? t("收起", "Close") : t("✎ 改权限/改密", "✎ Permissions")}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void toggleTeamUserStatus(u)}
+                              className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                                u.status === "active"
+                                  ? "border-[#e7c2ba] text-[#a53b2a] hover:bg-[#fff3f0]"
+                                  : "border-[#9bcab2] bg-[#e9f6ee] text-[#175e3e] hover:bg-[#daf0e3]"
+                              }`}
+                            >
+                              {u.status === "active" ? t("停用登录", "Revoke") : t("授权登录", "Authorize")}
+                            </button>
+                            {u.role !== "owner" && (
+                              <button
+                                type="button"
+                                onClick={() => void deleteTeamUser(u)}
+                                className="rounded-lg border border-[#e5d5d1] px-2 py-1 text-[11px] text-[#9b3d2c] hover:bg-[#fff3f0]"
+                              >
+                                {t("删除", "Del")}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {isEditing && (
+                        <form onSubmit={saveEditUser} className="mt-3 space-y-3 rounded-xl border border-[#cfdcd5] bg-[#f7faf8] p-3.5">
+                          <div className="grid gap-2 sm:grid-cols-4">
+                            <input
+                              required
+                              value={editUserForm.displayName}
+                              onChange={(e) => setEditUserForm({ ...editUserForm, displayName: e.target.value })}
+                              placeholder={t("姓名", "Name")}
+                              className="rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-1.5"
+                            />
+                            <input
+                              value={editUserForm.phone}
+                              onChange={(e) => setEditUserForm({ ...editUserForm, phone: e.target.value })}
+                              placeholder={t("手机号", "Phone")}
+                              className="rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-1.5"
+                            />
+                            <select
+                              value={editUserForm.role}
+                              onChange={(e) => {
+                                const nextRole = e.target.value as AppRole;
+                                setEditUserForm({
+                                  ...editUserForm,
+                                  role: nextRole,
+                                  permissions: defaultGrantablePermissionsForRole(nextRole),
+                                });
+                              }}
+                              className="rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-1.5"
+                            >
+                              <option value="sales">Sales / 销售顾问</option>
+                              <option value="installer">Installer / 安装师傅</option>
+                              <option value="factory">Factory / 合作工厂</option>
+                              <option value="customer">Customer / 客户</option>
+                              <option value="owner">Owner / 管理员</option>
+                            </select>
+                            <select
+                              value={editUserForm.status}
+                              onChange={(e) =>
+                                setEditUserForm({
+                                  ...editUserForm,
+                                  status: e.target.value as "active" | "pending" | "disabled",
+                                })
+                              }
+                              className="rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-1.5"
+                            >
+                              <option value="active">{t("✅ 允许登录", "✅ Authorized")}</option>
+                              <option value="pending">{t("🔒 待授权（禁登录）", "🔒 Pending")}</option>
+                              <option value="disabled">{t("⛔ 已停用（强制下线）", "⛔ Disabled")}</option>
+                            </select>
+                          </div>
+
+                          <input
+                            type="password"
+                            minLength={6}
+                            value={editUserForm.newPassword}
+                            onChange={(e) => setEditUserForm({ ...editUserForm, newPassword: e.target.value })}
+                            placeholder={t("重置密码（至少6位，留空则不修改密码）", "Reset password (min 6 chars, optional)")}
+                            className="w-full rounded-lg border border-[#d6ddd9] bg-white px-3 py-1.5"
+                          />
+
+                          {editUserForm.role !== "owner" && (
+                            <div>
+                              <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                                <span className="font-bold text-[#143e34]">
+                                  {t("勾选权限项", "Granted Permissions")} ({editUserForm.permissions.length}/{GRANTABLE_PERMISSIONS.length})
+                                </span>
+                                <div className="flex gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setEditUserForm({ ...editUserForm, permissions: GRANTABLE_PERMISSIONS.map((p) => p.key) })
+                                    }
+                                    className="rounded border border-[#d6ddd9] bg-white px-2 py-0.5 text-[#143e34]"
+                                  >
+                                    {t("全选", "All")}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditUserForm({ ...editUserForm, permissions: [] })}
+                                    className="rounded border border-[#d6ddd9] bg-white px-2 py-0.5 text-[#64736c]"
+                                  >
+                                    {t("清空", "None")}
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="grid gap-1.5 sm:grid-cols-2">
+                                {GRANTABLE_PERMISSIONS.map((perm) => {
+                                  const checked = editUserForm.permissions.includes(perm.key);
+                                  return (
+                                    <label
+                                      key={perm.key}
+                                      className={`flex cursor-pointer items-start gap-2 rounded-lg border px-2.5 py-1.5 ${
+                                        checked ? "border-[#143e34] bg-[#eef6f2]" : "border-[#e4eae6] bg-white"
+                                      }`}
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={() =>
+                                          setEditUserForm({
+                                            ...editUserForm,
+                                            permissions: togglePermissionInList(editUserForm.permissions, perm.key),
+                                          })
+                                        }
+                                        className="mt-0.5 h-3.5 w-3.5 accent-[#143e34]"
+                                      />
+                                      <div className="leading-tight">
+                                        <div className="font-bold text-[#143e34]">{isZh ? perm.zh : perm.en}</div>
+                                        <div className="text-[10px] text-[#64736c]">{isZh ? perm.descZh : perm.descEn}</div>
+                                      </div>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingUserId(null)}
+                              className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-1.5 text-[11px]"
+                            >
+                              {t("取消", "Cancel")}
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={savingEditUser}
+                              className="rounded-lg bg-[#143e34] px-4 py-1.5 text-[11px] font-bold text-white"
+                            >
+                              {savingEditUser ? t("保存中...", "Saving...") : t("保存权限设置", "Save Permissions")}
+                            </button>
+                          </div>
+                        </form>
+                      )}
                     </div>
-                    <div className="text-[11px] text-[#6d7b75]">
-                      {u.username ? `@${u.username} · ` : ""}
-                      {u.email} {u.phone ? `· ${u.phone}` : ""}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        u.status === "active" ? "bg-[#e4f3eb] text-[#1a6244]" : "bg-[#fdeee9] text-[#a53b2a]"
-                      }`}
-                    >
-                      {u.status}
-                    </span>
-                    {u.id !== user?.id && (
-                      <button
-                        type="button"
-                        onClick={() => void toggleTeamUserStatus(u)}
-                        className="rounded-lg border border-[#d6ddd9] px-2.5 py-1 text-[11px] font-semibold text-[#143e34] hover:bg-[#f2f6f4]"
-                      >
-                        {u.status === "active" ? t("停用", "Disable") : t("启用", "Enable")}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>

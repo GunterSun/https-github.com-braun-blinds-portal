@@ -30,12 +30,28 @@ export async function POST(request: NextRequest) {
   }
 
   const user = await findLoginUser(login);
-  const valid = Boolean(
+  const passwordMatches = Boolean(
     user &&
-      user.status === "active" &&
       normalizeRole(user.role) &&
       (await verifyPassword(password, user.passwordHash, user.passwordSalt)),
   );
+
+  if (user && passwordMatches && user.status !== "active") {
+    await writeAuditLog({
+      userId: user.id,
+      action: "login_blocked_inactive",
+      entityType: "app_user",
+      entityId: String(user.id),
+      details: { login, status: user.status },
+      ipAddress: clientIp(request),
+    });
+    return NextResponse.json(
+      { error: "该账号尚未获得老板登录授权或已被停用，请联系老板开通权限 / Account requires Owner approval" },
+      { status: 403 },
+    );
+  }
+
+  const valid = Boolean(user && user.status === "active" && passwordMatches);
 
   if (!valid || !user) {
     await writeAuditLog({

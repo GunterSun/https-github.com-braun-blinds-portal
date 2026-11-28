@@ -19,7 +19,8 @@ export async function GET() {
       preferredLocale: user.preferredLocale,
       role: user.role,
       customerId: user.customerId,
-      menus: visibleNavigation(user.role),
+      permissions: user.permissions,
+      menus: visibleNavigation(user.role, user.permissions),
     },
   });
 }
