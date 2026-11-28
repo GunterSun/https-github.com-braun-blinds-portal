@@ -175,7 +175,8 @@ export function findRemoteChannelOption(id?: string): RemoteChannelOption {
 }
 
 export const TECHNICAL_RESOURCES = {
-  corniceApp: "/cornice.html",
+  corniceApp: "/cornice",
+  corniceLegacyHtml: "/cornice.html",
   orderConverterApp: "/order-converter.html",
   photoMeasureApp: "/photo-measure-app.html",
   draperyTemplateXlsx: "/templates/客户模版Drapery Order Form 2026V1.xlsx",
@@ -504,13 +505,17 @@ export const STOREFRONT_CATEGORIES: CategorySpec[] = [
       { id: "partial-arch", labelEn: "Partial Arch (Center Arch · 1.2×)", labelZh: "Partial Arch · 局部拱形 (1.2×)", addPerUnit: 0 },
     ],
     controls: [
-      { id: "wall-bracket", labelEn: "Solid Top + Timber Frame + Heavy-Duty L-Brackets", labelZh: "实木顶板 + 木方框架 + 加厚 L 型安装角码", addPerUnit: 0 },
-      { id: "led-cove", labelEn: "Add Hidden LED Cove Channel (+$65)", labelZh: "预留隐藏式氛围灯带槽 (+$65)", addPerUnit: 65 },
+      { id: "wall-bracket", labelEn: "Solid Top + Timber Frame + Heavy-Duty L-Brackets", labelZh: "实木防尘顶板 + 木方框架 + 加厚 L 型角码", addPerUnit: 0 },
+      { id: "welt-piping", labelEn: "Add Self / Contrast Welt Piping (+$35)", labelZh: "加做同色/撞色包绳滚边 (+$35)", addPerUnit: 35 },
+      { id: "contrast-banding", labelEn: "Add Decorative Contrast Banding (+$45)", labelZh: "加做撞色织带饰边 (+$45)", addPerUnit: 45 },
+      { id: "nailhead-trim", labelEn: "Add Brass / Nickel Nailhead Trim (+$65)", labelZh: "加做复古黄铜/镍色铆钉 (+$65)", addPerUnit: 65 },
+      { id: "led-cove", labelEn: "Add Hidden LED Cove Channel (+$65)", labelZh: "预留隐藏式 LED 氛围灯带槽 (+$65)", addPerUnit: 65 },
     ],
     linings: [
-      { id: "depth-3.5", labelEn: "3.5\" Standard Depth (Single Shade)", labelZh: "3.5\" 标准深度（适配单层卷帘/罗马帘）", multiplier: 1.0 },
-      { id: "depth-6", labelEn: "6\" Return Depth (Single Drapery Track)", labelZh: "6\" 标准回转深度（适配单层布艺轨道）", multiplier: 1.0 },
-      { id: "depth-8", labelEn: "8\" Deep Return (Double / Motorized Tracks)", labelZh: "8\" 加厚深度（适配双层/电动轨道）", multiplier: 1.1 },
+      { id: "depth-3.5", labelEn: '3.5" Standard Depth (Single Shade · 1.0×)', labelZh: '3.5" 标准深度（适配单层卷帘/罗马帘 · 1.0×）', multiplier: 1.0 },
+      { id: "depth-6", labelEn: '6" Return Depth (Single Drapery Track · 1.0×)', labelZh: '6" 回转深度（适配单层布艺轨道 · 1.0×）', multiplier: 1.0 },
+      { id: "depth-8", labelEn: '8" Deep Return (Double / Motorized Tracks · 1.1×)', labelZh: '8" 加厚深度（适配双层/电动轨道 · 1.1×）', multiplier: 1.1 },
+      { id: "depth-9.5", labelEn: '9.5" Extra-Deep Return (Dual Motorized + LED · 1.2×)', labelZh: '9.5" 超深回转（双电动轨+灯槽 · 1.2×）', multiplier: 1.2 },
     ],
   },
 ];
@@ -644,6 +649,16 @@ export function calculateConfiguredWindow(input: ConfigCalculationInput): Config
       level: "info",
       en: "Sliding door tip: Standard drapery track extends +10\" past glass width (5\" each side) for stack-back.",
       zh: "推拉门防呆提示：常规窗帘轨道宽度建议比玻璃门框加宽 10 英寸（左右各多 5 英寸）以留出叠布空间。",
+    });
+  }
+
+  if (input.categoryKey === "cornice" && width > 96) {
+    const pcs = width > 168 ? 3 : 2;
+    const brackets = Math.max(2, Math.ceil(width / 30) + 1);
+    issues.push({
+      level: "warning",
+      en: `Oversize cornice (${width}" > 96"): Auto-flagged as ${pcs}-Piece Splice with concealed steel joiners & ${brackets} heavy-duty L-brackets.`,
+      zh: `超长窗帘盒提示（${width}" > 96"）：建议【${pcs} 段拼接 + 隐藏铁片连接】，标配 ${brackets} 个加厚 L 型角码，节省跨境超长运费。`,
     });
   }
 

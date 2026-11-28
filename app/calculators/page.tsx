@@ -41,12 +41,12 @@ const tools = [
   },
   {
     key: "cornice",
-    tag: "DRAWING & QUOTE TOOL",
-    title: "高定窗帘盒出图报价器",
-    en: "Custom Cornice Drawing Studio",
-    desc: "输入宽、高、回弯深度与包布款式，自动绘制窗帘盒尺寸标注图并核算报价。",
-    href: "/cornice.html",
-    highlight: false,
+    tag: "NEW · CAD & ERP SYNC",
+    title: "软包窗帘盒出图与下单中心",
+    en: "Upholstered Cornice Drawing & ERP Studio",
+    desc: "7 大官方造型实时生成正视+侧剖图纸，自动核算内净深、超长拼接、角码数与用布码数，一键写入云端零售/批发订单。",
+    href: "/cornice",
+    highlight: true,
   },
   {
     key: "converter",

@@ -417,8 +417,8 @@ export default function HomePage() {
                   img: "/media/showcase/studio-render-2.jpg",
                   title: t("Upholstered Cornice Box (7 Profiles)", "软包窗帘盒（7 款造型出图）"),
                   desc: t("Linear, Arch, Casual, Deco, Wide Scallop, Scallop & Partial Arch with live production drawing tool.", "支持直线、拱形、休闲凹口、阶梯、波浪等 7 大造型，在线实时出正/侧视图并核算报价。"),
-                  extraHref: "/cornice.html",
-                  extraLabel: t("Cornice Tool ↗", "窗帘盒工具 ↗"),
+                  extraHref: "/cornice",
+                  extraLabel: t("Cornice Studio ↗", "窗帘盒出图中心 ↗"),
                 },
               ] as const
             ).map((card) => (

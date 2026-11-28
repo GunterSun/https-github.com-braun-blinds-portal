@@ -74,6 +74,16 @@ export const UNIFIED_MODULES: UnifiedModule[] = [
     status: "available",
   },
   {
+    key: "cornice-studio",
+    zh: "软包窗帘盒出图与下单中心",
+    en: "Upholstered Cornice Studio",
+    descriptionZh: "7 款官方软包窗帘盒参数化正视/侧剖出图、内净深/拼接/用布算料、工厂加工单与一键写入云端 ERP 订单。",
+    descriptionEn: "7 cornice profiles with live CAD front/side drawings, splice/clearance/yardage math, factory PO & direct ERP order sync.",
+    href: "/cornice",
+    roles: ["owner", "sales", "factory", "customer"],
+    status: "available",
+  },
+  {
     key: "resources",
     zh: "产品、面料与五金主库",
     en: "Catalog, Fabrics & Hardware",

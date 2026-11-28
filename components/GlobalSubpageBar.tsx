@@ -8,6 +8,7 @@ const HIDDEN_PREFIXES = ["/sign-invoice", "/pay", "/payment", "/accept-customer-
 
 const STAFF_LINKS = [
   { href: "/trade", label: "批发批单", accent: true },
+  { href: "/cornice", label: "窗帘盒" },
   { href: "/orders", label: "订单" },
   { href: "/invoices", label: "Invoice 签名" },
   { href: "/customers", label: "客户" },

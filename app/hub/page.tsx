@@ -29,7 +29,7 @@ type GroupKey = "all" | "core" | "orders" | "supply" | "tools";
 
 function groupForModule(m: UnifiedModule): Exclude<GroupKey, "all"> {
   if (["erp-hub", "trade-portal", "public-storefront", "customer-portal"].includes(m.key)) return "core";
-  if (["invoice-signatures", "calculators", "resources"].includes(m.key)) return "orders";
+  if (["invoice-signatures", "cornice-studio", "calculators", "resources"].includes(m.key)) return "orders";
   if (["smart-measure", "factories", "logistics-companies", "installation"].includes(m.key)) return "supply";
   return "tools";
 }
@@ -79,8 +79,8 @@ export default function UnifiedHubPage() {
       if (m.key === "invoice-signatures") {
         return has("orders.edit") || has("orders.create") || has("payments.manage") || has("finance.view");
       }
-      if (m.key === "calculators") {
-        return user.role === "customer" || has("pricing.view.wholesale") || has("orders.create");
+      if (m.key === "calculators" || m.key === "cornice-studio") {
+        return user.role === "customer" || has("pricing.view.wholesale") || has("orders.create") || has("factory.update");
       }
       if (m.key === "resources") {
         return has("catalog.manage") || has("pricing.view.wholesale");

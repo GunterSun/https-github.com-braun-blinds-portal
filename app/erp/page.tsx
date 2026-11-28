@@ -1970,11 +1970,11 @@ ${
                   <div className="mt-1 text-xs text-[#64736c]">{t("管理中国货代、中美专线与美国本地快递", "Manage China forwarders & US carriers")}</div>
                 </a>
                 <a
-                  href="/measure"
+                  href="/cornice"
                   className="rounded-xl border border-[#e3eae6] bg-[#f8faf8] p-4 transition hover:border-[#143e34] hover:bg-[#eef5f1]"
                 >
-                  <div className="text-sm font-bold text-[#143e34]">📐 {t("现场测量与拍照", "Smart & Photo Measure")}</div>
-                  <div className="mt-1 text-xs text-[#64736c]">{t("三点精准尺寸、拍照标注与草图", "Three-point measure, photo markup & sketch")}</div>
+                  <div className="text-sm font-bold text-[#143e34]">📐 {t("软包窗帘盒出图中心", "Cornice CAD & Order Studio")}</div>
+                  <div className="mt-1 text-xs text-[#64736c]">{t("7 款造型出图、拼接/用布算料直写订单", "7 profiles, splice/yardage & ERP sync")}</div>
                 </a>
                 <a
                   href="/installations"
