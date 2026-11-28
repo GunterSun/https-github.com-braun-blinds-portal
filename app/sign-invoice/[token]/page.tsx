@@ -1,10 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { PointerEvent, use, useEffect, useRef, useState } from "react";
-import { signaturePointsToSvgPath } from "@/components/OrderSignaturePanel";
+import { use, useEffect, useState } from "react";
+import {
+  buildTypedSignaturePoints,
+  SignatureCanvasBox,
+  signaturePointsToSvgPath,
+  type SignaturePoint,
+} from "@/components/OrderSignaturePanel";
 
-type Point = { x: number; y: number; move: boolean };
 type InvoiceLine = {
   productType?: string;
   style?: string;
@@ -56,12 +60,11 @@ type Data = {
 
 export default function SignInvoicePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const drawing = useRef(false);
   const [data, setData] = useState<Data | null>(null);
-  const [points, setPoints] = useState<Point[]>([]);
+  const [points, setPoints] = useState<SignaturePoint[]>([]);
+  const [signMode, setSignMode] = useState<"draw" | "type">("draw");
   const [name, setName] = useState("");
-  const [consent, setConsent] = useState(false);
+  const [consent, setConsent] = useState(true);
   const [declineMode, setDeclineMode] = useState(false);
   const [declineReason, setDeclineReason] = useState("");
   const [error, setError] = useState("");
@@ -85,44 +88,27 @@ export default function SignInvoicePage({ params }: { params: Promise<{ token: s
       .catch((e) => setError(e instanceof Error ? e.message : "签名链接无效"));
   }, [token]);
 
-  useEffect(() => {
-    const c = canvas.current;
-    if (!c) return;
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
-    ctx.clearRect(0, 0, c.width, c.height);
-    ctx.lineWidth = 2.8;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "#143e34";
-    ctx.beginPath();
-    points.forEach((p, idx) => (p.move || idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-    ctx.stroke();
-  }, [points]);
-
-  const pos = (e: PointerEvent<HTMLCanvasElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    return {
-      x: ((e.clientX - r.left) * e.currentTarget.width) / r.width,
-      y: ((e.clientY - r.top) * e.currentTarget.height) / r.height,
-    };
-  };
-
-  const down = (e: PointerEvent<HTMLCanvasElement>) => {
-    drawing.current = true;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setPoints((v) => [...v, { ...pos(e), move: true }]);
-  };
-
-  const move = (e: PointerEvent<HTMLCanvasElement>) => {
-    if (drawing.current) setPoints((v) => [...v, { ...pos(e), move: false }]);
-  };
-
   const submit = async (action: "sign" | "decline" = "sign") => {
     setError("");
     if (action === "decline" && !declineReason.trim()) {
       setError("请填写拒签原因 / Please enter a reason for declining.");
       return;
+    }
+    const cleanName = name.trim();
+    const effectivePoints = signMode === "type" ? buildTypedSignaturePoints(cleanName) : points;
+    if (action === "sign") {
+      if (!cleanName) {
+        setError("请填写签署人全名 / Please enter your full name.");
+        return;
+      }
+      if (!consent) {
+        setError("请勾选同意定制条款 / Please check the agreement checkbox.");
+        return;
+      }
+      if (effectivePoints.length < 2) {
+        setError("请在签名框内手写签名，或切换到「打字生成签名」 / Please draw your signature or switch to Type to Sign.");
+        return;
+      }
     }
     setSaving(true);
     try {
@@ -131,9 +117,9 @@ export default function SignInvoicePage({ params }: { params: Promise<{ token: s
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action,
-          signerName: name,
+          signerName: cleanName,
           consent,
-          points,
+          points: effectivePoints,
           reason: action === "decline" ? declineReason.trim() : "",
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
@@ -389,22 +375,39 @@ export default function SignInvoicePage({ params }: { params: Promise<{ token: s
               </label>
 
               <div>
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-[#143e34]">手写签名 / Signature Canvas (Mouse or Finger) *</span>
-                  <button type="button" onClick={() => setPoints([])} className="text-[11px] font-bold text-[#9b7630] hover:underline">
-                    清除重写 / Clear
-                  </button>
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex rounded-lg border border-[#d6ddd9] bg-[#f8faf8] p-0.5 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setSignMode("draw")}
+                      className={`rounded-md px-3 py-1 ${signMode === "draw" ? "bg-[#143e34] text-white" : "text-[#4a5c55]"}`}
+                    >
+                      ✍ 手写签名 / Draw
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSignMode("type")}
+                      className={`rounded-md px-3 py-1 ${signMode === "type" ? "bg-[#143e34] text-white" : "text-[#4a5c55]"}`}
+                    >
+                      ⌨️ 打字生成签名 / Type to Sign
+                    </button>
+                  </div>
+                  {signMode === "draw" && (
+                    <button type="button" onClick={() => setPoints([])} className="text-[11px] font-bold text-[#9b7630] hover:underline">
+                      清除重写 / Clear
+                    </button>
+                  )}
                 </div>
-                <canvas
-                  ref={canvas}
-                  width={720}
-                  height={220}
-                  onPointerDown={down}
-                  onPointerMove={move}
-                  onPointerUp={() => (drawing.current = false)}
-                  onPointerCancel={() => (drawing.current = false)}
-                  className="mt-1.5 h-48 w-full cursor-crosshair touch-none rounded-2xl border-2 border-dashed border-[#b9c8c0] bg-[#fbfcfb]"
-                />
+                {signMode === "draw" ? (
+                  <SignatureCanvasBox points={points} setPoints={setPoints} heightClass="h-48" />
+                ) : (
+                  <div className="flex h-32 flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#b9c8c0] bg-[#fbfcfb] px-4 text-center">
+                    <div className="font-serif text-3xl italic tracking-wide text-[#143e34]">
+                      {name.trim() || "请在上方输入姓名预览电子签名 / Type name above"}
+                    </div>
+                    <div className="mt-1 text-[11px] text-[#64736c]">点击下方确认按钮即以法定电子签名存证</div>
+                  </div>
+                )}
               </div>
 
               <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#e3eae6] bg-[#f8faf8] p-3 text-xs text-[#31453e]">

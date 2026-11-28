@@ -5,14 +5,16 @@ import { customerContacts, customerSequences, customers } from "@/db/schema";
 import { orders, unifiedOrderAssignments } from "@/db/order-schema";
 import { cleanText, normalizeEmail, normalizePhone } from "@/lib/customer-access";
 import { getCurrentAppUser, writeAuditLog } from "@/lib/v4-auth";
-import { hasPermission } from "@/lib/permissions";
+import { userHasPermission } from "@/lib/permissions";
 
 const CUSTOMER_TYPES = new Set(["retail", "wholesale", "designer", "contractor", "commercial", "other"]);
 
 export async function GET(request: NextRequest) {
   const user = await getCurrentAppUser();
   if (!user) return NextResponse.json({ error: "请先登录 / Authentication required" }, { status: 401 });
-  if (!hasPermission(user.role, "customers.view")) return NextResponse.json({ error: "无权查看客户" }, { status: 403 });
+  if (!userHasPermission(user, "customers.view") && !userHasPermission(user, "customers.manage")) {
+    return NextResponse.json({ error: "无权查看客户" }, { status: 403 });
+  }
   const page = positive(request.nextUrl.searchParams.get("page"), 1);
   const pageSize = Math.min(positive(request.nextUrl.searchParams.get("pageSize"), 25), 100);
   const q = cleanText(request.nextUrl.searchParams.get("q"), 120);
@@ -40,13 +42,15 @@ export async function GET(request: NextRequest) {
     .limit(pageSize).offset((page - 1) * pageSize);
   const totals = await db.select({ total: count() }).from(customers).where(where);
   return NextResponse.json({ customers: rows, page, pageSize, total: Number(totals[0]?.total || 0),
-    capabilities: { create: hasPermission(user.role, "customers.manage") } });
+    capabilities: { create: userHasPermission(user, "customers.manage") } });
 }
 
 export async function POST(request: NextRequest) {
   const user = await getCurrentAppUser();
   if (!user) return NextResponse.json({ error: "请先登录 / Authentication required" }, { status: 401 });
-  if (!hasPermission(user.role, "customers.manage")) return NextResponse.json({ error: "无权创建客户" }, { status: 403 });
+  if (!userHasPermission(user, "customers.manage") && !userHasPermission(user, "orders.create")) {
+    return NextResponse.json({ error: "无权创建客户" }, { status: 403 });
+  }
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return NextResponse.json({ error: "请求格式无效" }, { status: 400 }); }
   const displayName = cleanText(body.displayName, 160);

@@ -12,7 +12,10 @@ export type OrderAccessUser = {
 };
 
 export function normalizeUnifiedOrderNumber(value: unknown) {
-  const match = decodeURIComponent(String(value ?? "")).trim().toUpperCase().match(/^(?:CWF\s*)?(\d{5})$/);
+  const match = decodeURIComponent(String(value ?? ""))
+    .trim()
+    .toUpperCase()
+    .match(/^(?:[A-Z]{1,6}[-\s]*)?(\d{5})$/);
   return match?.[1] || "";
 }
 

@@ -207,31 +207,98 @@ export async function POST(request: NextRequest, context: { params: Promise<{ or
 
   const now = new Date().toISOString();
 
-  // Revoke any open pending/viewed signature requests for this order before issuing a fresh link or in-person sign
-  await db
-    .update(invoiceSignatureRequests)
-    .set({ status: "revoked", revokedAt: now })
-    .where(
-      and(
-        eq(invoiceSignatureRequests.invoiceNumber, order.orderNumber),
-        inArray(invoiceSignatureRequests.status, ["pending", "viewed"]),
-      ),
-    );
+  try {
+    // Revoke any open pending/viewed signature requests for this order before issuing a fresh link or in-person sign
+    await db
+      .update(invoiceSignatureRequests)
+      .set({ status: "revoked", revokedAt: now })
+      .where(
+        and(
+          eq(invoiceSignatureRequests.invoiceNumber, order.orderNumber),
+          inArray(invoiceSignatureRequests.status, ["pending", "viewed"]),
+        ),
+      );
 
-  const token = hex(crypto.getRandomValues(new Uint8Array(32)));
-  const tokenHash = await sha256(token);
-  const idempotencyKey = `ord-${order.orderNumber}-${crypto.randomUUID()}`;
-  const expiresAt = new Date(Date.now() + 7 * 86400_000).toISOString();
+    const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+    const tokenHash = await sha256(token);
+    const idempotencyKey = `ord-${order.orderNumber}-${crypto.randomUUID()}`;
+    const expiresAt = new Date(Date.now() + 7 * 86400_000).toISOString();
 
-  if (mode === "in_person") {
-    const signerName = String(body.signerName || "").replace(/\s+/g, " ").trim().slice(0, 160);
-    const points = Array.isArray(body.points) ? body.points : [];
-    if (!signerName || body.consent !== true || points.length < 2 || points.length > 5000) {
-      return NextResponse.json({ error: "请填写客户姓名、勾选同意条款并完成手写签名" }, { status: 400 });
-    }
-    const pointsJson = JSON.stringify(points);
-    if (pointsJson.length > 150_000) {
-      return NextResponse.json({ error: "签名笔画过多，请清除后重新签字" }, { status: 413 });
+    if (mode === "in_person") {
+      const signerName = String(body.signerName || "").replace(/\s+/g, " ").trim().slice(0, 160);
+      const points = Array.isArray(body.points) ? body.points : [];
+      if (!signerName || body.consent !== true || points.length < 2 || points.length > 5000) {
+        return NextResponse.json({ error: "请填写客户姓名、勾选同意条款并完成签名" }, { status: 400 });
+      }
+      const pointsJson = JSON.stringify(points);
+      if (pointsJson.length > 150_000) {
+        return NextResponse.json({ error: "签名笔画过多，请清除后重新签字" }, { status: 413 });
+      }
+
+      const createdReq = await db
+        .insert(invoiceSignatureRequests)
+        .values({
+          invoiceVersionId: version[0].id,
+          invoiceNumber: order.orderNumber,
+          signerEmail,
+          tokenHash,
+          idempotencyKey,
+          status: "signed",
+          expiresAt,
+          viewedAt: now,
+          signedAt: now,
+          createdBy: user.id,
+        })
+        .returning();
+
+      const verificationCode = crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase();
+      const ipHash = await sha256(request.headers.get("cf-connecting-ip") || "");
+      const uaHash = await sha256(request.headers.get("user-agent") || "");
+
+      const createdSig = await db
+        .insert(invoiceSignatures)
+        .values({
+          requestId: createdReq[0].id,
+          invoiceVersionId: version[0].id,
+          signerName,
+          signerEmail,
+          signaturePointsJson: pointsJson,
+          consentTextVersion: "v2-order-in-person",
+          signedAtUtc: now,
+          timezone: String(body.timezone || "America/Los_Angeles").slice(0, 80),
+          documentSha256,
+          verificationCode,
+          ipAddressHash: ipHash,
+          userAgentHash: uaHash,
+        })
+        .returning();
+
+      await db.insert(invoiceSignatureEvents).values({
+        requestId: createdReq[0].id,
+        eventType: "signed",
+        actorType: "customer_in_person",
+        actorId: String(user.id),
+        metadataJson: JSON.stringify({ verificationCode, documentSha256, orderType }),
+      });
+
+      if (order.status === "draft" || order.status === "quoted") {
+        await db
+          .update(orders)
+          .set({ status: "confirmed", updatedAt: now })
+          .where(eq(orders.id, order.id));
+      }
+
+      return NextResponse.json(
+        {
+          ok: true,
+          mode: "in_person",
+          status: "signed",
+          verificationCode,
+          signedAt: now,
+          signature: createdSig[0],
+        },
+        { status: 201 },
+      );
     }
 
     const createdReq = await db
@@ -242,97 +309,35 @@ export async function POST(request: NextRequest, context: { params: Promise<{ or
         signerEmail,
         tokenHash,
         idempotencyKey,
-        status: "signed",
+        status: "pending",
         expiresAt,
-        viewedAt: now,
-        signedAt: now,
         createdBy: user.id,
       })
-      .returning();
-
-    const verificationCode = crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase();
-    const ipHash = await sha256(request.headers.get("cf-connecting-ip") || "");
-    const uaHash = await sha256(request.headers.get("user-agent") || "");
-
-    const createdSig = await db
-      .insert(invoiceSignatures)
-      .values({
-        requestId: createdReq[0].id,
-        invoiceVersionId: version[0].id,
-        signerName,
-        signerEmail,
-        signaturePointsJson: pointsJson,
-        consentTextVersion: "v2-order-in-person",
-        signedAtUtc: now,
-        timezone: String(body.timezone || "America/Los_Angeles").slice(0, 80),
-        documentSha256,
-        verificationCode,
-        ipAddressHash: ipHash,
-        userAgentHash: uaHash,
-      })
-      .returning();
+      .returning({ id: invoiceSignatureRequests.id, status: invoiceSignatureRequests.status });
 
     await db.insert(invoiceSignatureEvents).values({
       requestId: createdReq[0].id,
-      eventType: "signed",
-      actorType: "customer_in_person",
+      eventType: "created",
+      actorType: "app_user",
       actorId: String(user.id),
-      metadataJson: JSON.stringify({ verificationCode, documentSha256, orderType }),
+      metadataJson: JSON.stringify({ invoiceNumber: order.orderNumber, orderType, version: version[0].version, documentSha256 }),
     });
-
-    // Advance draft/quoted order automatically to confirmed once customer signs!
-    if (order.status === "draft" || order.status === "quoted") {
-      await db
-        .update(orders)
-        .set({ status: "confirmed", updatedAt: now })
-        .where(eq(orders.id, order.id));
-    }
 
     return NextResponse.json(
       {
         ok: true,
-        mode: "in_person",
-        status: "signed",
-        verificationCode,
-        signedAt: now,
-        signature: createdSig[0],
+        mode: "link",
+        request: { ...createdReq[0], signerEmail, expiresAt, invoiceVersion: version[0].version, documentSha256 },
+        signaturePath: `/sign-invoice/${token}`,
       },
       { status: 201 },
     );
+  } catch (err) {
+    return NextResponse.json(
+      { error: `签字保存失败：${err instanceof Error ? err.message : "数据库写入异常"}` },
+      { status: 500 },
+    );
   }
-
-  // Remote signature link mode
-  const createdReq = await db
-    .insert(invoiceSignatureRequests)
-    .values({
-      invoiceVersionId: version[0].id,
-      invoiceNumber: order.orderNumber,
-      signerEmail,
-      tokenHash,
-      idempotencyKey,
-      status: "pending",
-      expiresAt,
-      createdBy: user.id,
-    })
-    .returning({ id: invoiceSignatureRequests.id, status: invoiceSignatureRequests.status });
-
-  await db.insert(invoiceSignatureEvents).values({
-    requestId: createdReq[0].id,
-    eventType: "created",
-    actorType: "app_user",
-    actorId: String(user.id),
-    metadataJson: JSON.stringify({ invoiceNumber: order.orderNumber, orderType, version: version[0].version, documentSha256 }),
-  });
-
-  return NextResponse.json(
-    {
-      ok: true,
-      mode: "link",
-      request: { ...createdReq[0], signerEmail, expiresAt, invoiceVersion: version[0].version, documentSha256 },
-      signaturePath: `/sign-invoice/${token}`,
-    },
-    { status: 201 },
-  );
 }
 
 export async function DELETE(_request: NextRequest, context: { params: Promise<{ orderNumber: string }> }) {
@@ -358,3 +363,4 @@ export async function DELETE(_request: NextRequest, context: { params: Promise<{
     );
   return NextResponse.json({ ok: true });
 }
+

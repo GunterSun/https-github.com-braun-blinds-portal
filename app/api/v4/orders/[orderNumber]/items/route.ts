@@ -2,14 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { orderItems } from "@/db/order-schema";
 import { getCurrentAppUser, writeAuditLog } from "@/lib/v4-auth";
-import { hasPermission } from "@/lib/permissions";
+import { userHasPermission } from "@/lib/permissions";
 import { findAccessibleOrder, recalculateOrderTotals } from "@/lib/order-access";
 import { canEditOrderItems, parseOrderItem } from "@/lib/order-items";
 
 export async function POST(request: NextRequest, context: { params: Promise<{ orderNumber: string }> }) {
   const user = await getCurrentAppUser();
   if (!user) return NextResponse.json({ error: "请先登录 / Authentication required" }, { status: 401 });
-  if (!hasPermission(user.role, "orders.edit")) return NextResponse.json({ error: "无权修改订单" }, { status: 403 });
+  if (!userHasPermission(user, "orders.edit") && !userHasPermission(user, "orders.create")) {
+    return NextResponse.json({ error: "无权修改订单" }, { status: 403 });
+  }
   const order = await findAccessibleOrder((await context.params).orderNumber, user);
   if (!order) return NextResponse.json({ error: "未找到订单 / Order not found" }, { status: 404 });
   if (!canEditOrderItems(order.status)) return NextResponse.json({ error: "订单确认后必须通过版本或调整流程修改产品" }, { status: 409 });

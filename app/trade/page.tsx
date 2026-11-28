@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
+  buildTypedSignaturePoints,
   SignatureCanvasBox,
   signaturePointsToSvgPath,
   type SignaturePoint,
@@ -78,8 +79,8 @@ function makeBlankRow(index: number): GridWindowRow {
     remoteId: "none",
     remoteChannel: "unassigned",
     hubId: "none",
-    width: 0,
-    height: 0,
+    width: 60,
+    height: 84,
     depth: 3,
     mount: "Outside",
     panels: "Pair (Split)",
@@ -184,6 +185,7 @@ export default function TradeWholesalePortalPage() {
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState("");
   const [tradeSigOpen, setTradeSigOpen] = useState(false);
+  const [tradeSigMode, setTradeSigMode] = useState<"draw" | "type">("draw");
   const [tradeSignerName, setTradeSignerName] = useState("");
   const [tradeSigConsent, setTradeSigConsent] = useState(true);
   const [tradeSigPoints, setTradeSigPoints] = useState<SignaturePoint[]>([]);
@@ -373,16 +375,18 @@ export default function TradeWholesalePortalPage() {
       let cloudOrderNumber = "";
       if (signedInEmail) {
         try {
-          // 1. Find or create customer in V4 D1
+          // 1. Find or create customer in V4 D1 (match by company name OR generated email so repeat orders never 409)
           const cleanCompany = dealerCompany.trim() || "Trade Dealer";
           const dealerEmail = `${cleanCompany.toLowerCase().replace(/[^a-z0-9]/g, "") || "dealer"}@trade.braunblinds.local`;
           let customerId: number | null = null;
-          const existingCustRes = await fetch(`/api/v4/customers?q=${encodeURIComponent(cleanCompany)}&pageSize=5`, { cache: "no-store" });
+          const existingCustRes = await fetch(`/api/v4/customers?q=${encodeURIComponent(dealerEmail)}&pageSize=10`, { cache: "no-store" });
           if (existingCustRes.ok) {
             const cList = await existingCustRes.json();
             const match = Array.isArray(cList?.customers)
-              ? cList.customers.find((c: { companyName?: string; displayName?: string }) =>
-                  (c.companyName || c.displayName || "").toLowerCase() === cleanCompany.toLowerCase(),
+              ? cList.customers.find(
+                  (c: { email?: string; companyName?: string; displayName?: string }) =>
+                    (c.email || "").toLowerCase() === dealerEmail.toLowerCase() ||
+                    (c.companyName || c.displayName || "").toLowerCase() === cleanCompany.toLowerCase(),
                 )
               : null;
             if (match?.id) customerId = match.id;
@@ -395,7 +399,7 @@ export default function TradeWholesalePortalPage() {
                 displayName: cleanCompany,
                 companyName: cleanCompany,
                 contactName: dealerContact || cleanCompany,
-                email: dealerEmail,
+                email: `${cleanCompany.toLowerCase().replace(/[^a-z0-9]/g, "") || "dealer"}.${Date.now().toString().slice(-4)}@trade.braunblinds.local`,
                 customerType: "wholesale",
                 confirmCreate: true,
               }),
@@ -466,10 +470,12 @@ export default function TradeWholesalePortalPage() {
                   });
                 }
                 syncedToCloud = true;
-                // If customer/dealer signed on the pad, persist e-signature immediately to D1
+                // If customer/dealer signed on the pad (drawn OR typed), persist e-signature immediately to D1
                 let signedInPerson = false;
                 let sigCode = "";
-                if (tradeSigPoints.length >= 2 && tradeSignerName.trim() && tradeSigConsent) {
+                const effectiveTradePts =
+                  tradeSigMode === "type" ? buildTypedSignaturePoints(tradeSignerName) : tradeSigPoints;
+                if (effectiveTradePts.length >= 2 && tradeSignerName.trim() && tradeSigConsent) {
                   const sigRes = await fetch(`/api/v4/orders/${encodeURIComponent(cloudOrderNumber)}/signature`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
@@ -478,7 +484,7 @@ export default function TradeWholesalePortalPage() {
                       signerName: tradeSignerName.trim(),
                       signerEmail: dealerEmail,
                       consent: true,
-                      points: tradeSigPoints,
+                      points: effectiveTradePts,
                       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                     }),
                   });
@@ -1469,21 +1475,47 @@ export default function TradeWholesalePortalPage() {
                 {tradeSigOpen && (
                   <div className="mt-3 space-y-2.5 rounded-xl border border-[#dce4df] bg-white p-3.5 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <input
-                        value={tradeSignerName}
-                        onChange={(e) => setTradeSignerName(e.target.value)}
-                        placeholder={t("Authorized Signer Full Name *", "客户 / 经销商签字人姓名 *")}
-                        className="min-w-[220px] flex-1 rounded-lg border border-[#cfd7d2] px-3 py-2 text-xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setTradeSigPoints([])}
-                        className="rounded-lg border border-[#d6ddd9] px-3 py-1.5 text-[11px] font-semibold text-[#9b7630] hover:bg-[#faf8f4]"
-                      >
-                        {t("Clear Signature", "清除重写")}
-                      </button>
+                      <div className="inline-flex rounded-lg border border-[#d6ddd9] bg-[#f8faf8] p-0.5 text-[11px] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => setTradeSigMode("draw")}
+                          className={`rounded-md px-2.5 py-1 ${tradeSigMode === "draw" ? "bg-[#143e34] text-white" : "text-[#4a5c55]"}`}
+                        >
+                          ✍ {t("Draw", "手写签名")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTradeSigMode("type")}
+                          className={`rounded-md px-2.5 py-1 ${tradeSigMode === "type" ? "bg-[#143e34] text-white" : "text-[#4a5c55]"}`}
+                        >
+                          ⌨️ {t("Type to Sign", "打字生成签名")}
+                        </button>
+                      </div>
+                      {tradeSigMode === "draw" && (
+                        <button
+                          type="button"
+                          onClick={() => setTradeSigPoints([])}
+                          className="rounded-lg border border-[#d6ddd9] px-3 py-1 text-[11px] font-semibold text-[#9b7630] hover:bg-[#faf8f4]"
+                        >
+                          {t("Clear Signature", "清除重写")}
+                        </button>
+                      )}
                     </div>
-                    <SignatureCanvasBox points={tradeSigPoints} setPoints={setTradeSigPoints} heightClass="h-32" />
+                    <input
+                      value={tradeSignerName}
+                      onChange={(e) => setTradeSignerName(e.target.value)}
+                      placeholder={t("Authorized Signer Full Name *", "客户 / 经销商签字人姓名 *")}
+                      className="w-full rounded-lg border border-[#cfd7d2] px-3 py-2 text-xs"
+                    />
+                    {tradeSigMode === "draw" ? (
+                      <SignatureCanvasBox points={tradeSigPoints} setPoints={setTradeSigPoints} heightClass="h-36" />
+                    ) : (
+                      <div className="flex h-24 flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#a6bbb0] bg-[#fafcfb] px-4 text-center">
+                        <div className="font-serif text-2xl italic text-[#143e34]">
+                          {tradeSignerName.trim() || t("Type signer name above", "请在上方输入签字人姓名")}
+                        </div>
+                      </div>
+                    )}
                     <label className="flex cursor-pointer items-start gap-2 text-[11px] text-[#354b42]">
                       <input
                         type="checkbox"
@@ -1806,18 +1838,22 @@ export default function TradeWholesalePortalPage() {
                   <div className="text-[10px] font-bold uppercase tracking-wider text-[#64736c]">
                     {t("Client Approval & Signature", "客户确认签名")}
                   </div>
-                  {tradeSigPoints.length >= 2 ? (
+                  {tradeSigPoints.length >= 2 || (tradeSigMode === "type" && tradeSignerName.trim()) ? (
                     <div className="mt-2 rounded-xl border border-[#d6e0da] bg-[#fafcfb] p-2.5">
-                      <svg viewBox="0 0 720 220" className="h-14 w-48">
-                        <path
-                          d={signaturePointsToSvgPath(JSON.stringify(tradeSigPoints))}
-                          fill="none"
-                          stroke="#143e34"
-                          strokeWidth="4.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
+                      {tradeSigMode === "type" && tradeSignerName.trim() ? (
+                        <div className="py-2 font-serif text-2xl italic text-[#143e34]">{tradeSignerName.trim()}</div>
+                      ) : (
+                        <svg viewBox="0 0 720 220" className="h-14 w-48">
+                          <path
+                            d={signaturePointsToSvgPath(JSON.stringify(tradeSigPoints))}
+                            fill="none"
+                            stroke="#143e34"
+                            strokeWidth="4.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      )}
                       <div className="mt-1 text-[11px] font-bold text-[#143e34]">
                         {tradeSignerName || dealerContact || "Authorized Signer"} · {new Date().toISOString().slice(0, 10)}
                       </div>

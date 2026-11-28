@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { OrderSignaturePanel } from "@/components/OrderSignaturePanel";
 import { paymentBadge } from "@/lib/erp-ui-helpers";
 
 type SignatureRequest = {
@@ -51,6 +52,11 @@ const statusText: Record<string, { label: string; cls: string }> = {
   revoked: { label: "已撤销", cls: "bg-[#f1ece8] text-[#7a4b3a]" },
 };
 
+function safeRandomKey() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return `key-${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
+
 export default function InvoicesPage() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [query, setQuery] = useState("");
@@ -60,6 +66,23 @@ export default function InvoicesPage() {
   const [working, setWorking] = useState<string | null>(null);
   const [links, setLinks] = useState<Record<string, LinkRecord>>({});
   const [message, setMessage] = useState("");
+
+  // Modal to sign any invoice right on this page
+  const [signingOrderNumber, setSigningOrderNumber] = useState<string | null>(null);
+
+  // Quick Create Retail / Wholesale Invoice & Sign modal
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickSaving, setQuickSaving] = useState(false);
+  const [quickForm, setQuickForm] = useState({
+    orderType: "SO" as "SO" | "WH",
+    customerName: "",
+    customerEmail: "",
+    customerPhone: "",
+    projectName: "",
+    projectAddress: "",
+    description: "Custom Window Treatments / 定制窗帘",
+    amount: "",
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -124,7 +147,7 @@ export default function InvoicesPage() {
     try {
       const response = await fetch(`/api/v4/invoices/${encodeURIComponent(invoice.invoiceNumber)}/signature-requests`, {
         method: "POST",
-        headers: { "Idempotency-Key": crypto.randomUUID() },
+        headers: { "Idempotency-Key": safeRandomKey() },
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "无法创建签名请求");
@@ -139,6 +162,100 @@ export default function InvoicesPage() {
     }
   };
 
+  const createQuickInvoiceAndSign = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!quickForm.customerName.trim()) {
+      setError("请填写客户或经销商名称");
+      return;
+    }
+    setQuickSaving(true);
+    setError("");
+    try {
+      const cleanName = quickForm.customerName.trim();
+      const slug = cleanName.toLowerCase().replace(/[^a-z0-9]/g, "") || "client";
+      const email =
+        quickForm.customerEmail.trim().toLowerCase() || `${slug}.${Date.now().toString().slice(-5)}@client.braunblinds.local`;
+
+      // 1. Find existing customer by email or create new
+      let customerId: number | null = null;
+      const searchRes = await fetch(`/api/v4/customers?q=${encodeURIComponent(email)}&pageSize=5`, { cache: "no-store" });
+      if (searchRes.ok) {
+        const sd = await searchRes.json();
+        const found = (sd.customers || []).find((c: { email?: string }) => (c.email || "").toLowerCase() === email);
+        if (found?.id) customerId = found.id;
+      }
+      if (!customerId) {
+        const cRes = await fetch("/api/v4/customers", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            displayName: cleanName,
+            companyName: cleanName,
+            contactName: cleanName,
+            email,
+            phone: quickForm.customerPhone.trim(),
+            customerType: quickForm.orderType === "WH" ? "wholesale" : "retail",
+            confirmCreate: true,
+          }),
+        });
+        const cData = await cRes.json();
+        if (!cRes.ok) throw new Error(cData.error || "新建客户失败");
+        customerId = cData.customer.id;
+      }
+
+      // 2. Create real order
+      const oRes = await fetch("/api/v4/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customerId,
+          projectName: quickForm.projectName.trim() || `${cleanName} Order`,
+          projectAddress: quickForm.projectAddress.trim(),
+          externalPrefix: quickForm.orderType,
+        }),
+      });
+      const oData = await oRes.json();
+      if (!oRes.ok) throw new Error(oData.error || "新建订单失败");
+      const orderNo = oData.order.orderNumber;
+
+      // 3. Optional initial line item with amount
+      const amt = Number(quickForm.amount);
+      if (Number.isFinite(amt) && amt > 0) {
+        await fetch(`/api/v4/orders/${encodeURIComponent(orderNo)}/items`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sourceCalculator: "Braun",
+            productType: quickForm.description.trim() || "Custom Drapery",
+            style: "Custom",
+            quantity: 1,
+            unitPrice: amt,
+            notes: quickForm.projectName.trim(),
+          }),
+        });
+      }
+
+      setQuickOpen(false);
+      setQuickForm({
+        orderType: "SO",
+        customerName: "",
+        customerEmail: "",
+        customerPhone: "",
+        projectName: "",
+        projectAddress: "",
+        description: "Custom Window Treatments / 定制窗帘",
+        amount: "",
+      });
+      setMessage(`✓ 已新建 ${quickForm.orderType}-${orderNo}，现在可直接现场签字或发签字链接！`);
+      await load();
+      setSigningOrderNumber(orderNo);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "创建失败");
+    } finally {
+      setQuickSaving(false);
+    }
+  };
+
   return (
     <main className="min-h-screen bg-[#f4f1ea] px-4 py-6 text-[#18352c] sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl space-y-5">
@@ -149,10 +266,17 @@ export default function InvoicesPage() {
             </div>
             <h1 className="mt-1 font-serif text-3xl">零售 / 批发 Invoice 账单与客户电子签名</h1>
             <p className="mt-1 text-xs text-[#cde0d8]">
-              实时汇总全部真实零售（SO）与批发（WH）新订单，支持一键生成客户远程签字链接，或点进订单页现场手写签字。
+              实时汇总全部真实零售（SO）与批发（WH）新订单，支持直接新建 Invoice、现场手写/打字签字或一键生成远程客户签字链接。
             </p>
           </div>
           <div className="flex flex-wrap gap-2 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setQuickOpen(true)}
+              className="rounded-lg bg-[#d6aa58] px-4 py-2 text-[#143e34] hover:bg-[#e5bc6f]"
+            >
+              + 新建零售/批发 Invoice 并签字
+            </button>
             <button
               type="button"
               onClick={() => void load()}
@@ -160,9 +284,6 @@ export default function InvoicesPage() {
             >
               ↻ 刷新状态
             </button>
-            <Link href="/erp" className="rounded-lg bg-[#d6aa58] px-4 py-2 text-[#143e34] hover:bg-[#e5bc6f]">
-              返回 5 大 ERP →
-            </Link>
           </div>
         </header>
 
@@ -222,7 +343,7 @@ export default function InvoicesPage() {
 
         {message && (
           <div className="rounded-xl border border-[#b9d6c8] bg-[#e6f3ec] px-4 py-2.5 text-xs font-semibold text-[#16593f]" role="status">
-            ✓ {message}
+            {message}
           </div>
         )}
         {error && (
@@ -271,7 +392,7 @@ export default function InvoicesPage() {
                           </span>
                         </div>
                         <Link href={`/orders/${encodeURIComponent(invoice.orderNumber)}`} className="mt-0.5 inline-block text-[11px] font-semibold text-[#9b7630] hover:underline">
-                          打开订单与现场签字 →
+                          打开订单详情 →
                         </Link>
                       </td>
                       <td className="px-4 py-3">
@@ -311,14 +432,21 @@ export default function InvoicesPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setSigningOrderNumber(invoice.orderNumber)}
+                            className="rounded-lg bg-[#143e34] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#1e5749]"
+                          >
+                            ✍️ {request?.status === "signed" ? "查看签字" : "现场签字"}
+                          </button>
                           {record ? (
                             <>
                               <button
                                 type="button"
                                 onClick={() => void copyText(record.url, `Invoice #${invoice.invoiceNumber} 客户签名链接已复制`)}
-                                className="rounded-lg bg-[#143e34] px-2.5 py-1.5 text-[11px] font-bold text-white"
+                                className="rounded-lg border border-[#143e34] bg-[#eef5f1] px-2.5 py-1.5 text-[11px] font-bold text-[#143e34]"
                               >
-                                复制签名链接
+                                复制签字链接
                               </button>
                               <a
                                 href={record.url}
@@ -326,7 +454,7 @@ export default function InvoicesPage() {
                                 rel="noreferrer"
                                 className="rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#143e34]"
                               >
-                                打开签名页 ↗
+                                预览 ↗
                               </a>
                             </>
                           ) : (
@@ -334,13 +462,9 @@ export default function InvoicesPage() {
                               type="button"
                               disabled={working === invoice.invoiceNumber}
                               onClick={() => void requestSignature(invoice)}
-                              className="rounded-lg bg-[#143e34] px-2.5 py-1.5 text-[11px] font-bold text-white disabled:opacity-45"
+                              className="rounded-lg border border-[#143e34] bg-[#eef5f1] px-2.5 py-1.5 text-[11px] font-bold text-[#143e34] disabled:opacity-45"
                             >
-                              {working === invoice.invoiceNumber
-                                ? "生成中…"
-                                : request?.status === "signed"
-                                  ? "重发新版签字链接"
-                                  : "生成客户签字链接"}
+                              {working === invoice.invoiceNumber ? "生成中…" : "🔗 发签字链接"}
                             </button>
                           )}
                           <button
@@ -348,7 +472,7 @@ export default function InvoicesPage() {
                             onClick={() => void copyText(payUrl, `Invoice #${invoice.invoiceNumber} 付款链接已复制`)}
                             className="rounded-lg border border-[#d6aa58] bg-[#fdf8ec] px-2.5 py-1.5 text-[11px] font-bold text-[#8c6419]"
                           >
-                            复制付款链接
+                            付款链接
                           </button>
                         </div>
                       </td>
@@ -358,10 +482,153 @@ export default function InvoicesPage() {
               </tbody>
             </table>
             {loading && <div className="p-8 text-center text-xs text-[#64736c]">正在读取云端零售/批发 Invoice…</div>}
-            {!loading && !filtered.length && <div className="p-8 text-center text-xs text-[#64736c]">暂无符合条件的零售/批发 Invoice</div>}
+            {!loading && !filtered.length && (
+              <div className="space-y-3 p-10 text-center text-xs text-[#64736c]">
+                <div>当前云端尚无正式零售/批发 Invoice 记录。</div>
+                <button
+                  type="button"
+                  onClick={() => setQuickOpen(true)}
+                  className="rounded-xl bg-[#143e34] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#1e5749]"
+                >
+                  + 立即新建首笔零售 / 批发 Invoice 并签字
+                </button>
+              </div>
+            )}
           </div>
         </section>
       </div>
+
+      {/* In-place Sign Modal for any Order */}
+      {signingOrderNumber && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setSigningOrderNumber(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="font-serif text-xl text-[#143e34]">Invoice #{signingOrderNumber} · 客户电子签字</h3>
+              <button
+                type="button"
+                onClick={() => setSigningOrderNumber(null)}
+                className="rounded-full border border-[#d6ddd9] px-2.5 py-1 text-sm"
+              >
+                ×
+              </button>
+            </div>
+            <OrderSignaturePanel
+              orderNumber={signingOrderNumber}
+              isZh={true}
+              onNotify={(msg) => setMessage(msg)}
+              onSigned={() => {
+                void load();
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Quick Create Retail / Wholesale Invoice & Sign Modal */}
+      {quickOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setQuickOpen(false)}
+        >
+          <form
+            onSubmit={createQuickInvoiceAndSign}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg space-y-3 rounded-2xl bg-white p-6 text-xs shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-serif text-2xl text-[#143e34]">+ 新建零售 / 批发 Invoice 并签字</h3>
+              <button type="button" onClick={() => setQuickOpen(false)} className="rounded-full border border-[#d6ddd9] px-2.5 py-1 text-sm">
+                ×
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="font-semibold text-[#3a4d45]">
+                订单类型 *
+                <select
+                  value={quickForm.orderType}
+                  onChange={(e) => setQuickForm({ ...quickForm, orderType: e.target.value as "SO" | "WH" })}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] bg-white px-2.5 py-2 font-normal"
+                >
+                  <option value="SO">零售订单 (SO - Retail)</option>
+                  <option value="WH">批发订单 (WH - Wholesale)</option>
+                </select>
+              </label>
+              <label className="font-semibold text-[#3a4d45]">
+                客户 / 经销商姓名 *
+                <input
+                  required
+                  value={quickForm.customerName}
+                  onChange={(e) => setQuickForm({ ...quickForm, customerName: e.target.value })}
+                  placeholder="例如：王女士 / ABC Blinds"
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-2.5 py-2 font-normal"
+                />
+              </label>
+              <label className="font-semibold text-[#3a4d45]">
+                客户邮箱（选填）
+                <input
+                  type="email"
+                  value={quickForm.customerEmail}
+                  onChange={(e) => setQuickForm({ ...quickForm, customerEmail: e.target.value })}
+                  placeholder="client@example.com"
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-2.5 py-2 font-normal"
+                />
+              </label>
+              <label className="font-semibold text-[#3a4d45]">
+                电话（选填）
+                <input
+                  value={quickForm.customerPhone}
+                  onChange={(e) => setQuickForm({ ...quickForm, customerPhone: e.target.value })}
+                  placeholder="626-555-0100"
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-2.5 py-2 font-normal"
+                />
+              </label>
+              <label className="col-span-2 font-semibold text-[#3a4d45]">
+                项目名称 / Sidemark
+                <input
+                  value={quickForm.projectName}
+                  onChange={(e) => setQuickForm({ ...quickForm, projectName: e.target.value })}
+                  placeholder="例如：Irvine 主卧+客厅定制窗帘"
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-2.5 py-2 font-normal"
+                />
+              </label>
+              <label className="font-semibold text-[#3a4d45]">
+                商品简述
+                <input
+                  value={quickForm.description}
+                  onChange={(e) => setQuickForm({ ...quickForm, description: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-2.5 py-2 font-normal"
+                />
+              </label>
+              <label className="font-semibold text-[#3a4d45]">
+                订单总金额 USD（选填）
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={quickForm.amount}
+                  onChange={(e) => setQuickForm({ ...quickForm, amount: e.target.value })}
+                  placeholder="例如 2850.00"
+                  className="mt-1 w-full rounded-lg border border-[#d6ddd9] px-2.5 py-2 font-mono font-normal"
+                />
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setQuickOpen(false)} className="rounded-lg border border-[#d6ddd9] px-4 py-2">
+                取消
+              </button>
+              <button type="submit" disabled={quickSaving} className="rounded-lg bg-[#143e34] px-5 py-2 font-bold text-white">
+                {quickSaving ? "创建中…" : "创建并立即进入签字 →"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </main>
   );
 }
