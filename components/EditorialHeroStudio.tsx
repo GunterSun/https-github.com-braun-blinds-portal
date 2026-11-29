@@ -29,18 +29,20 @@ export interface EditorialBagItem {
 }
 
 const CATEGORY_PHOTOS: Record<ProductCategoryKey, string> = {
+  "woven-roman": "/media/showcase/studio-render-1.jpg",
   drapery: "/media/showcase/drapery-concept-hero.jpg",
-  roman: "/media/showcase/studio-render-1.jpg",
-  roller: "/media/showcase/studio-render-2.jpg",
-  zebra: "/media/showcase/sheer-vertical-accessories.jpg",
-  honeycomb: "/media/showcase/studio-render-1.jpg",
+  "roller-zebra": "/media/showcase/studio-render-2.jpg",
+  "z-series": "/media/showcase/studio-render-1.jpg",
+  "sheer-vertical": "/media/showcase/sheer-vertical-accessories.jpg",
   cornice: "/media/showcase/rod-hardware-showcase.jpg",
+  "drapery-rod": "/media/showcase/rod-hardware-showcase.jpg",
+  "motorized-track": "/media/showcase/rod-hardware-showcase.jpg",
 };
 
 const EDITORIAL_TITLES: Record<ProductCategoryKey, { en: string; zh: string; tabEn: string; tabZh: string }> = {
-  roman: {
+  "woven-roman": {
     en: "Cordless Tailored Linen Roman Shades",
-    zh: "无绳定制亚麻罗马帘",
+    zh: "无绳定制亚麻与香格里拉帘",
     tabEn: "ROMAN SHADES",
     tabZh: "罗马帘",
   },
@@ -50,29 +52,41 @@ const EDITORIAL_TITLES: Record<ProductCategoryKey, { en: string; zh: string; tab
     tabEn: "DRAPERY",
     tabZh: "布艺帘",
   },
-  zebra: {
-    en: "Dual-Sheer Light Filtering Zebra Blinds",
-    zh: "日夜调光双层斑马帘",
-    tabEn: "ZEBRA BLINDS",
-    tabZh: "斑马帘",
+  "roller-zebra": {
+    en: "Dual-Sheer Zebra & Solar Roller Shades",
+    zh: "极简卷帘与日夜调光斑马帘",
+    tabEn: "ZEBRA & ROLLER",
+    tabZh: "卷帘/斑马帘",
   },
-  roller: {
-    en: "Minimalist Solar & Blackout Roller Shades",
-    zh: "极简遮阳与全遮光卷帘",
-    tabEn: "ROLLER SHADES",
-    tabZh: "卷帘",
+  "z-series": {
+    en: "Z-Series Bespoke Roman Shades (1/16\")",
+    zh: "Z 系列 1/16\" 高精度罗马帘",
+    tabEn: "Z-SERIES",
+    tabZh: "Z系列",
   },
-  honeycomb: {
-    en: "Insulated Cellular Honeycomb Shades",
-    zh: "隔热静音蜂巢帘",
-    tabEn: "CELLULAR",
-    tabZh: "蜂巢帘",
+  "sheer-vertical": {
+    en: "Dream Sheer Vertical & Honeycomb Shades",
+    zh: "梦幻柔纱竖百叶与蜂巢帘",
+    tabEn: "SHEER & CELLULAR",
+    tabZh: "梦幻帘/蜂巢",
   },
   cornice: {
     en: "Upholstered Tailored Wood Cornice Box",
     zh: "软包定制实木窗帘盒",
     tabEn: "CORNICE",
     tabZh: "窗帘盒",
+  },
+  "drapery-rod": {
+    en: "Architectural Manual Drapery Rod System",
+    zh: "极简手工窗帘杆硬件",
+    tabEn: "RODS",
+    tabZh: "窗帘杆",
+  },
+  "motorized-track": {
+    en: "Silent Smart Motorized Drapery Track",
+    zh: "静音智能电动窗帘轨道",
+    tabEn: "SMART TRACK",
+    tabZh: "电动轨",
   },
 };
 
@@ -88,7 +102,7 @@ export function EditorialHeroStudio({
   const isZh = lang === "zh-CN";
   const t = (en: string, zh: string) => (isZh ? zh : en);
 
-  const [categoryKey, setCategoryKey] = useState<ProductCategoryKey>("roman");
+  const [categoryKey, setCategoryKey] = useState<ProductCategoryKey>("woven-roman");
   const cat = useMemo(() => findCategory(categoryKey), [categoryKey]);
 
   const [swatchCode, setSwatchCode] = useState(cat.swatches[0].code);
