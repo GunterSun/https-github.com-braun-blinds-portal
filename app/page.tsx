@@ -135,6 +135,18 @@ export default function HomePage() {
     } catch {
       // ignore
     }
+    void fetch("/api/v4/public/inquiries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "measure",
+        name: measureForm.name,
+        phone: measureForm.phone,
+        email: measureForm.email,
+        address: measureForm.address,
+        details: measureForm.notes,
+      }),
+    }).catch(() => {});
     setMeasureSaved(true);
   };
 
@@ -160,9 +172,9 @@ export default function HomePage() {
             <a href="#gallery" className="hover:text-[#1c1917]">
               {t("FABRICS", "面料图库")}
             </a>
-            <Link href="/cornice" className="hover:text-[#1c1917]">
-              {t("CORNICE", "窗帘盒")}
-            </Link>
+            <button type="button" onClick={() => setSwatchOpen(true)} className="hover:text-[#1c1917]">
+              {t("SWATCHES", "免费色卡")}
+            </button>
             <button type="button" onClick={() => setMeasureOpen(true)} className="hover:text-[#1c1917]">
               {t("MEASURING", "预约量尺")}
             </button>
@@ -259,7 +271,7 @@ export default function HomePage() {
 
       {/* Visual Fabric & Hardware Gallery */}
       <section id="gallery" className="mx-auto max-w-[1280px] px-4 py-12 sm:px-8">
-        <VisualFabricGallery />
+        <VisualFabricGallery lang={lang} />
       </section>
 
       {/* Clean Editorial Footer */}
@@ -417,6 +429,17 @@ export default function HomePage() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
+                  void fetch("/api/v4/public/inquiries", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      type: "swatch",
+                      name: swatchAddress.name,
+                      email: swatchAddress.email,
+                      address: swatchAddress.address,
+                      details: swatches.map((s) => `${s.code} (${s.name})`).join(", "),
+                    }),
+                  }).catch(() => {});
                   setSwatchSubmitted(true);
                 }}
                 className="mt-4 space-y-2.5 text-xs"
