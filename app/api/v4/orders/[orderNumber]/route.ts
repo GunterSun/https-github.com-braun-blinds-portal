@@ -103,20 +103,25 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ o
     patch.externalPrefix = prefix;
   }
 
-  // Owner-only financial adjustments & direct payment recording on the unified order
+  // Financial adjustments & direct payment recording gated by Owner-granted permissions
+  const canEditCharges =
+    user.role === "owner" ||
+    userHasPermission(user, "finance.view") ||
+    userHasPermission(user, "pricing.view.wholesale");
+  const canRecordPayment = userHasPermission(user, "payments.manage");
   let financialsChanged = false;
   const nextDiscount =
-    user.role === "owner" && body.discountAmount !== undefined ? parseMoney(body.discountAmount) : existing[0].discountAmount;
+    canEditCharges && body.discountAmount !== undefined ? parseMoney(body.discountAmount) : existing[0].discountAmount;
   const nextTax =
-    user.role === "owner" && body.taxAmount !== undefined ? parseMoney(body.taxAmount) : existing[0].taxAmount;
+    canEditCharges && body.taxAmount !== undefined ? parseMoney(body.taxAmount) : existing[0].taxAmount;
   const nextInstall =
-    user.role === "owner" && body.installationFee !== undefined ? parseMoney(body.installationFee) : existing[0].installationFee;
+    canEditCharges && body.installationFee !== undefined ? parseMoney(body.installationFee) : existing[0].installationFee;
   const nextShipping =
-    user.role === "owner" && body.shippingCharge !== undefined ? parseMoney(body.shippingCharge) : existing[0].shippingCharge;
+    canEditCharges && body.shippingCharge !== undefined ? parseMoney(body.shippingCharge) : existing[0].shippingCharge;
   let nextPaid = existing[0].amountPaid;
 
   if (
-    user.role === "owner" &&
+    canEditCharges &&
     (body.discountAmount !== undefined ||
       body.taxAmount !== undefined ||
       body.installationFee !== undefined ||
@@ -132,7 +137,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ o
     financialsChanged = true;
   }
 
-  if (user.role === "owner" && body.addPayment !== undefined && body.addPayment !== "") {
+  if (canRecordPayment && body.addPayment !== undefined && body.addPayment !== "") {
     const delta = parseMoney(body.addPayment);
     if (delta === null || delta <= 0) {
       return NextResponse.json({ error: "收款金额必须大于 0" }, { status: 400 });

@@ -719,6 +719,8 @@ export default function UnifiedStaffErpPage() {
       total += w * WHOLESALE_HARDWARE_PRICING.manualRodPerInch;
     } else if (newItemForm.productType === "Motorized Track") {
       total += w * WHOLESALE_HARDWARE_PRICING.motorizedTrackPerInch;
+    } else if (newItemForm.productType === "Cornice Box") {
+      total += 90 + Math.max(0, w - 30) * 3;
     }
     const isMotorized =
       newItemForm.controlType.toLowerCase().includes("motor") || newItemForm.productType === "Motorized Track";
@@ -3754,15 +3756,27 @@ ${
                   <div className="grid grid-cols-3 gap-3">
                     <div className="rounded-xl bg-[#f5f8f6] p-3">
                       <span className="text-[10px] text-[#7c8a84]">{t("订单总额", "Grand Total")}</span>
-                      <div className="mt-1 font-serif text-lg text-[#143e34]">${Number(selectedOrder.grandTotal || 0).toFixed(2)}</div>
+                      <div className="mt-1 font-serif text-lg text-[#143e34]">
+                        {selectedOrder.grandTotal === undefined
+                          ? t("未授权", "Hidden")
+                          : `$${Number(selectedOrder.grandTotal || 0).toFixed(2)}`}
+                      </div>
                     </div>
                     <div className="rounded-xl bg-[#f5f8f6] p-3">
                       <span className="text-[10px] text-[#7c8a84]">{t("已收金额", "Paid")}</span>
-                      <div className="mt-1 font-serif text-lg text-[#2c7a5b]">${Number(selectedOrder.amountPaid || 0).toFixed(2)}</div>
+                      <div className="mt-1 font-serif text-lg text-[#2c7a5b]">
+                        {selectedOrder.amountPaid === undefined
+                          ? t("未授权", "Hidden")
+                          : `$${Number(selectedOrder.amountPaid || 0).toFixed(2)}`}
+                      </div>
                     </div>
                     <div className="rounded-xl bg-[#fdf3f0] p-3">
                       <span className="text-[10px] text-[#9b5b47]">{t("待收尾款", "Balance Due")}</span>
-                      <div className="mt-1 font-serif text-lg text-[#b45439]">${Number(selectedOrder.balanceDue || 0).toFixed(2)}</div>
+                      <div className="mt-1 font-serif text-lg text-[#b45439]">
+                        {selectedOrder.balanceDue === undefined
+                          ? t("未授权", "Hidden")
+                          : `$${Number(selectedOrder.balanceDue || 0).toFixed(2)}`}
+                      </div>
                     </div>
                   </div>
 
@@ -3790,7 +3804,11 @@ ${
                               {it.notes && <div className="text-[10px] text-[#8a9791]">{it.notes}</div>}
                             </div>
                             <div className="flex shrink-0 items-center gap-1.5 text-right">
-                              <span className="font-bold text-[#143e34]">${Number(it.lineTotal || 0).toFixed(2)}</span>
+                              <span className="font-bold text-[#143e34]">
+                                {it.lineTotal === undefined
+                                  ? t("已隐藏", "Hidden")
+                                  : `$${Number(it.lineTotal || 0).toFixed(2)}`}
+                              </span>
                               {(selectedOrder.status === "draft" || selectedOrder.status === "quoted") && (
                                 <>
                                   <button
@@ -3870,6 +3888,17 @@ ${
                           <option value="Drapery Rod">Drapery Rod / 单独手动窗帘杆 ($0.70/in)</option>
                           <option value="Motorized Track">Motorized Track / 单独电动轨道 ($1.00/in)</option>
                         </select>
+                        {newItemForm.productType === "Cornice Box" && (
+                          <div className="col-span-2 flex items-center justify-between rounded-lg border border-[#dce4df] bg-white px-2.5 py-1.5 text-[11px] text-[#143e34]">
+                            <span>{t("需画弧形轮廓、算拼缝及用料？", "Need silhouette CAD, splice & yardage?")}</span>
+                            <a
+                              href="/cornice"
+                              className="font-semibold text-[#2c7a5b] underline underline-offset-2 hover:text-[#143e34]"
+                            >
+                              {t("打开窗帘盒 CAD 工作室 →", "Open Cornice Studio →")}
+                            </a>
+                          </div>
+                        )}
                         <div className="flex gap-1.5">
                           <input
                             value={newItemForm.fabricCode}

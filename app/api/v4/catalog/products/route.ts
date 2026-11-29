@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { blindSpecifications, catalogProducts, productAuditEvents, productCategories, shutterSpecifications } from "@/db/schema";
 import { getCurrentAppUser } from "@/lib/v4-auth";
+import { userHasPermission } from "@/lib/permissions";
 
 const clean=(value:unknown,max=200)=>String(value??"").replace(/\s+/g," ").trim().slice(0,max);
 const jsonList=(value:unknown)=>JSON.stringify(Array.isArray(value)?value.map(item=>clean(item,80)).filter(Boolean).slice(0,50):[]);
@@ -16,7 +17,7 @@ export async function GET(request:NextRequest){
   const conditions=[];
   if(type)conditions.push(eq(catalogProducts.productType,type));
   if(status)conditions.push(eq(catalogProducts.status,status));
-  else if(user.role!=="owner")conditions.push(eq(catalogProducts.status,"active"));
+  else if(!userHasPermission(user,"catalog.manage"))conditions.push(eq(catalogProducts.status,"active"));
   if(q){const pattern=`%${q}%`;conditions.push(or(like(catalogProducts.sku,pattern),like(catalogProducts.nameEn,pattern),like(catalogProducts.nameZh,pattern))!)}
   const db=await getDb();
   const products=await db.select({id:catalogProducts.id,sku:catalogProducts.sku,productType:catalogProducts.productType,nameEn:catalogProducts.nameEn,nameZh:catalogProducts.nameZh,status:catalogProducts.status,defaultUom:catalogProducts.defaultUom,categoryCode:productCategories.code,categoryNameEn:productCategories.nameEn,categoryNameZh:productCategories.nameZh,updatedAt:catalogProducts.updatedAt}).from(catalogProducts).innerJoin(productCategories,eq(catalogProducts.categoryId,productCategories.id)).where(conditions.length?and(...conditions):undefined).orderBy(desc(catalogProducts.updatedAt)).limit(200);
@@ -26,7 +27,7 @@ export async function GET(request:NextRequest){
 export async function POST(request:NextRequest){
   const user=await getCurrentAppUser();
   if(!user)return NextResponse.json({error:"请先登录"},{status:401});
-  if(user.role!=="owner")return NextResponse.json({error:"仅 Owner 可以建立产品"},{status:403});
+  if(!userHasPermission(user,"catalog.manage"))return NextResponse.json({error:"老板未授予「产品目录管理」权限 / Permission denied"},{status:403});
   let body:Record<string,unknown>;try{body=await request.json()}catch{return NextResponse.json({error:"请求格式错误"},{status:400})}
   const categoryId=Number(body.categoryId),sku=clean(body.sku,80).toUpperCase(),productType=clean(body.productType,30).toLowerCase(),nameEn=clean(body.nameEn),nameZh=clean(body.nameZh);
   if(!Number.isInteger(categoryId)||!sku||!nameEn||!nameZh||!["shutter","blind","shade","drapery","hardware","service"].includes(productType))return NextResponse.json({error:"分类、SKU、中英文名称和有效产品类型必填"},{status:400});
