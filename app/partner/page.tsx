@@ -89,7 +89,29 @@ export default function PartnerPortalPage() {
   };
 
   useEffect(() => {
-    void loadSubmissions();
+    let active = true;
+    fetch("/api/v4/partner/submissions", { cache: "no-store" })
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "加载失败");
+        if (!active) return;
+        setUser(data.user || null);
+        setDispatches(data.dispatches || []);
+        setShipments(data.shipments || []);
+        if (data.user?.displayName) {
+          setLogisticsForm((p) => ({ ...p, carrier: p.carrier || data.user.displayName }));
+          setFactoryForm((p) => ({ ...p, factoryName: p.factoryName || data.user.displayName }));
+        }
+      })
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : "请先登录合作方账号");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const showToast = (msg: string) => {
