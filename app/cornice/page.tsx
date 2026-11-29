@@ -572,6 +572,8 @@ export default function CorniceStudioPage() {
           <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
             {CORNICE_STYLES.map((st) => {
               const active = style === st.key;
+              const hasPhoto = st.key !== "Casual";
+              const photoSlug = st.key.toLowerCase().replace(/\s+/g, "-");
               return (
                 <button
                   key={st.key}
@@ -583,14 +585,23 @@ export default function CorniceStudioPage() {
                       : "border-[#e3eae6] bg-[#fbfcfb] hover:border-[#143e34]"
                   }`}
                 >
-                  <svg viewBox="0 0 120 56" className="h-12 w-full">
-                    <path
-                      d={buildCorniceMiniSilhouettePath(st.key)}
-                      fill={active ? "#e6d6bc" : "#ebe5da"}
-                      stroke={active ? "#8c6115" : "#6c5d48"}
-                      strokeWidth="2.5"
+                  {hasPhoto ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={`/media/cornice/${photoSlug}.jpg`}
+                      alt={st.key}
+                      className="h-14 w-full rounded object-contain"
                     />
-                  </svg>
+                  ) : (
+                    <svg viewBox="0 0 120 56" className="h-14 w-full">
+                      <path
+                        d={buildCorniceMiniSilhouettePath(st.key)}
+                        fill={active ? "#e6d6bc" : "#ebe5da"}
+                        stroke={active ? "#8c6115" : "#6c5d48"}
+                        strokeWidth="2.5"
+                      />
+                    </svg>
+                  )}
                   <div className="mt-1 text-xs font-bold text-[#143e34]">{st.key}</div>
                   <div className="text-[10px] text-[#64736c]">{isEn ? `${st.factor}×` : `${st.zh} (${st.factor}×)`}</div>
                 </button>

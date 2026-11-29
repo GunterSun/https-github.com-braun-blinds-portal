@@ -176,7 +176,7 @@ export function findRemoteChannelOption(id?: string): RemoteChannelOption {
 
 export const TECHNICAL_RESOURCES = {
   corniceApp: "/cornice",
-  corniceLegacyHtml: "/cornice.html",
+  corniceLegacyHtml: "/cornice",
   orderConverterApp: "/order-converter.html",
   photoMeasureApp: "/photo-measure-app.html",
   draperyTemplateXlsx: "/templates/客户模版Drapery Order Form 2026V1.xlsx",
