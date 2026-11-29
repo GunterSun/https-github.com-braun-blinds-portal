@@ -5,7 +5,7 @@ import { customerAddresses, customerContacts, customers } from "@/db/schema";
 import { orders } from "@/db/order-schema";
 import { canAccessCustomer, cleanText } from "@/lib/customer-access";
 import { getCurrentAppUser, writeAuditLog } from "@/lib/v4-auth";
-import { hasPermission } from "@/lib/permissions";
+import { userHasPermission } from "@/lib/permissions";
 
 export async function GET(_request: NextRequest, context: { params: Promise<{ customerId: string }> }) {
   const user = await getCurrentAppUser();
@@ -32,7 +32,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ cu
 export async function PATCH(request: NextRequest, context: { params: Promise<{ customerId: string }> }) {
   const user = await getCurrentAppUser();
   if (!user) return NextResponse.json({ error: "请先登录 / Authentication required" }, { status: 401 });
-  if (!hasPermission(user.role, "customers.manage")) return NextResponse.json({ error: "无权修改客户" }, { status: 403 });
+  if (!userHasPermission(user, "customers.manage")) return NextResponse.json({ error: "无权修改客户" }, { status: 403 });
   const customerId = parseId((await context.params).customerId);
   if (!customerId || !(await canAccessCustomer(user, customerId))) return NextResponse.json({ error: "未找到客户" }, { status: 404 });
   let body: Record<string, unknown>;

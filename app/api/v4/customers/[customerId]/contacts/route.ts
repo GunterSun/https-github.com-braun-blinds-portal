@@ -4,12 +4,12 @@ import { getDb } from "@/db";
 import { customerContacts } from "@/db/schema";
 import { canAccessCustomer, cleanText, normalizeEmail, normalizePhone } from "@/lib/customer-access";
 import { getCurrentAppUser, writeAuditLog } from "@/lib/v4-auth";
-import { hasPermission } from "@/lib/permissions";
+import { userHasPermission } from "@/lib/permissions";
 
 export async function POST(request: NextRequest, context: { params: Promise<{ customerId: string }> }) {
   const user = await getCurrentAppUser();
   if (!user) return NextResponse.json({ error: "请先登录" }, { status: 401 });
-  if (!hasPermission(user.role, "customers.manage")) return NextResponse.json({ error: "无权修改联系人" }, { status: 403 });
+  if (!userHasPermission(user, "customers.manage")) return NextResponse.json({ error: "无权修改联系人" }, { status: 403 });
   const customerId = Number((await context.params).customerId);
   if (!Number.isInteger(customerId) || !(await canAccessCustomer(user, customerId))) return NextResponse.json({ error: "未找到客户" }, { status: 404 });
   let body: Record<string, unknown>;

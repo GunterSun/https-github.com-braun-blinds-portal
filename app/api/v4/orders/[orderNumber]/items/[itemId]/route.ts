@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { orderItems } from "@/db/order-schema";
 import { getCurrentAppUser, writeAuditLog } from "@/lib/v4-auth";
-import { hasPermission } from "@/lib/permissions";
+import { userHasPermission } from "@/lib/permissions";
 import { findAccessibleOrder, recalculateOrderTotals } from "@/lib/order-access";
 import { canEditOrderItems, parseOrderItem } from "@/lib/order-items";
 
@@ -18,7 +18,9 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
 async function mutate(request: NextRequest, context: { params: Promise<{ orderNumber:string; itemId:string }> }, remove: boolean) {
   const user = await getCurrentAppUser();
   if (!user) return NextResponse.json({ error:"请先登录 / Authentication required" }, { status:401 });
-  if (!hasPermission(user.role,"orders.edit")) return NextResponse.json({ error:"无权修改订单" }, { status:403 });
+  if (!userHasPermission(user, "orders.edit") && !userHasPermission(user, "orders.create")) {
+    return NextResponse.json({ error:"无权修改订单" }, { status:403 });
+  }
   const params = await context.params;
   const order = await findAccessibleOrder(params.orderNumber,user);
   if (!order) return NextResponse.json({ error:"未找到订单 / Order not found" }, { status:404 });
