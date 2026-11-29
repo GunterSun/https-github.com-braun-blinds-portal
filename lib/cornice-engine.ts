@@ -400,7 +400,7 @@ export function buildCorniceFrontSvg(input: CorniceSpecInput, result: CorniceQuo
     const right = p.right || 9;
     const cut = p.cut || 3.5;
     const up = yy(h - cut);
-    path += ` H${xx(w - right)} Q${xx(w - right - 1)} ${bottom} ${xx(w - right)} ${up + 9} Q${xx(w - right)} ${up} ${xx(w - right - 1)} ${up} H${xx(left + 1)} Q${xx(left)} ${up} ${xx(left)} ${up + 9} V${bottom} H${x} Z`;
+    path += ` H${xx(w - right)} V${up} H${xx(left)} V${bottom} H${x} Z`;
     annotations +=
       dimH(x, xx(left), 304, `L=${fmt(left)}"`) +
       dimH(xx(w - right), x + sw, 328, `R=${fmt(right)}"`) +

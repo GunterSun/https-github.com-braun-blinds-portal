@@ -596,9 +596,9 @@ export default function CorniceStudioPage() {
                     <svg viewBox="0 0 120 56" className="h-14 w-full">
                       <path
                         d={buildCorniceMiniSilhouettePath(st.key)}
-                        fill={active ? "#e6d6bc" : "#ebe5da"}
-                        stroke={active ? "#8c6115" : "#6c5d48"}
-                        strokeWidth="2.5"
+                        fill="#9c8c6c"
+                        stroke="#5c5240"
+                        strokeWidth="2"
                       />
                     </svg>
                   )}
