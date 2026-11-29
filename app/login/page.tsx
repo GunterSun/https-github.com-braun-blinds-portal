@@ -35,7 +35,9 @@ export default function LoginPage() {
         body: JSON.stringify({ preferredLocale: locale }),
       }).catch(() => {});
       const r = data.user?.role;
-      location.href = r === "customer" ? "/customer-portal" : r === "factory" || r === "logistics" ? "/partner" : "/erp";
+      const nextParam = new URLSearchParams(window.location.search).get("next") || "";
+      const safeNext = nextParam.startsWith("/") && !nextParam.startsWith("//") && !nextParam.startsWith("/login") ? nextParam : "";
+      location.href = safeNext || (r === "customer" ? "/customer-portal" : r === "factory" || r === "logistics" ? "/partner" : "/erp");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t("登录失败", "Sign in failed"));
       setSaving(false);
