@@ -21,10 +21,18 @@ export async function GET(request: NextRequest) {
   const status = cleanText(request.nextUrl.searchParams.get("status"), 40);
   const type = cleanText(request.nextUrl.searchParams.get("type"), 40);
   const conditions: SQL[] = [];
-  if (user.role !== "owner") conditions.push(sql`${customers.salesOwnerUserId} = ${user.id} or exists (
-    select 1 from ${orders} inner join ${unifiedOrderAssignments} on ${unifiedOrderAssignments.orderId} = ${orders.id}
-    where ${orders.customerId} = ${customers.id} and ${unifiedOrderAssignments.userId} = ${user.id}
-  )`);
+  if (user.role === "customer") {
+    conditions.push(eq(customers.id, user.customerId || -1));
+  } else if (!userHasPermission(user, "orders.view.all")) {
+    conditions.push(
+      sql`(${customers.salesOwnerUserId} = ${user.id} or exists (
+        select 1 from ${orders}
+        left join ${unifiedOrderAssignments} on ${unifiedOrderAssignments.orderId} = ${orders.id}
+        where ${orders.customerId} = ${customers.id}
+          and (${orders.salesUserId} = ${user.id} or ${unifiedOrderAssignments.userId} = ${user.id})
+      ))`,
+    );
+  }
   if (status) conditions.push(eq(customers.status, status));
   if (type) conditions.push(eq(customers.customerType, type));
   if (q) {
@@ -48,7 +56,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const user = await getCurrentAppUser();
   if (!user) return NextResponse.json({ error: "请先登录 / Authentication required" }, { status: 401 });
-  if (!userHasPermission(user, "customers.manage") && !userHasPermission(user, "orders.create")) {
+  if (user.role === "customer" || (!userHasPermission(user, "customers.manage") && !userHasPermission(user, "orders.create"))) {
     return NextResponse.json({ error: "无权创建客户" }, { status: 403 });
   }
   let body: Record<string, unknown>;
@@ -79,7 +87,7 @@ export async function POST(request: NextRequest) {
   try {
     const created = await db.insert(customers).values({ customerNumber, customerType, displayName: displayName || companyName || contactName,
       legalName: cleanText(body.legalName, 200), companyName, contactName, email, phone, source: cleanText(body.source, 60) || "manual",
-      salesOwnerUserId: user.role === "sales" ? user.id : null, status: "active" }).returning();
+      salesOwnerUserId: user.role !== "owner" ? user.id : null, status: "active" }).returning();
     if (contactName || phone || email) await db.insert(customerContacts).values({ customerId: created[0].id,
       name: contactName || displayName || companyName, phoneRaw: phone, phoneNormalized, emailRaw: email,
       emailNormalized: email, isPrimary: true });
