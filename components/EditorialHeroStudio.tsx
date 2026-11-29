@@ -29,14 +29,14 @@ export interface EditorialBagItem {
 }
 
 const CATEGORY_PHOTOS: Record<ProductCategoryKey, string> = {
-  "woven-roman": "/media/showcase/studio-render-1.jpg",
+  "woven-roman": "/media/showcase/roman-shades-hero.jpg",
   drapery: "/media/showcase/drapery-concept-hero.jpg",
-  "roller-zebra": "/media/showcase/studio-render-2.jpg",
-  "z-series": "/media/showcase/studio-render-1.jpg",
-  "sheer-vertical": "/media/showcase/sheer-vertical-accessories.jpg",
-  cornice: "/media/showcase/rod-hardware-showcase.jpg",
+  "roller-zebra": "/media/showcase/zebra-roller-hero.jpg",
+  "z-series": "/media/showcase/roman-shades-hero.jpg",
+  "sheer-vertical": "/media/showcase/sheer-vertical-hero.jpg",
+  cornice: "/media/showcase/cornice-box-hero.jpg",
   "drapery-rod": "/media/showcase/rod-hardware-showcase.jpg",
-  "motorized-track": "/media/showcase/rod-hardware-showcase.jpg",
+  "motorized-track": "/media/showcase/motorized-track-hero.jpg",
 };
 
 const EDITORIAL_TITLES: Record<ProductCategoryKey, { en: string; zh: string; tabEn: string; tabZh: string }> = {
