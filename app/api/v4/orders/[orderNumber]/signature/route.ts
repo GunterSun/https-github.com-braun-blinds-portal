@@ -10,6 +10,7 @@ import {
   invoiceVersions,
 } from "@/db/schema";
 import { findAccessibleOrder } from "@/lib/order-access";
+import { dispatchBotNotification } from "@/lib/bot-engine";
 import { userHasPermission } from "@/lib/permissions";
 import { getCurrentAppUser, sha256 } from "@/lib/v4-auth";
 
@@ -287,6 +288,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ or
           .set({ status: "confirmed", updatedAt: now })
           .where(eq(orders.id, order.id));
       }
+
+      await dispatchBotNotification("signature_completed", `客户完成签字: ${order.orderNumber}`, [
+        `签字人: ${signerName} (${signerEmail})`,
+        `核验码: ${verificationCode}`,
+      ]);
 
       return NextResponse.json(
         {

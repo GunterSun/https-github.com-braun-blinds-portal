@@ -147,4 +147,14 @@ export const UNIFIED_MODULES: UnifiedModule[] = [
     roles: ["owner"],
     status: "available",
   },
+  {
+    key: "bots-hub",
+    zh: "多渠道 Bot 部署中心",
+    en: "Multi-Channel Bot Hub",
+    descriptionZh: "老板专属：一键配置 Telegram、企业微信、WhatsApp 通知推送、指令查单与官网 AI 客服助手。",
+    descriptionEn: "Owner only: configure Telegram, WeCom, WhatsApp notifications, command queries & Web AI Assistant.",
+    href: "/bots",
+    roles: ["owner"],
+    status: "available",
+  },
 ];

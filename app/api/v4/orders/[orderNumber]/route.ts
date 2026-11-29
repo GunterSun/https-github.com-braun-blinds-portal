@@ -6,6 +6,7 @@ import { orderItems, orders, unifiedOrderAssignments } from "@/db/order-schema";
 import { orderFactoryDispatches, orderShipments } from "@/db/order-logistics-schema";
 import { getCurrentAppUser, writeAuditLog, type AppRole } from "@/lib/v4-auth";
 import { userHasPermission, type Permission } from "@/lib/permissions";
+import { dispatchBotNotification } from "@/lib/bot-engine";
 
 const ORDER_STATUSES = new Set([
   "draft", "quoted", "confirmed", "in_production", "ready_to_ship", "shipped",
@@ -170,6 +171,12 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ o
     entityId: orderNumber,
     details: { before: auditFields(existing[0]), after: auditFields(updated[0]) },
   });
+  if (body.addPayment !== undefined && body.addPayment !== "") {
+    await dispatchBotNotification("payment_received", `订单收款登记: ${orderNumber}`, [
+      `本次收款: $${Number(body.addPayment).toFixed(2)} | 累计已收: $${Number(updated[0].amountPaid || 0).toFixed(2)}`,
+      `待收尾款: $${Number(updated[0].balanceDue || 0).toFixed(2)} | 操作人: ${user.displayName || user.email}`,
+    ]);
+  }
   return NextResponse.json({ order: updated[0] });
 }
 

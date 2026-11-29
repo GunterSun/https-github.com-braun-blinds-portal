@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import OfflineRuntime from "./offline-runtime";
 import { GlobalSubpageBar } from "@/components/GlobalSubpageBar";
+import { WebChatWidget } from "@/components/WebChatWidget";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -40,6 +41,7 @@ export default function RootLayout({
         <OfflineRuntime />
         <GlobalSubpageBar />
         {children}
+        <WebChatWidget />
       </body>
     </html>
   );

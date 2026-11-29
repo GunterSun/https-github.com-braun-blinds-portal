@@ -6,6 +6,7 @@ import { orderItems, orders, orderSequences, unifiedOrderAssignments } from "@/d
 import { orderFactoryDispatches, orderShipments } from "@/db/order-logistics-schema";
 import { getCurrentAppUser, writeAuditLog } from "@/lib/v4-auth";
 import { userHasPermission } from "@/lib/permissions";
+import { dispatchBotNotification } from "@/lib/bot-engine";
 
 const PAGE_SIZE_DEFAULT = 25;
 const PAGE_SIZE_MAX = 100;
@@ -252,6 +253,10 @@ export async function POST(request: NextRequest) {
       entityId: orderNumber,
       details: { customerId, projectName, externalPrefix, salesUserId },
     });
+    await dispatchBotNotification("order_created", `新订单创建: ${orderNumber}`, [
+      `项目: ${projectName || "—"} | 前缀: ${externalPrefix || "标准"}`,
+      `创建人: ${user.displayName || user.email}`,
+    ]);
     return NextResponse.json({ order: created[0] }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "订单创建失败，请重试 / Unable to create order" }, { status: 409 });
