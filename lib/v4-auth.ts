@@ -10,7 +10,7 @@ const SESSION_DAYS = 14;
 // Keep this at the runtime maximum so hashing works identically during setup and login.
 const PBKDF2_ITERATIONS = 100_000;
 
-export type AppRole = "owner" | "sales" | "factory" | "installer" | "customer";
+export type AppRole = "owner" | "sales" | "factory" | "logistics" | "installer" | "customer";
 
 function hex(bytes: Uint8Array) {
   return Array.from(bytes).map((value) => value.toString(16).padStart(2, "0")).join("");
@@ -47,7 +47,7 @@ export async function verifyPassword(password: string, expectedHash: string, sal
 }
 
 export function normalizeRole(value: string): AppRole | null {
-  return ["owner", "sales", "factory", "installer", "customer"].includes(value)
+  return ["owner", "sales", "factory", "logistics", "installer", "customer"].includes(value)
     ? (value as AppRole)
     : null;
 }

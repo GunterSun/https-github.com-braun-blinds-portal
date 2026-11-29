@@ -26,8 +26,9 @@ export async function findAccessibleOrder(rawOrderNumber: unknown, user: OrderAc
   const rows = await db.select().from(orders).where(eq(orders.orderNumber, orderNumber)).limit(1);
   const order = rows[0];
   if (!order) return null;
-  if (userHasPermission(user, "orders.view.all")) return order;
   if (user.role === "customer") return user.customerId === order.customerId ? order : null;
+  if (userHasPermission(user, "orders.view.all")) return order;
+  if (order.salesUserId === user.id) return order;
   const assignment = await db.select({ id: unifiedOrderAssignments.id }).from(unifiedOrderAssignments)
     .where(and(eq(unifiedOrderAssignments.orderId, order.id), eq(unifiedOrderAssignments.userId, user.id))).limit(1);
   return assignment[0] ? order : null;

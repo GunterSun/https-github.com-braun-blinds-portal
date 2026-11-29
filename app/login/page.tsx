@@ -34,7 +34,8 @@ export default function LoginPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ preferredLocale: locale }),
       }).catch(() => {});
-      location.href = data.user?.role === "customer" ? "/customer-portal" : "/erp";
+      const r = data.user?.role;
+      location.href = r === "customer" ? "/customer-portal" : r === "factory" || r === "logistics" ? "/partner" : "/erp";
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t("登录失败", "Sign in failed"));
       setSaving(false);

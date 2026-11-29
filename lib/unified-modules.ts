@@ -148,6 +148,16 @@ export const UNIFIED_MODULES: UnifiedModule[] = [
     status: "available",
   },
   {
+    key: "partner-portal",
+    zh: "工厂与物流独立填报工作台",
+    en: "Factory & Logistics Partner Portal",
+    descriptionZh: "合作工厂填写单号/产品/货号/金额/货运方式，物流公司上传运单号与运费金额。",
+    descriptionEn: "Factory & logistics partner login to submit order numbers, SKUs, tracking & freight amounts.",
+    href: "/partner",
+    roles: ["owner", "factory"],
+    status: "available",
+  },
+  {
     key: "bots-hub",
     zh: "多渠道 Bot 部署中心",
     en: "Multi-Channel Bot Hub",

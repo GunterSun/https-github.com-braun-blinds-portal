@@ -26,10 +26,15 @@ export async function GET(request: NextRequest) {
     if (!user.customerId) return NextResponse.json({ orders: [], page, pageSize, total: 0 });
     conditions.push(eq(orders.customerId, user.customerId));
   } else if (!userHasPermission(user, "orders.view.all")) {
-    conditions.push(sql`exists (
-      select 1 from unified_order_assignments assignment
-      where assignment.order_id = ${orders.id} and assignment.user_id = ${user.id}
-    )`);
+    conditions.push(
+      or(
+        eq(orders.salesUserId, user.id),
+        sql`exists (
+          select 1 from unified_order_assignments assignment
+          where assignment.order_id = ${orders.id} and assignment.user_id = ${user.id}
+        )`,
+      )!,
+    );
   }
   if (status) conditions.push(eq(orders.status, status));
   if (paymentStatus) conditions.push(eq(orders.paymentStatus, paymentStatus));

@@ -106,6 +106,8 @@ export async function POST(request: NextRequest) {
 
   const customPerms = role === "owner" ? null : sanitizePermissionsInput(body.permissions);
   const customPermissionsJson = customPerms !== null ? JSON.stringify(customPerms) : "";
+  const rawCustomerId = Number(body.customerId);
+  const customerId = role === "customer" && Number.isInteger(rawCustomerId) && rawCustomerId > 0 ? rawCustomerId : null;
 
   const db = await getDb();
   try {
@@ -118,6 +120,7 @@ export async function POST(request: NextRequest) {
         displayName,
         phone,
         role,
+        customerId,
         passwordHash: pw.hash,
         passwordSalt: pw.salt,
         status,
@@ -132,6 +135,7 @@ export async function POST(request: NextRequest) {
         phone: appUsers.phone,
         role: appUsers.role,
         status: appUsers.status,
+        customerId: appUsers.customerId,
         customPermissionsJson: appUsers.customPermissionsJson,
       });
 
@@ -193,6 +197,10 @@ export async function PATCH(request: NextRequest) {
   if (typeof body.role === "string" && targetId !== user.id) {
     const nextRole = normalizeRole(body.role);
     if (nextRole) patch.role = nextRole;
+  }
+  if (body.customerId !== undefined && targetId !== user.id) {
+    const cid = Number(body.customerId);
+    patch.customerId = Number.isInteger(cid) && cid > 0 ? cid : null;
   }
   if (body.permissions !== undefined && targetId !== user.id) {
     const sanitized = sanitizePermissionsInput(body.permissions);

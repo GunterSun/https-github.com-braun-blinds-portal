@@ -1,4 +1,4 @@
-export const USER_ROLES = ["owner", "sales", "factory", "installer", "customer"] as const;
+export const USER_ROLES = ["owner", "sales", "factory", "logistics", "installer", "customer"] as const;
 
 export type UserRole = (typeof USER_ROLES)[number];
 
@@ -159,7 +159,6 @@ const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   sales: [
     "customers.view",
     "customers.manage",
-    "orders.view.all",
     "orders.view.assigned",
     "orders.create",
     "orders.edit",
@@ -169,6 +168,7 @@ const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     "shipping.manage",
   ],
   factory: ["orders.view.assigned", "factory.update", "shipping.manage"],
+  logistics: ["orders.view.assigned", "shipping.manage"],
   installer: ["orders.view.assigned", "measure.access", "installation.update"],
   customer: ["orders.view.assigned", "pricing.view.wholesale"],
 };

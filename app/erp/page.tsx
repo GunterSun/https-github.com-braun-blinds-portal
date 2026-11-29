@@ -31,7 +31,7 @@ import {
   type PortalLocale,
 } from "@/lib/us-storefront-catalog";
 
-type AppRole = "owner" | "sales" | "factory" | "installer" | "customer";
+type AppRole = "owner" | "sales" | "factory" | "logistics" | "installer" | "customer";
 type ErpTab = "today" | "orders" | "catalog" | "supply" | "finance";
 type OrderDrawerTab = "overview" | "measure" | "quote" | "factory" | "shipping" | "install";
 
@@ -358,6 +358,7 @@ export default function UnifiedStaffErpPage() {
     email: "",
     phone: "",
     role: "sales" as AppRole,
+    customerId: "",
     status: "active" as "active" | "pending",
     password: "",
     permissions: defaultGrantablePermissionsForRole("sales") as Permission[],
@@ -1208,6 +1209,7 @@ ${
           email: teamForm.email,
           phone: teamForm.phone,
           role: teamForm.role,
+          customerId: teamForm.role === "customer" && teamForm.customerId ? Number(teamForm.customerId) : undefined,
           status: teamForm.status,
           password: teamForm.password,
           permissions: teamForm.role === "owner" ? undefined : teamForm.permissions,
@@ -4977,12 +4979,27 @@ ${
                   }}
                   className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2"
                 >
-                  <option value="sales">Sales / 销售顾问</option>
+                  <option value="sales">Sales / 销售顾问（默认仅看自己订单）</option>
+                  <option value="customer">Customer / 批发客户（仅看自己订单）</option>
+                  <option value="factory">Factory / 合作工厂（填报单号/货号/金额）</option>
+                  <option value="logistics">Logistics / 合作物流（上传单号/运费）</option>
                   <option value="installer">Installer / 安装师傅</option>
-                  <option value="factory">Factory / 合作工厂</option>
-                  <option value="customer">Customer / 客户账号</option>
                   <option value="owner">Owner / 老板管理员（全权限）</option>
                 </select>
+                {teamForm.role === "customer" && (
+                  <select
+                    value={teamForm.customerId}
+                    onChange={(e) => setTeamForm({ ...teamForm, customerId: e.target.value })}
+                    className="rounded-lg border border-[#d6ddd9] bg-white px-3 py-2 sm:col-span-3"
+                  >
+                    <option value="">{t("绑定客户档案（必选，仅能查看该客户订单）", "Bind Customer Account (own orders only)")}</option>
+                    {customers.map((c) => (
+                      <option key={c.id} value={String(c.id)}>
+                        {c.companyName || c.contactName} ({c.customerType})
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <input
                   required
                   type="email"
