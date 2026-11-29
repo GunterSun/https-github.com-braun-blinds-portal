@@ -164,12 +164,12 @@ function estimateQuickQuote(text: string): string | null {
 
   let productLabel = "Custom Drapery / 定制布艺帘";
   let estimate = 180 + (w * h) / 48;
-  let link = "https://braun-blinds-portal.braunblinds.workers.dev/calculators";
+  let link = "https://b.braunblinds.workers.dev/k";
 
   if (lower.includes("cornice") || text.includes("窗帘盒")) {
     productLabel = "Upholstered Cornice Box / 软包窗帘盒";
     estimate = 90 + Math.max(0, w - 30) * 3;
-    link = "https://braun-blinds-portal.braunblinds.workers.dev/cornice";
+    link = "https://b.braunblinds.workers.dev/c";
   } else if (lower.includes("roller") || text.includes("卷帘")) {
     productLabel = "Roller Shade / 卷帘";
     estimate = 85 + (w * h) / 72;
@@ -216,7 +216,7 @@ export async function handleBotQuery(
         "• /today — 今日待办（活跃订单、待收尾款、今日安装）",
         "• /install — 查看近期安装排期",
         "• /quote drapery 72x96 — 快速估算窗帘/卷帘/窗帘盒价格",
-        "• 管理台: https://braun-blinds-portal.braunblinds.workers.dev/erp",
+        "• 管理台: https://b.braunblinds.workers.dev/e",
       ].join("\n");
     }
     return [
@@ -293,7 +293,7 @@ export async function handleBotQuery(
     if (shipments.length > 0) {
       lines.push(`物流单号: ${shipments.map((s) => `${s.carrier} ${s.trackingNumber || "待出单"}(${s.status})`).join(", ")}`);
     }
-    lines.push(`付款链接: https://braun-blinds-portal.braunblinds.workers.dev/pay/${encodeURIComponent(o.orderNumber)}`);
+    lines.push(`付款链接: https://b.braunblinds.workers.dev/pay/${encodeURIComponent(o.orderNumber)}`);
     return lines.join("\n");
   }
 
@@ -328,7 +328,7 @@ export async function handleBotQuery(
       `• 进行中订单: ${activeCount} 笔`,
       `• 累计待收尾款: $${totalBalance.toFixed(2)}`,
       `• 今日安排安装: ${todayInstalls.length} 场`,
-      "打开 ERP: https://braun-blinds-portal.braunblinds.workers.dev/erp",
+      "打开 ERP: https://b.braunblinds.workers.dev/e",
     ].join("\n");
   }
 
@@ -371,7 +371,7 @@ export async function handleBotQuery(
       "• 示例：报价 布艺帘 72x96",
       "• 示例：quote cornice 84x18",
       "• 示例：报价 卷帘 48x72",
-      "或打开专业算价中心：https://braun-blinds-portal.braunblinds.workers.dev/calculators",
+      "或打开专业算价中心：https://b.braunblinds.workers.dev/k",
     ].join("\n");
   }
 
@@ -379,9 +379,9 @@ export async function handleBotQuery(
   if (lower.startsWith("/book") || text.includes("预约") || text.includes("量尺") || text.includes("测量") || lower.includes("measure")) {
     return [
       "📏 南加州免费上门量尺预约",
-      "1. 打开官网首页：https://braun-blinds-portal.braunblinds.workers.dev/",
+      "1. 打开官网首页：https://b.braunblinds.workers.dev",
       "2. 点击「免费预约量尺 / Book Free Measure」，填写地址与窗户数量即可。",
-      "3. 如已有账号，也可直接进入客户门户查看进度：https://braun-blinds-portal.braunblinds.workers.dev/customer-portal",
+      "3. 如已有账号，也可直接进入客户门户查看进度：https://b.braunblinds.workers.dev/p",
     ].join("\n");
   }
 
