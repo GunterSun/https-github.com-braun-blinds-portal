@@ -57,14 +57,14 @@ export function WebChatWidget() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="flex items-center gap-2 rounded-full bg-[#143e34] px-4 py-3 text-xs font-semibold text-white shadow-lg transition hover:bg-[#1e5246]"
+          className="flex items-center gap-2 rounded-full bg-[#1c1917] px-4 py-2.5 text-xs font-medium tracking-wide text-white shadow-lg transition hover:bg-[#292524]"
         >
-          <span>🤖</span>
-          <span>Braun AI 助手 / 查单估价</span>
+          <span>💬</span>
+          <span>{pathname === "/" ? "Ask Braun · 咨询查单" : "Braun AI 助手"}</span>
         </button>
       ) : (
-        <div className="flex h-[460px] w-[340px] flex-col overflow-hidden rounded-2xl border border-[#cfd9d4] bg-white shadow-2xl">
-          <div className="flex items-center justify-between bg-[#143e34] px-4 py-3 text-white">
+        <div className="flex h-[460px] w-[340px] flex-col overflow-hidden rounded-2xl border border-[#d6d3d1] bg-white shadow-2xl">
+          <div className="flex items-center justify-between bg-[#1c1917] px-4 py-3 text-white">
             <div>
               <div className="text-xs font-bold">Braun Blinds 智能助手</div>
               <div className="text-[10px] text-[#b9d9c8]">24/7 查单 · 估价 · 预约量尺</div>

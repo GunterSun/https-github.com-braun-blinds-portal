@@ -16,11 +16,18 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Braun Blinds Smart Portal",
-  description: "Braun Blinds unified customer, order, finance, factory, logistics and installation portal.",
+  metadataBase: new URL("https://www.braunblinds.com"),
+  title: "Braun Blinds | Custom Drapery, Roman Shades, Cornices & Smart Motorization",
+  description:
+    "Architectural custom window treatments crafted to 1/8-inch precision. Complimentary fabric swatches, in-home measure & installation across Southern California.",
   manifest: "/manifest.webmanifest",
-  other: {
-    "codex-preview": "development",
+  openGraph: {
+    title: "Braun Blinds | Architectural Custom Window Treatments",
+    description:
+      "Custom drapery, tailored Roman shades, zebra & solar rollers, upholstered cornices & smart motorization across Southern California.",
+    url: "https://www.braunblinds.com",
+    siteName: "Braun Blinds",
+    type: "website",
   },
   icons: {
     icon: "/favicon.svg",

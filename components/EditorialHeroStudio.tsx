@@ -113,6 +113,7 @@ export function EditorialHeroStudio({
   const [roomLabel, setRoomLabel] = useState("Living Room");
   const [mount, setMount] = useState<"Inside" | "Outside">("Inside");
   const [motorized, setMotorized] = useState(false);
+  const [styleIdx, setStyleIdx] = useState(0);
   const [liningIdx, setLiningIdx] = useState(0);
   const [addHub, setAddHub] = useState(false);
   const [addRemote, setAddRemote] = useState(false);
@@ -121,7 +122,7 @@ export function EditorialHeroStudio({
     () => cat.swatches.find((s) => s.code === swatchCode) || cat.swatches[0],
     [cat, swatchCode],
   );
-  const activeStyle = cat.styles[0];
+  const activeStyle = cat.styles[styleIdx] || cat.styles[0];
   const activeLining = cat.linings[liningIdx] || cat.linings[0];
   const manualControl = cat.controls[0];
   const motorControl =
@@ -161,6 +162,7 @@ export function EditorialHeroStudio({
     const nextCat = findCategory(nextKey);
     setCategoryKey(nextKey);
     setSwatchCode(nextCat.swatches[0].code);
+    setStyleIdx(0);
     setLiningIdx(0);
     setMotorized(false);
   };
@@ -271,10 +273,19 @@ export function EditorialHeroStudio({
                         : "border-[#e7e5e4] bg-white hover:border-[#a8a29e]"
                     }`}
                   >
-                    <span
-                      className="h-6 w-6 shrink-0 border border-black/10"
-                      style={{ backgroundColor: sw.colorHex }}
-                    />
+                    {sw.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={sw.imageUrl}
+                        alt={sw.code}
+                        className="h-7 w-7 shrink-0 border border-black/10 object-cover"
+                      />
+                    ) : (
+                      <span
+                        className="h-7 w-7 shrink-0 border border-black/10"
+                        style={{ backgroundColor: sw.colorHex }}
+                      />
+                    )}
                     <span className="min-w-0">
                       <span className="block truncate text-[11px] font-semibold text-[#1c1917]">{sw.code}</span>
                       <span className="block truncate text-[10px] text-[#78716c]">{sw.name}</span>
@@ -284,6 +295,31 @@ export function EditorialHeroStudio({
               })}
             </div>
           </div>
+
+          {/* Style / Silhouette Selector */}
+          {cat.styles.length > 1 && (
+            <div className="mt-5">
+              <div className="mb-1.5 text-[10px] uppercase tracking-[0.14em] text-[#78716c]">
+                {t("STYLE & TAILORING", "款式与工艺")}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {cat.styles.map((st, idx) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setStyleIdx(idx)}
+                    className={`border px-3 py-1.5 text-[11px] font-medium transition ${
+                      idx === styleIdx
+                        ? "border-[#1c1917] bg-[#1c1917] text-white"
+                        : "border-[#d6d3d1] bg-white text-[#57534e] hover:border-[#1c1917]"
+                    }`}
+                  >
+                    {isZh ? st.labelZh : st.labelEn}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Dimensions */}
           <div className="mt-6">
