@@ -65,10 +65,10 @@ const EDITORIAL_TITLES: Record<ProductCategoryKey, { en: string; zh: string; tab
     tabZh: "Z系列",
   },
   "sheer-vertical": {
-    en: "Dream Sheer Vertical & Honeycomb Shades",
-    zh: "梦幻柔纱竖百叶与蜂巢帘",
-    tabEn: "SHEER & CELLULAR",
-    tabZh: "梦幻帘/蜂巢",
+    en: "Dream Sheer Vertical Curtains",
+    zh: "梦幻柔纱竖百叶帘",
+    tabEn: "DREAM SHEER",
+    tabZh: "梦幻竖帘",
   },
   cornice: {
     en: "Upholstered Tailored Wood Cornice Box",
