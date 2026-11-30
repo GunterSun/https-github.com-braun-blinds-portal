@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
   calculateConfiguredWindow,
@@ -118,6 +119,7 @@ export function EditorialHeroStudio({
   const [liningIdx, setLiningIdx] = useState(0);
   const [addHub, setAddHub] = useState(false);
   const [addRemote, setAddRemote] = useState(false);
+  const [measureGuideOpen, setMeasureGuideOpen] = useState(false);
 
   const activeSwatch = useMemo(
     () => cat.swatches.find((s) => s.code === swatchCode) || cat.swatches[0],
@@ -277,7 +279,9 @@ export function EditorialHeroStudio({
                 `展示款式：${activeSwatch.code} ${activeSwatchName} · ${activeStyle.labelZh}`,
               )}
             </span>
-            <span>{t("Custom Hardware Included", "含定制安装五金")}</span>
+            <Link href="/ai-render" className="underline decoration-[#d6d3d1] underline-offset-4 hover:text-[#1c1917]">
+              {t("Preview in your room (AI) →", "上传实景图看 AI 效果图 →")}
+            </Link>
           </div>
         </div>
 
@@ -415,6 +419,13 @@ export function EditorialHeroStudio({
               <div className="flex items-center gap-3 text-[11px]">
                 <button
                   type="button"
+                  onClick={() => setMeasureGuideOpen((v) => !v)}
+                  className="text-[#78716c] underline decoration-[#d6d3d1] underline-offset-4 hover:text-[#1c1917]"
+                >
+                  {t("Measure guide", "测量指南")}
+                </button>
+                <button
+                  type="button"
                   onClick={() => switchUnit("cm")}
                   className={unit === "cm" ? "font-semibold text-[#1c1917] underline underline-offset-4" : "text-[#a8a29e]"}
                 >
@@ -429,6 +440,25 @@ export function EditorialHeroStudio({
                 </button>
               </div>
             </div>
+
+            {measureGuideOpen && (
+              <div className="mt-2.5 border border-[#e7e5e4] bg-[#faf9f7] p-3 text-[11px] leading-relaxed text-[#57534e]">
+                <div>
+                  <strong className="text-[#1c1917]">{t("Inside Mount:", "框内装：")}</strong>{" "}
+                  {t(
+                    `Measure exact window opening to the nearest 1/8" (min recess depth ${cat.minInsideDepth}"). Factory takes standard clearance deductions automatically.`,
+                    `按窗框内径实测并精确到 1/8"（需窗框深度 ≥ ${cat.minInsideDepth}"），工厂生产时会自动扣减标准安装余量。`,
+                  )}
+                </div>
+                <div className="mt-1">
+                  <strong className="text-[#1c1917]">{t("Outside Mount:", "框外装：")}</strong>{" "}
+                  {t(
+                    "Measure the exact area to cover (typically +3\" to +5\" wider & taller than trim for optimal light seal).",
+                    "测量希望遮盖的总区域（通常建议比窗框宽出 3\"–5\"，遮光与包边效果最佳）。",
+                  )}
+                </div>
+              </div>
+            )}
 
             <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               <label className="block">
@@ -669,6 +699,18 @@ export function EditorialHeroStudio({
                 </button>
               </div>
             )}
+          </div>
+          {/* Trust & Warranty Micro-Bar (Industry Benchmark: Fit Guarantee + Child Safety + Motor Warranty) */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#e7e5e4] pt-3 text-[10px] uppercase tracking-[0.12em] text-[#78716c]">
+            <span>{t("Perfect-Fit Guarantee", "尺寸合身保障")}</span>
+            <span>·</span>
+            <span>{t("Child-Safe Cordless", "无绳儿童安全")}</span>
+            <span>·</span>
+            <span>
+              {isMotorizedSelected
+                ? t("5-Yr Motor Warranty · Lithium / AC", "电机 5 年质保 · 锂电/强电可选")
+                : t("2–3 Wk Factory Direct", "2–3 周工厂直发")}
+            </span>
           </div>
         </div>
       </div>
