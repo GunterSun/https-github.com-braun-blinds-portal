@@ -184,6 +184,27 @@ export default function AdminMonitorPage() {
     }
   };
 
+  const exportAuditCsv = () => {
+    const header = ["时间", "账号", "角色", "动作", "IP", "详情"];
+    const esc = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+    const rows = events.map((ev) => [
+      fmtTime(ev.createdAt),
+      ev.displayName || ev.email || ev.username || "访客",
+      ev.role || "guest",
+      ACTION_LABELS[ev.action] || ev.action,
+      ev.ipAddress || "",
+      ev.detailsJson,
+    ]);
+    const csv = "\ufeff" + [header.map(esc).join(","), ...rows.map((r) => r.map(esc).join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `braun-monitor-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <main className="min-h-screen bg-[#faf9f7] px-4 py-6 text-[#1c1917] sm:px-8">
       <div className="mx-auto max-w-[1320px]">
@@ -204,6 +225,13 @@ export default function AdminMonitorPage() {
               />
               <span>15秒自动刷新</span>
             </label>
+            <button
+              type="button"
+              onClick={exportAuditCsv}
+              className="rounded-lg border border-[#d6d3d1] bg-white px-3.5 py-1.5 font-medium hover:border-[#1c1917]"
+            >
+              导出监控 CSV
+            </button>
             <button
               type="button"
               onClick={() => void loadData()}

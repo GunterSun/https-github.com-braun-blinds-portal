@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { findCategory, STOREFRONT_CATEGORIES, type ProductCategoryKey } from "@/lib/us-storefront-catalog";
+import {
+  calculateConfiguredWindow,
+  estimateStorefrontWeightKg,
+  findCategory,
+  STOREFRONT_CATEGORIES,
+  type ProductCategoryKey,
+} from "@/lib/us-storefront-catalog";
 
 const QUICK_PROMPTS = [
   "现代极简客厅，落地窗全高安装，柔和自然光透过亚麻帘面，黑色隐藏静音轨道",
@@ -145,6 +151,8 @@ export default function AiRenderPage() {
   const [renderMode, setRenderMode] = useState<string>("");
   const [notice, setNotice] = useState<string>("");
   const [loading, setLoading] = useState(false);
+  const [showBefore, setShowBefore] = useState(false);
+  const [addedToBagMsg, setAddedToBagMsg] = useState("");
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -181,6 +189,69 @@ export default function AiRenderPage() {
     [cat, swatchCode],
   );
   const activeStyle = cat.styles[styleIdx] || cat.styles[0];
+
+  const liveControl = useMemo(() => {
+    if (controlType === "Motorized") {
+      return cat.controls.find((c) => Boolean(c.isMotorized)) || cat.controls[0];
+    }
+    return cat.controls.find((c) => !c.isMotorized) || cat.controls[0];
+  }, [cat.controls, controlType]);
+
+  const livePricing = useMemo(
+    () =>
+      calculateConfiguredWindow({
+        categoryKey,
+        swatchCode: activeSwatch.code,
+        width: widthIn,
+        height: heightIn,
+        quantity: windowCount,
+        mount: mountType,
+        styleId: activeStyle.id,
+        controlId: liveControl.id,
+        liningId: cat.linings[0]?.id || "none",
+      }),
+    [categoryKey, activeSwatch.code, widthIn, heightIn, windowCount, mountType, activeStyle.id, liveControl.id, cat.linings],
+  );
+
+  const liveWeight = useMemo(
+    () =>
+      estimateStorefrontWeightKg({
+        categoryKey,
+        widthIn,
+        heightIn,
+        quantity: windowCount,
+        isMotorized: Boolean(liveControl.isMotorized),
+      }),
+    [categoryKey, widthIn, heightIn, windowCount, liveControl.isMotorized],
+  );
+
+  const saveRenderToBag = () => {
+    try {
+      const prev = JSON.parse(localStorage.getItem("braun-editorial-bag-v1") || "[]");
+      const list = Array.isArray(prev) ? prev : [];
+      const item = {
+        id: `${categoryKey}-ai-${Date.now()}`,
+        categoryKey,
+        title: cat.titleZh,
+        swatchCode: activeSwatch.code,
+        swatchName: activeSwatch.nameZh,
+        widthIn,
+        heightIn,
+        qty: windowCount,
+        roomLabel: customerName.trim() || "AI 设计方案",
+        mount: mountType,
+        controlLabel: liveControl.labelZh,
+        liningLabel: cat.linings[0]?.labelZh || "标准工艺",
+        unitTotal: livePricing.unitRetail,
+        lineTotal: livePricing.lineRetail,
+        weightKg: liveWeight.totalKg,
+      };
+      localStorage.setItem("braun-editorial-bag-v1", JSON.stringify([item, ...list]));
+      setAddedToBagMsg(`已加入官网报价单（${windowCount} 扇 · $${livePricing.lineRetail.toFixed(2)}）`);
+    } catch {
+      setAddedToBagMsg("保存失败，请检查浏览器存储权限。");
+    }
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -501,27 +572,44 @@ export default function AiRenderPage() {
           {/* Right Preview */}
           <div className="space-y-4 lg:col-span-7">
             <div className="rounded-2xl border border-[#e7e5e4] bg-white p-5">
-              <div className="flex items-center justify-between border-b border-[#f5f5f4] pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f5f5f4] pb-3">
                 <div className="text-sm font-semibold">
                   {resultUrl
-                    ? `生成效果图 (${renderMode === "gemini-ai" ? "Gemini AI 实景渲染" : "智能合成预览"})`
+                    ? showBefore
+                      ? "现场原图对比 (Before)"
+                      : `生成效果图 (${renderMode === "gemini-ai" ? "Gemini AI 实景渲染" : "智能合成预览"})`
                     : "现场原图与效果预览区"}
                 </div>
-                {resultUrl && (
-                  <a
-                    href={resultUrl}
-                    download={`braun-ai-render-${activeSwatch.code}.jpg`}
-                    className="rounded-lg bg-[#1c1917] px-3 py-1.5 text-xs font-medium text-white"
-                  >
-                    下载效果图
-                  </a>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {resultUrl && roomPreviewUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setShowBefore((v) => !v)}
+                      className="rounded-lg border border-[#d6d3d1] bg-white px-3 py-1.5 text-xs font-medium text-[#1c1917] hover:border-[#1c1917]"
+                    >
+                      {showBefore ? "切换回效果图" : "对比现场原图"}
+                    </button>
+                  )}
+                  {resultUrl && (
+                    <a
+                      href={resultUrl}
+                      download={`braun-ai-render-${activeSwatch.code}-${windowCount}w.jpg`}
+                      className="rounded-lg bg-[#1c1917] px-3 py-1.5 text-xs font-medium text-white"
+                    >
+                      下载效果图
+                    </a>
+                  )}
+                </div>
               </div>
 
               <div className="mt-4 flex min-h-[420px] items-center justify-center overflow-hidden rounded-xl bg-[#f4f2ee]">
                 {resultUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={resultUrl} alt="AI Render Preview" className="max-h-[560px] w-full object-contain" />
+                  <img
+                    src={showBefore && roomPreviewUrl ? roomPreviewUrl : resultUrl}
+                    alt="AI Render Preview"
+                    className="max-h-[560px] w-full object-contain"
+                  />
                 ) : roomPreviewUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={roomPreviewUrl} alt="Uploaded Room" className="max-h-[560px] w-full object-contain" />
@@ -530,6 +618,33 @@ export default function AiRenderPage() {
                     请在左侧上传客户现场照片并填写产品信息，系统将在此展示定制效果图。
                   </div>
                 )}
+              </div>
+
+              {/* Live Quote & Weight Strip + Save to Bag */}
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e7e5e4] bg-[#faf9f7] px-4 py-3 text-xs">
+                <div>
+                  <div className="font-semibold text-[#1c1917]">
+                    当前方案参考价：${livePricing.lineRetail.toFixed(2)}{" "}
+                    <span className="font-normal text-[#78716c]">
+                      （{windowCount} 扇 × ${livePricing.unitRetail.toFixed(2)} · 预估总重 ~{liveWeight.totalKg} kg）
+                    </span>
+                  </div>
+                  {addedToBagMsg && (
+                    <div className="mt-1 text-[11px] font-medium text-emerald-700">
+                      {addedToBagMsg}{" "}
+                      <Link href="/" className="underline">
+                        回首页查看报价单 →
+                      </Link>
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={saveRenderToBag}
+                  className="rounded-lg bg-[#1c1917] px-4 py-2 text-xs font-medium text-white hover:bg-[#292524]"
+                >
+                  + 按此方案加入报价单
+                </button>
               </div>
             </div>
           </div>
