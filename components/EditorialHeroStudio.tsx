@@ -112,7 +112,7 @@ export function EditorialHeroStudio({
   const [qty, setQty] = useState(1);
   const [roomLabel, setRoomLabel] = useState("Living Room");
   const [mount, setMount] = useState<"Inside" | "Outside">("Inside");
-  const [motorized, setMotorized] = useState(false);
+  const [controlIdx, setControlIdx] = useState(0);
   const [styleIdx, setStyleIdx] = useState(0);
   const [liningIdx, setLiningIdx] = useState(0);
   const [addHub, setAddHub] = useState(false);
@@ -122,30 +122,47 @@ export function EditorialHeroStudio({
     () => cat.swatches.find((s) => s.code === swatchCode) || cat.swatches[0],
     [cat, swatchCode],
   );
+  const activeSwatchName = isZh ? activeSwatch.nameZh : activeSwatch.nameEn;
   const activeStyle = cat.styles[styleIdx] || cat.styles[0];
   const activeLining = cat.linings[liningIdx] || cat.linings[0];
-  const manualControl = cat.controls[0];
-  const motorControl =
-    cat.controls.find((c) => c.id.includes("motor") || c.add > 0) || cat.controls[cat.controls.length - 1];
-  const activeControl = motorized ? motorControl : manualControl;
+  const activeControl = cat.controls[controlIdx] || cat.controls[0];
+
+  const manualIdx = useMemo(() => {
+    const idx = cat.controls.findIndex((c) => !c.isMotorized);
+    return idx >= 0 ? idx : 0;
+  }, [cat.controls]);
+
+  const motorIdx = useMemo(() => {
+    const idx = cat.controls.findIndex((c) => Boolean(c.isMotorized));
+    return idx >= 0 ? idx : -1;
+  }, [cat.controls]);
+
+  const hasManualAndMotor = useMemo(
+    () => cat.controls.some((c) => !c.isMotorized) && cat.controls.some((c) => Boolean(c.isMotorized)),
+    [cat.controls],
+  );
+  const isMotorizedSelected = Boolean(activeControl?.isMotorized);
 
   const widthIn = useMemo(() => {
-    const n = Math.max(12, Number(widthInput) || 48);
+    const n = Math.max(1, Number(widthInput) || 48);
     return unit === "cm" ? Math.round((n / 2.54) * 10) / 10 : n;
   }, [widthInput, unit]);
 
   const heightIn = useMemo(() => {
-    const n = Math.max(12, Number(heightInput) || 72);
+    const n = Math.max(1, Number(heightInput) || 72);
     return unit === "cm" ? Math.round((n / 2.54) * 10) / 10 : n;
   }, [heightInput, unit]);
 
-  const hubOpt = addHub ? SMART_HUB_OPTIONS[1] : SMART_HUB_OPTIONS[0];
-  const remoteOpt = addRemote ? REMOTE_OPTIONS[1] : REMOTE_OPTIONS[0];
+  const hubOpt = addHub ? SMART_HUB_OPTIONS.find((h) => h.addOneTime > 0) || SMART_HUB_OPTIONS[2] : SMART_HUB_OPTIONS[0];
+  const remoteOpt = addRemote
+    ? REMOTE_OPTIONS.find((r) => r.addPerOrderLine > 0) || REMOTE_OPTIONS[2]
+    : REMOTE_OPTIONS[0];
 
   const pricing = useMemo(
     () =>
       calculateConfiguredWindow({
         categoryKey,
+        swatchCode: activeSwatch.code,
         width: widthIn,
         height: heightIn,
         quantity: Math.max(1, qty),
@@ -155,8 +172,44 @@ export function EditorialHeroStudio({
         remoteId: remoteOpt?.id,
         hubId: hubOpt?.id,
       }),
-    [categoryKey, widthIn, heightIn, qty, activeStyle.id, activeControl.id, activeLining.id, remoteOpt?.id, hubOpt?.id],
+    [
+      categoryKey,
+      activeSwatch.code,
+      widthIn,
+      heightIn,
+      qty,
+      activeStyle.id,
+      activeControl.id,
+      activeLining.id,
+      remoteOpt?.id,
+      hubOpt?.id,
+    ],
   );
+
+  const controlDelta = useMemo(() => {
+    if (!hasManualAndMotor || motorIdx < 0) return 0;
+    const manualCalc = calculateConfiguredWindow({
+      categoryKey,
+      swatchCode: activeSwatch.code,
+      width: widthIn,
+      height: heightIn,
+      quantity: 1,
+      styleId: activeStyle.id,
+      controlId: cat.controls[manualIdx].id,
+      liningId: activeLining.id,
+    });
+    const motorCalc = calculateConfiguredWindow({
+      categoryKey,
+      swatchCode: activeSwatch.code,
+      width: widthIn,
+      height: heightIn,
+      quantity: 1,
+      styleId: activeStyle.id,
+      controlId: cat.controls[motorIdx].id,
+      liningId: activeLining.id,
+    });
+    return Math.max(0, Math.round((motorCalc.unitRetail - manualCalc.unitRetail) * 100) / 100);
+  }, [hasManualAndMotor, motorIdx, manualIdx, categoryKey, activeSwatch.code, widthIn, heightIn, activeStyle.id, activeLining.id, cat.controls]);
 
   const selectCategory = (nextKey: ProductCategoryKey) => {
     const nextCat = findCategory(nextKey);
@@ -164,7 +217,20 @@ export function EditorialHeroStudio({
     setSwatchCode(nextCat.swatches[0].code);
     setStyleIdx(0);
     setLiningIdx(0);
-    setMotorized(false);
+    setControlIdx(0);
+    setAddHub(false);
+    setAddRemote(false);
+
+    // Keep dimensions valid for the selected category (e.g., cornice height is 4"-20")
+    const clampedW = Math.min(nextCat.maxWidth, Math.max(nextCat.minWidth, widthIn));
+    const defaultH = nextKey === "cornice" ? 12 : Math.min(nextCat.maxHeight, Math.max(nextCat.minHeight, heightIn < nextCat.minHeight ? 72 : heightIn));
+    const clampedH = Math.min(nextCat.maxHeight, Math.max(nextCat.minHeight, defaultH));
+    if (clampedW !== widthIn) {
+      setWidthInput(unit === "cm" ? String(Math.round(clampedW * 2.54)) : String(clampedW));
+    }
+    if (clampedH !== heightIn) {
+      setHeightInput(unit === "cm" ? String(Math.round(clampedH * 2.54)) : String(clampedH));
+    }
   };
 
   const switchUnit = (nextUnit: "in" | "cm") => {
@@ -182,8 +248,9 @@ export function EditorialHeroStudio({
   };
 
   const titleMeta = EDITORIAL_TITLES[categoryKey];
-  const controlDelta = Math.max(0, (motorControl?.add || 0) - (manualControl?.add || 0));
-  const fabricPart = Math.max(0, Math.round((pricing.unitRetail - (motorized ? controlDelta : 0)) * 100) / 100);
+  const unitWithoutMotorDelta = isMotorizedSelected
+    ? Math.max(0, Math.round((pricing.unitRetail - controlDelta) * 100) / 100)
+    : pricing.unitRetail;
 
   return (
     <section id="studio" className="mx-auto max-w-[1280px] px-4 py-8 sm:px-8 lg:py-12">
@@ -201,8 +268,8 @@ export function EditorialHeroStudio({
           <div className="mt-2.5 flex items-center justify-between text-[11px] text-[#78716c]">
             <span>
               {t(
-                `Shown in ${activeSwatch.code} ${activeSwatch.name} · ${activeStyle.labelEn}`,
-                `展示款式：${activeSwatch.code} ${activeSwatch.name} · ${activeStyle.labelZh}`,
+                `Shown in ${activeSwatch.code} ${activeSwatchName} · ${activeStyle.labelEn}`,
+                `展示款式：${activeSwatch.code} ${activeSwatchName} · ${activeStyle.labelZh}`,
               )}
             </span>
             <span>{t("Custom Hardware Included", "含定制安装五金")}</span>
@@ -237,9 +304,21 @@ export function EditorialHeroStudio({
             <h1 className="font-serif text-[28px] leading-tight tracking-tight text-[#1c1917] sm:text-[32px]">
               {isZh ? titleMeta.zh : titleMeta.en}
             </h1>
-            <div className="mt-2 font-serif text-xl text-[#1c1917]">${pricing.lineRetail.toFixed(2)}</div>
+            <div className="mt-2 flex flex-wrap items-baseline gap-3">
+              <span className="font-serif text-2xl text-[#1c1917]">${pricing.lineRetail.toFixed(2)}</span>
+              {(qty > 1 || pricing.remoteOneTime > 0 || pricing.hubOneTime > 0) && (
+                <span className="text-xs text-[#78716c]">
+                  {t(
+                    `$${pricing.unitRetail.toFixed(2)} / unit × ${qty}`,
+                    `单价 $${pricing.unitRetail.toFixed(2)} × ${qty}`,
+                  )}
+                  {pricing.remoteOneTime > 0 ? ` + $${pricing.remoteOneTime} ${t("Remote", "遥控")}` : ""}
+                  {pricing.hubOneTime > 0 ? ` + $${pricing.hubOneTime} Hub` : ""}
+                </span>
+              )}
+            </div>
             <p className="mt-1 text-xs text-[#78716c]">
-              {activeSwatch.code} {activeSwatch.name} · {isZh ? activeStyle.labelZh : activeStyle.labelEn} ·{" "}
+              {activeSwatch.code} {activeSwatchName} · {isZh ? activeStyle.labelZh : activeStyle.labelEn} ·{" "}
               {t("Tailored to 1/8\" precision", "1/8 英寸高精度定制")}
             </p>
           </div>
@@ -262,6 +341,7 @@ export function EditorialHeroStudio({
             <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               {cat.swatches.map((sw) => {
                 const selected = sw.code === activeSwatch.code;
+                const swName = isZh ? sw.nameZh : sw.nameEn;
                 return (
                   <button
                     key={sw.code}
@@ -288,7 +368,7 @@ export function EditorialHeroStudio({
                     )}
                     <span className="min-w-0">
                       <span className="block truncate text-[11px] font-semibold text-[#1c1917]">{sw.code}</span>
-                      <span className="block truncate text-[10px] text-[#78716c]">{sw.name}</span>
+                      <span className="block truncate text-[10px] text-[#78716c]">{swName}</span>
                     </span>
                   </button>
                 );
@@ -419,52 +499,100 @@ export function EditorialHeroStudio({
 
             <div>
               <div className="mb-1.5 text-[10px] uppercase tracking-[0.14em] text-[#78716c]">
-                {t("CONTROL SYSTEM", "控制系统")}
+                {hasManualAndMotor
+                  ? t("CONTROL SYSTEM", "控制系统")
+                  : categoryKey === "cornice"
+                    ? t("TRIM & FINISHING", "包边与装饰工艺")
+                    : t("SYSTEM SPEC", "系统配置")}
               </div>
-              <div className="grid grid-cols-2 border border-[#d6d3d1]">
-                <button
-                  type="button"
-                  onClick={() => setMotorized(false)}
-                  className={`py-2 text-xs font-medium transition ${
-                    !motorized ? "bg-[#1c1917] text-white" : "bg-white text-[#57534e] hover:bg-[#faf9f7]"
-                  }`}
+              {hasManualAndMotor ? (
+                <div className="grid grid-cols-2 border border-[#d6d3d1]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setControlIdx(manualIdx);
+                      setAddHub(false);
+                      setAddRemote(false);
+                    }}
+                    className={`py-2 text-xs font-medium transition ${
+                      !isMotorizedSelected ? "bg-[#1c1917] text-white" : "bg-white text-[#57534e] hover:bg-[#faf9f7]"
+                    }`}
+                  >
+                    {t("Manual", "手动")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setControlIdx(motorIdx)}
+                    className={`py-2 text-xs font-medium transition ${
+                      isMotorizedSelected ? "bg-[#1c1917] text-white" : "bg-white text-[#57534e] hover:bg-[#faf9f7]"
+                    }`}
+                  >
+                    {controlDelta > 0
+                      ? t(`Motor +$${controlDelta.toFixed(0)}`, `电动 +$${controlDelta.toFixed(0)}`)
+                      : t("Motorized", "电动")}
+                  </button>
+                </div>
+              ) : (
+                <select
+                  value={controlIdx}
+                  onChange={(e) => setControlIdx(Number(e.target.value) || 0)}
+                  className="w-full border border-[#d6d3d1] bg-white px-3 py-2 text-xs text-[#1c1917] focus:border-[#1c1917] focus:outline-none"
                 >
-                  {t("Manual", "手动")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMotorized(true)}
-                  className={`py-2 text-xs font-medium transition ${
-                    motorized ? "bg-[#1c1917] text-white" : "bg-white text-[#57534e] hover:bg-[#faf9f7]"
-                  }`}
-                >
-                  {controlDelta > 0 ? t(`Motor +$${controlDelta}`, `电动 +$${controlDelta}`) : t("Motorized", "电动")}
-                </button>
-              </div>
+                  {cat.controls.map((ctrl, idx) => (
+                    <option key={ctrl.id} value={idx}>
+                      {isZh ? ctrl.labelZh : ctrl.labelEn}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
 
           {/* Live Breakdown Strip */}
           <div className="mt-5 flex flex-wrap items-center justify-between gap-2 bg-[#f4f2ee] px-3.5 py-2.5 text-[11px] text-[#57534e]">
             <span>
-              {widthIn}&quot; × {heightIn}&quot; · {mount} · Qty {qty}
+              {widthIn}&quot; × {heightIn}&quot; ({pricing.areaSqFt} sq.ft) · {mount} · Qty {qty}
             </span>
             <span>
-              {t("Fabric", "面料工艺")}: ${fabricPart.toFixed(2)}
-              {motorized && controlDelta > 0 ? ` + Motor $${controlDelta.toFixed(2)}` : ""}
+              {hasManualAndMotor && isMotorizedSelected && controlDelta > 0
+                ? `${t("Base", "基础")}: $${unitWithoutMotorDelta.toFixed(2)} + ${t("Motor", "电机")} $${controlDelta.toFixed(2)}`
+                : `${t("Unit", "单价")}: $${pricing.unitRetail.toFixed(2)}`}
+              {pricing.remoteOneTime > 0 ? ` + ${t("Remote", "遥控")} $${pricing.remoteOneTime}` : ""}
+              {pricing.hubOneTime > 0 ? ` + Hub $${pricing.hubOneTime}` : ""}
             </span>
           </div>
+
+          {/* Dimension / Engineering Notices */}
+          {pricing.issues.filter((i) => i.level !== "info").length > 0 && (
+            <div className="mt-3 space-y-1.5">
+              {pricing.issues
+                .filter((i) => i.level !== "info")
+                .map((issue, idx) => (
+                  <div
+                    key={idx}
+                    className={`border px-3 py-2 text-[11px] ${
+                      issue.level === "error"
+                        ? "border-red-300 bg-red-50 text-red-800"
+                        : "border-amber-300 bg-amber-50 text-amber-900"
+                    }`}
+                  >
+                    {isZh ? issue.zh : issue.en}
+                  </div>
+                ))}
+            </div>
+          )}
 
           {/* Primary Dark CTA */}
           <button
             type="button"
+            disabled={pricing.hasErrors}
             onClick={() =>
               onAddToBag({
                 id: `${categoryKey}-${Date.now()}`,
                 categoryKey,
                 title: isZh ? titleMeta.zh : titleMeta.en,
                 swatchCode: activeSwatch.code,
-                swatchName: activeSwatch.name,
+                swatchName: activeSwatchName,
                 widthIn,
                 heightIn,
                 qty,
@@ -476,12 +604,14 @@ export function EditorialHeroStudio({
                 lineTotal: pricing.lineRetail,
               })
             }
-            className="mt-3.5 w-full bg-[#1c1917] py-3.5 text-center text-[11px] font-semibold uppercase tracking-[0.18em] text-white transition hover:bg-[#292524]"
+            className="mt-3.5 w-full bg-[#1c1917] py-3.5 text-center text-[11px] font-semibold uppercase tracking-[0.18em] text-white transition hover:bg-[#292524] disabled:cursor-not-allowed disabled:opacity-45"
           >
-            {t(
-              `+ ADD TO QUOTE BAG — $${pricing.lineRetail.toFixed(2)}`,
-              `+ 加入报价单 — $${pricing.lineRetail.toFixed(2)}`,
-            )}
+            {pricing.hasErrors
+              ? t("ADJUST DIMENSIONS TO QUOTE", "请调整尺寸至可制作范围")
+              : t(
+                  `+ ADD TO QUOTE BAG — $${pricing.lineRetail.toFixed(2)}`,
+                  `+ 加入报价单 — $${pricing.lineRetail.toFixed(2)}`,
+                )}
           </button>
 
           {/* Bottom Utility Links */}
@@ -491,7 +621,7 @@ export function EditorialHeroStudio({
               onClick={() =>
                 onOrderSwatch({
                   code: activeSwatch.code,
-                  name: activeSwatch.name,
+                  name: activeSwatchName,
                   category: isZh ? titleMeta.tabZh : titleMeta.tabEn,
                   colorHex: activeSwatch.colorHex,
                 })
@@ -500,22 +630,36 @@ export function EditorialHeroStudio({
             >
               {t("Order free fabric swatches", "免费申领实物色卡")}
             </button>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setAddHub((v) => !v)}
-                className={addHub ? "font-semibold text-[#1c1917] underline" : "hover:text-[#1c1917]"}
-              >
-                {addHub ? "✓ Smart Hub ($58)" : "+ Smart Hub ($58)"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setAddRemote((v) => !v)}
-                className={addRemote ? "font-semibold text-[#1c1917] underline" : "hover:text-[#1c1917]"}
-              >
-                {addRemote ? "✓ Remote ($32)" : "+ Remote ($32)"}
-              </button>
-            </div>
+            {(hasManualAndMotor || isMotorizedSelected) && (
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !addHub;
+                    setAddHub(next);
+                    if (next && !isMotorizedSelected && motorIdx >= 0) {
+                      setControlIdx(motorIdx);
+                    }
+                  }}
+                  className={addHub ? "font-semibold text-[#1c1917] underline" : "hover:text-[#1c1917]"}
+                >
+                  {addHub ? t("✓ Smart Hub (+$40)", "✓ 智能网关 (+$40)") : t("+ Smart Hub ($40)", "+ 智能网关 ($40)")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !addRemote;
+                    setAddRemote(next);
+                    if (next && !isMotorizedSelected && motorIdx >= 0) {
+                      setControlIdx(motorIdx);
+                    }
+                  }}
+                  className={addRemote ? "font-semibold text-[#1c1917] underline" : "hover:text-[#1c1917]"}
+                >
+                  {addRemote ? t("✓ Remote (+$10)", "✓ 遥控器 (+$10)") : t("+ Remote ($10)", "+ 遥控器 ($10)")}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
