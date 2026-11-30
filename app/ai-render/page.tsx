@@ -34,6 +34,7 @@ function drawStudioComposite(
     pairingMode: "uniform" | "layered" | "split";
     userPrompt: string;
     placement: { leftPct: number; topPct: number; spanPct: number; heightPct: number };
+    fabricImg?: HTMLImageElement | null;
   },
 ) {
   const ctx = canvas.getContext("2d");
@@ -65,12 +66,14 @@ function drawStudioComposite(
       opts.categoryKey === "drapery" || opts.categoryKey === "sheer-vertical" || isCenterMain;
 
     ctx.save();
-    ctx.globalAlpha = 0.86;
+    ctx.globalAlpha = 0.88;
+    const fillTex: string | CanvasPattern =
+      (opts.fabricImg && ctx.createPattern(opts.fabricImg, "repeat")) || opts.colorHex;
 
     if (useDrapery) {
       const panelW = Math.round(ww * 0.28);
       const drawPleatedPanel = (px: number) => {
-        ctx.fillStyle = opts.colorHex;
+        ctx.fillStyle = fillTex;
         ctx.fillRect(px, winY, panelW, wh);
         const folds = 6;
         for (let i = 0; i < folds; i++) {
@@ -86,14 +89,14 @@ function drawStudioComposite(
       ctx.fillRect(wx - 4, winY - 8, ww + 8, 8);
     } else if (opts.categoryKey === "cornice") {
       const boxH = Math.round(wh * 0.22);
-      ctx.fillStyle = opts.colorHex;
+      ctx.fillStyle = fillTex;
       ctx.fillRect(wx - 6, winY - 12, ww + 12, boxH);
       ctx.strokeStyle = "rgba(28,25,23,0.35)";
       ctx.lineWidth = 3;
       ctx.strokeRect(wx - 6, winY - 12, ww + 12, boxH);
     } else {
       const shadeH = Math.round(wh * 0.58);
-      ctx.fillStyle = opts.colorHex;
+      ctx.fillStyle = fillTex;
       ctx.fillRect(wx, winY, ww, shadeH);
       const slats = opts.categoryKey === "roller-zebra" ? 10 : 5;
       for (let i = 1; i <= slats; i++) {
@@ -174,6 +177,7 @@ export default function AiRenderPage() {
   const [winTopPct, setWinTopPct] = useState(14);
   const [winSpanPct, setWinSpanPct] = useState(72);
   const [winHeightPct, setWinHeightPct] = useState(62);
+  const [fabricImg, setFabricImg] = useState<HTMLImageElement | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -301,6 +305,19 @@ export default function AiRenderPage() {
     return warnings;
   }, [activeWindowDims, cat.minWidth, cat.maxWidth, cat.minHeight, cat.maxHeight]);
 
+  // Load real fabric swatch texture for studio composite pattern fill
+  useEffect(() => {
+    if (!activeSwatch.imageUrl) {
+      const frame = requestAnimationFrame(() => setFabricImg(null));
+      return () => cancelAnimationFrame(frame);
+    }
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => setFabricImg(img);
+    img.onerror = () => setFabricImg(null);
+    img.src = activeSwatch.imageUrl;
+  }, [activeSwatch.imageUrl]);
+
   // Live-refresh local composite preview whenever options change after initial render
   useEffect(() => {
     if (renderMode !== "studio-composite" || !roomPreviewUrl) return;
@@ -326,6 +343,7 @@ export default function AiRenderPage() {
             spanPct: winSpanPct,
             heightPct: winHeightPct,
           },
+          fabricImg,
         });
         setResultUrl(compositeUrl);
       }
@@ -350,6 +368,7 @@ export default function AiRenderPage() {
     winTopPct,
     winSpanPct,
     winHeightPct,
+    fabricImg,
   ]);
 
   const saveRenderToBag = () => {
@@ -480,6 +499,7 @@ export default function AiRenderPage() {
                 spanPct: winSpanPct,
                 heightPct: winHeightPct,
               },
+              fabricImg,
             });
             setResultUrl(compositeUrl);
           }
@@ -522,9 +542,31 @@ export default function AiRenderPage() {
           {/* Left Form */}
           <form onSubmit={generateRender} className="space-y-5 rounded-2xl border border-[#e7e5e4] bg-white p-6 lg:col-span-5">
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[#57534e]">
-                1. 上传客户现场照片
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[#57534e]">
+                  1. 上传客户现场照片
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const img = new Image();
+                    img.onload = () => {
+                      const c = document.createElement("canvas");
+                      c.width = img.width;
+                      c.height = img.height;
+                      const ctx = c.getContext("2d");
+                      ctx?.drawImage(img, 0, 0);
+                      setRoomPreviewUrl(c.toDataURL("image/jpeg", 0.85));
+                      setResultUrl("");
+                      setNotice("已载入示例客厅实景图，点击下方“立即生成定制效果图”即可体验。");
+                    };
+                    img.src = "/media/showcase/roman-shades-hero.jpg";
+                  }}
+                  className="text-[11px] text-[#57534e] underline hover:text-[#1c1917]"
+                >
+                  使用示例客厅图体验
+                </button>
+              </div>
               <input
                 type="file"
                 accept="image/*"
