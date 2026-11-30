@@ -33,6 +33,7 @@ function drawStudioComposite(
     windowDims: Array<{ label: string; widthIn: number; heightIn: number }>;
     pairingMode: "uniform" | "layered" | "split";
     userPrompt: string;
+    placement: { leftPct: number; topPct: number; spanPct: number; heightPct: number };
   },
 ) {
   const ctx = canvas.getContext("2d");
@@ -51,10 +52,10 @@ function drawStudioComposite(
   const dims = opts.windowDims.slice(0, count);
   const totalDimW = dims.reduce((s, d) => s + Math.max(12, d.widthIn), 0) || count * opts.widthIn;
   const maxDimH = Math.max(...dims.map((d) => Math.max(12, d.heightIn)), opts.heightIn);
-  const zoneX = Math.round(w * (count === 1 ? 0.2 : 0.08));
-  const zoneW = Math.round(w * (count === 1 ? 0.6 : 0.84));
-  const winY = Math.round(h * 0.14);
-  const baseWinH = Math.round(h * 0.62);
+  const zoneX = Math.round(w * (opts.placement.leftPct / 100));
+  const zoneW = Math.round(w * (opts.placement.spanPct / 100));
+  const winY = Math.round(h * (opts.placement.topPct / 100));
+  const baseWinH = Math.round(h * (opts.placement.heightPct / 100));
   const gap = count > 1 ? Math.round(zoneW * 0.03) : 0;
   const usableW = zoneW - gap * (count - 1);
 
@@ -169,6 +170,10 @@ export default function AiRenderPage() {
   const [loading, setLoading] = useState(false);
   const [showBefore, setShowBefore] = useState(false);
   const [addedToBagMsg, setAddedToBagMsg] = useState("");
+  const [winLeftPct, setWinLeftPct] = useState(14);
+  const [winTopPct, setWinTopPct] = useState(14);
+  const [winSpanPct, setWinSpanPct] = useState(72);
+  const [winHeightPct, setWinHeightPct] = useState(62);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -315,6 +320,12 @@ export default function AiRenderPage() {
           windowDims: activeWindowDims,
           pairingMode,
           userPrompt,
+          placement: {
+            leftPct: winLeftPct,
+            topPct: winTopPct,
+            spanPct: winSpanPct,
+            heightPct: winHeightPct,
+          },
         });
         setResultUrl(compositeUrl);
       }
@@ -335,6 +346,10 @@ export default function AiRenderPage() {
     activeWindowDims,
     pairingMode,
     userPrompt,
+    winLeftPct,
+    winTopPct,
+    winSpanPct,
+    winHeightPct,
   ]);
 
   const saveRenderToBag = () => {
@@ -459,6 +474,12 @@ export default function AiRenderPage() {
               windowDims: activeWindowDims,
               pairingMode,
               userPrompt,
+              placement: {
+                leftPct: winLeftPct,
+                topPct: winTopPct,
+                spanPct: winSpanPct,
+                heightPct: winHeightPct,
+              },
             });
             setResultUrl(compositeUrl);
           }
@@ -823,6 +844,73 @@ export default function AiRenderPage() {
                   </div>
                 )}
               </div>
+
+              {/* Interactive Window Zone Placement Controls */}
+              {resultUrl && renderMode !== "gemini-ai" && (
+                <div className="mt-4 rounded-xl border border-[#e7e5e4] bg-[#faf9f7] p-3 text-xs">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="font-semibold text-[#57534e]">窗帘覆盖位置与比例微调</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWinLeftPct(14);
+                        setWinTopPct(14);
+                        setWinSpanPct(72);
+                        setWinHeightPct(62);
+                      }}
+                      className="text-[11px] text-[#57534e] underline hover:text-[#1c1917]"
+                    >
+                      重置位置
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <label className="block">
+                      <span className="text-[10px] text-[#78716c]">左边距 {winLeftPct}%</span>
+                      <input
+                        type="range"
+                        min={2}
+                        max={45}
+                        value={winLeftPct}
+                        onChange={(e) => setWinLeftPct(Number(e.target.value))}
+                        className="mt-1 w-full accent-[#1c1917]"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[10px] text-[#78716c]">顶部 {winTopPct}%</span>
+                      <input
+                        type="range"
+                        min={4}
+                        max={45}
+                        value={winTopPct}
+                        onChange={(e) => setWinTopPct(Number(e.target.value))}
+                        className="mt-1 w-full accent-[#1c1917]"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[10px] text-[#78716c]">总宽度 {winSpanPct}%</span>
+                      <input
+                        type="range"
+                        min={25}
+                        max={94}
+                        value={winSpanPct}
+                        onChange={(e) => setWinSpanPct(Number(e.target.value))}
+                        className="mt-1 w-full accent-[#1c1917]"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[10px] text-[#78716c]">垂高 {winHeightPct}%</span>
+                      <input
+                        type="range"
+                        min={25}
+                        max={84}
+                        value={winHeightPct}
+                        onChange={(e) => setWinHeightPct(Number(e.target.value))}
+                        className="mt-1 w-full accent-[#1c1917]"
+                      />
+                    </label>
+                  </div>
+                </div>
+              )}
 
               {/* Live Quote & Weight Strip + Save to Bag */}
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e7e5e4] bg-[#faf9f7] px-4 py-3 text-xs">
