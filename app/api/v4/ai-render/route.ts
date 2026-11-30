@@ -14,6 +14,7 @@ type RenderRequestBody = {
   widthIn?: number;
   heightIn?: number;
   windowCount?: number;
+  windowDims?: Array<{ label?: string; widthIn: number; heightIn: number }>;
   pairingMode?: "uniform" | "layered" | "split";
   userPrompt?: string;
   customerName?: string;
@@ -36,6 +37,18 @@ export async function POST(request: NextRequest) {
   const widthIn = Number(body.widthIn) || 48;
   const heightIn = Number(body.heightIn) || 72;
   const windowCount = Math.min(12, Math.max(1, Math.floor(Number(body.windowCount) || 1)));
+  const windowDims = Array.isArray(body.windowDims) && body.windowDims.length > 0
+    ? body.windowDims.slice(0, windowCount).map((d, i) => ({
+        label: String(d.label || `Window ${i + 1}`),
+        widthIn: Number(d.widthIn) || widthIn,
+        heightIn: Number(d.heightIn) || heightIn,
+      }))
+    : Array.from({ length: windowCount }, (_, i) => ({
+        label: `Window ${i + 1}`,
+        widthIn,
+        heightIn,
+      }));
+  const dimsSummary = windowDims.map((d) => `${d.label}: ${d.widthIn}"W x ${d.heightIn}"H`).join("; ");
   const pairingMode = body.pairingMode || "uniform";
   const styleLabel = String(body.styleLabel || cat.styles[0]?.labelEn || "Standard");
   const mountType = String(body.mountType || "Inside");
@@ -58,7 +71,7 @@ export async function POST(request: NextRequest) {
     `- Window count & pairing: ${pairingInstruction}`,
     `- Fabric: ${swatch.code} ${swatch.nameEn} (color ${swatch.colorHex}, opacity ${swatch.opacity})`,
     `- Style / Tailoring: ${styleLabel}`,
-    `- Mount: ${mountType} mount, per-window dimensions ${widthIn}" W x ${heightIn}" H`,
+    `- Mount: ${mountType} mount, per-window dimensions: ${dimsSummary}`,
     `- Control: ${controlType}`,
     userPrompt ? `- Customer requirements: ${userPrompt}` : "",
     "Ensure crisp natural shadows, realistic fabric drape/texture, and clean architectural proportions.",
@@ -86,6 +99,7 @@ export async function POST(request: NextRequest) {
       widthIn,
       heightIn,
       windowCount,
+      windowDims,
       pairingMode,
       userPrompt: userPrompt.slice(0, 200),
       customerName: body.customerName || user?.displayName || "Guest",

@@ -30,6 +30,7 @@ function drawStudioComposite(
     widthIn: number;
     heightIn: number;
     windowCount: number;
+    windowDims: Array<{ label: string; widthIn: number; heightIn: number }>;
     pairingMode: "uniform" | "layered" | "split";
     userPrompt: string;
   },
@@ -47,14 +48,17 @@ function drawStudioComposite(
   ctx.drawImage(roomImg, 0, 0, w, h);
 
   const count = Math.min(6, Math.max(1, opts.windowCount || 1));
+  const dims = opts.windowDims.slice(0, count);
+  const totalDimW = dims.reduce((s, d) => s + Math.max(12, d.widthIn), 0) || count * opts.widthIn;
+  const maxDimH = Math.max(...dims.map((d) => Math.max(12, d.heightIn)), opts.heightIn);
   const zoneX = Math.round(w * (count === 1 ? 0.2 : 0.08));
   const zoneW = Math.round(w * (count === 1 ? 0.6 : 0.84));
   const winY = Math.round(h * 0.14);
-  const winH = Math.round(h * 0.62);
+  const baseWinH = Math.round(h * 0.62);
   const gap = count > 1 ? Math.round(zoneW * 0.03) : 0;
-  const perW = Math.round((zoneW - gap * (count - 1)) / count);
+  const usableW = zoneW - gap * (count - 1);
 
-  const drawSingleWindow = (wx: number, ww: number, idx: number) => {
+  const drawSingleWindow = (wx: number, ww: number, wh: number, idx: number) => {
     const isCenterMain = opts.pairingMode === "layered" && count >= 2 && idx === Math.floor(count / 2);
     const useDrapery =
       opts.categoryKey === "drapery" || opts.categoryKey === "sheer-vertical" || isCenterMain;
@@ -66,12 +70,12 @@ function drawStudioComposite(
       const panelW = Math.round(ww * 0.28);
       const drawPleatedPanel = (px: number) => {
         ctx.fillStyle = opts.colorHex;
-        ctx.fillRect(px, winY, panelW, winH);
+        ctx.fillRect(px, winY, panelW, wh);
         const folds = 6;
         for (let i = 0; i < folds; i++) {
           const fx = px + (panelW / folds) * i;
           ctx.fillStyle = i % 2 === 0 ? "rgba(0,0,0,0.12)" : "rgba(255,255,255,0.12)";
-          ctx.fillRect(fx, winY, panelW / folds / 2, winH);
+          ctx.fillRect(fx, winY, panelW / folds / 2, wh);
         }
       };
       drawPleatedPanel(wx);
@@ -80,14 +84,14 @@ function drawStudioComposite(
       ctx.fillStyle = "#1c1917";
       ctx.fillRect(wx - 4, winY - 8, ww + 8, 8);
     } else if (opts.categoryKey === "cornice") {
-      const boxH = Math.round(winH * 0.22);
+      const boxH = Math.round(wh * 0.22);
       ctx.fillStyle = opts.colorHex;
       ctx.fillRect(wx - 6, winY - 12, ww + 12, boxH);
       ctx.strokeStyle = "rgba(28,25,23,0.35)";
       ctx.lineWidth = 3;
       ctx.strokeRect(wx - 6, winY - 12, ww + 12, boxH);
     } else {
-      const shadeH = Math.round(winH * 0.58);
+      const shadeH = Math.round(wh * 0.58);
       ctx.fillStyle = opts.colorHex;
       ctx.fillRect(wx, winY, ww, shadeH);
       const slats = opts.categoryKey === "roller-zebra" ? 10 : 5;
@@ -106,17 +110,26 @@ function drawStudioComposite(
     ctx.restore();
   };
 
+  let cursorX = zoneX;
   for (let i = 0; i < count; i++) {
-    drawSingleWindow(zoneX + i * (perW + gap), perW, i);
+    const dim = dims[i] || { widthIn: opts.widthIn, heightIn: opts.heightIn };
+    const ww = Math.round(usableW * (Math.max(12, dim.widthIn) / totalDimW));
+    const wh = Math.round(baseWinH * Math.max(0.45, Math.min(1, dim.heightIn / maxDimH)));
+    drawSingleWindow(cursorX, ww, wh, i);
+    cursorX += ww + gap;
   }
 
   // Architectural Spec Watermark Banner
+  const dimBanner =
+    count === 1
+      ? `${opts.widthIn}"×${opts.heightIn}"`
+      : dims.map((d) => `${d.widthIn}×${d.heightIn}"`).join(" / ");
   ctx.fillStyle = "rgba(28, 25, 23, 0.84)";
   ctx.fillRect(0, h - 54, w, 54);
   ctx.fillStyle = "#ffffff";
   ctx.font = "600 15px sans-serif";
   ctx.fillText(
-    `BRAUN BLINDS AI STUDIO · ${count} Window(s) (${opts.pairingMode}) · ${opts.swatchCode} · ${opts.widthIn}"×${opts.heightIn}" · ${opts.controlType}`,
+    `BRAUN BLINDS AI STUDIO · ${count} Window(s) (${opts.pairingMode}) · ${opts.swatchCode} · ${dimBanner}`,
     20,
     h - 30,
   );
@@ -142,6 +155,9 @@ export default function AiRenderPage() {
   const [widthIn, setWidthIn] = useState(48);
   const [heightIn, setHeightIn] = useState(72);
   const [windowCount, setWindowCount] = useState(1);
+  const [customDims, setCustomDims] = useState<Array<{ label: string; widthIn: number; heightIn: number }>>([
+    { label: "窗 1", widthIn: 48, heightIn: 72 },
+  ]);
   const [pairingMode, setPairingMode] = useState<"uniform" | "layered" | "split">("uniform");
   const [userPrompt, setUserPrompt] = useState("");
   const [customerName, setCustomerName] = useState("");
@@ -190,6 +206,39 @@ export default function AiRenderPage() {
   );
   const activeStyle = cat.styles[styleIdx] || cat.styles[0];
 
+  const activeWindowDims = useMemo(() => {
+    if (windowCount <= 1) {
+      return [{ label: "窗 1", widthIn, heightIn }];
+    }
+    return Array.from({ length: windowCount }, (_, i) => {
+      const existing = customDims[i];
+      return existing
+        ? { label: existing.label || `窗 ${i + 1}`, widthIn: existing.widthIn || widthIn, heightIn: existing.heightIn || heightIn }
+        : { label: `窗 ${i + 1}`, widthIn, heightIn };
+    });
+  }, [windowCount, customDims, widthIn, heightIn]);
+
+  const updateWindowDim = (idx: number, field: "label" | "widthIn" | "heightIn", val: string | number) => {
+    setCustomDims((prev) => {
+      const next = Array.from({ length: windowCount }, (_, i) =>
+        prev[i] ? { ...prev[i] } : { label: `窗 ${i + 1}`, widthIn, heightIn },
+      );
+      if (field === "label") next[idx].label = String(val);
+      else next[idx][field] = Math.max(4, Number(val) || 12);
+      return next;
+    });
+  };
+
+  const applyUniformDimsToAll = () => {
+    setCustomDims(
+      Array.from({ length: windowCount }, (_, i) => ({
+        label: `窗 ${i + 1}`,
+        widthIn,
+        heightIn,
+      })),
+    );
+  };
+
   const liveControl = useMemo(() => {
     if (controlType === "Motorized") {
       return cat.controls.find((c) => Boolean(c.isMotorized)) || cat.controls[0];
@@ -197,57 +246,86 @@ export default function AiRenderPage() {
     return cat.controls.find((c) => !c.isMotorized) || cat.controls[0];
   }, [cat.controls, controlType]);
 
-  const livePricing = useMemo(
-    () =>
-      calculateConfiguredWindow({
+  const livePricing = useMemo(() => {
+    let totalRetail = 0;
+    for (const d of activeWindowDims) {
+      const c = calculateConfiguredWindow({
         categoryKey,
         swatchCode: activeSwatch.code,
-        width: widthIn,
-        height: heightIn,
-        quantity: windowCount,
+        width: d.widthIn,
+        height: d.heightIn,
+        quantity: 1,
         mount: mountType,
         styleId: activeStyle.id,
         controlId: liveControl.id,
         liningId: cat.linings[0]?.id || "none",
-      }),
-    [categoryKey, activeSwatch.code, widthIn, heightIn, windowCount, mountType, activeStyle.id, liveControl.id, cat.linings],
-  );
+      });
+      totalRetail += c.lineRetail;
+    }
+    totalRetail = Math.round(totalRetail * 100) / 100;
+    return {
+      lineRetail: totalRetail,
+      unitRetail: Math.round((totalRetail / Math.max(1, activeWindowDims.length)) * 100) / 100,
+    };
+  }, [activeWindowDims, categoryKey, activeSwatch.code, mountType, activeStyle.id, liveControl.id, cat.linings]);
 
-  const liveWeight = useMemo(
-    () =>
-      estimateStorefrontWeightKg({
+  const liveWeight = useMemo(() => {
+    let totalKg = 0;
+    for (const d of activeWindowDims) {
+      totalKg += estimateStorefrontWeightKg({
         categoryKey,
-        widthIn,
-        heightIn,
-        quantity: windowCount,
+        widthIn: d.widthIn,
+        heightIn: d.heightIn,
+        quantity: 1,
         isMotorized: Boolean(liveControl.isMotorized),
-      }),
-    [categoryKey, widthIn, heightIn, windowCount, liveControl.isMotorized],
-  );
+      }).totalKg;
+    }
+    return { totalKg: Math.round(totalKg * 10) / 10 };
+  }, [activeWindowDims, categoryKey, liveControl.isMotorized]);
 
   const saveRenderToBag = () => {
     try {
       const prev = JSON.parse(localStorage.getItem("braun-editorial-bag-v1") || "[]");
       const list = Array.isArray(prev) ? prev : [];
-      const item = {
-        id: `${categoryKey}-ai-${Date.now()}`,
-        categoryKey,
-        title: cat.titleZh,
-        swatchCode: activeSwatch.code,
-        swatchName: activeSwatch.nameZh,
-        widthIn,
-        heightIn,
-        qty: windowCount,
-        roomLabel: customerName.trim() || "AI 设计方案",
-        mount: mountType,
-        controlLabel: liveControl.labelZh,
-        liningLabel: cat.linings[0]?.labelZh || "标准工艺",
-        unitTotal: livePricing.unitRetail,
-        lineTotal: livePricing.lineRetail,
-        weightKg: liveWeight.totalKg,
-      };
-      localStorage.setItem("braun-editorial-bag-v1", JSON.stringify([item, ...list]));
-      setAddedToBagMsg(`已加入官网报价单（${windowCount} 扇 · $${livePricing.lineRetail.toFixed(2)}）`);
+      const newItems = activeWindowDims.map((d, idx) => {
+        const calc = calculateConfiguredWindow({
+          categoryKey,
+          swatchCode: activeSwatch.code,
+          width: d.widthIn,
+          height: d.heightIn,
+          quantity: 1,
+          mount: mountType,
+          styleId: activeStyle.id,
+          controlId: liveControl.id,
+          liningId: cat.linings[0]?.id || "none",
+        });
+        const wt = estimateStorefrontWeightKg({
+          categoryKey,
+          widthIn: d.widthIn,
+          heightIn: d.heightIn,
+          quantity: 1,
+          isMotorized: Boolean(liveControl.isMotorized),
+        });
+        return {
+          id: `${categoryKey}-ai-${Date.now()}-${idx}`,
+          categoryKey,
+          title: cat.titleZh,
+          swatchCode: activeSwatch.code,
+          swatchName: activeSwatch.nameZh,
+          widthIn: d.widthIn,
+          heightIn: d.heightIn,
+          qty: 1,
+          roomLabel: `${customerName.trim() || "AI 设计方案"} · ${d.label}`,
+          mount: mountType,
+          controlLabel: liveControl.labelZh,
+          liningLabel: cat.linings[0]?.labelZh || "标准工艺",
+          unitTotal: calc.unitRetail,
+          lineTotal: calc.lineRetail,
+          weightKg: wt.totalKg,
+        };
+      });
+      localStorage.setItem("braun-editorial-bag-v1", JSON.stringify([...newItems, ...list]));
+      setAddedToBagMsg(`已加入官网报价单（${activeWindowDims.length} 扇 · $${livePricing.lineRetail.toFixed(2)}）`);
     } catch {
       setAddedToBagMsg("保存失败，请检查浏览器存储权限。");
     }
@@ -298,6 +376,7 @@ export default function AiRenderPage() {
           widthIn,
           heightIn,
           windowCount,
+          windowDims: activeWindowDims,
           pairingMode,
           userPrompt,
           customerName,
@@ -323,6 +402,7 @@ export default function AiRenderPage() {
               widthIn,
               heightIn,
               windowCount,
+              windowDims: activeWindowDims,
               pairingMode,
               userPrompt,
             });
@@ -528,6 +608,55 @@ export default function AiRenderPage() {
                 </select>
               </label>
             </div>
+
+            {windowCount > 1 && (
+              <div className="rounded-xl border border-[#e7e5e4] bg-[#faf9f7] p-3 text-xs">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="font-semibold text-[#57534e]">
+                    各窗尺寸明细（{windowCount} 扇独立宽高）
+                  </span>
+                  <button
+                    type="button"
+                    onClick={applyUniformDimsToAll}
+                    className="text-[11px] text-[#57534e] underline hover:text-[#1c1917]"
+                  >
+                    全部设为 {widthIn}&quot;×{heightIn}&quot;
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {activeWindowDims.map((dim, idx) => (
+                    <div key={idx} className="grid grid-cols-12 items-center gap-2">
+                      <input
+                        value={dim.label}
+                        onChange={(e) => updateWindowDim(idx, "label", e.target.value)}
+                        className="col-span-4 rounded border border-[#d6d3d1] bg-white px-2 py-1.5 text-xs"
+                        placeholder={`窗 ${idx + 1}`}
+                      />
+                      <div className="col-span-4 flex items-center gap-1">
+                        <span className="text-[10px] text-[#78716c]">宽</span>
+                        <input
+                          type="number"
+                          min={12}
+                          value={dim.widthIn}
+                          onChange={(e) => updateWindowDim(idx, "widthIn", e.target.value)}
+                          className="w-full rounded border border-[#d6d3d1] bg-white px-2 py-1.5 text-xs"
+                        />
+                      </div>
+                      <div className="col-span-4 flex items-center gap-1">
+                        <span className="text-[10px] text-[#78716c]">高</span>
+                        <input
+                          type="number"
+                          min={4}
+                          value={dim.heightIn}
+                          onChange={(e) => updateWindowDim(idx, "heightIn", e.target.value)}
+                          className="w-full rounded border border-[#d6d3d1] bg-white px-2 py-1.5 text-xs"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-semibold text-[#57534e]">
