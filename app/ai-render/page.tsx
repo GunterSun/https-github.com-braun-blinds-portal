@@ -283,6 +283,60 @@ export default function AiRenderPage() {
     return { totalKg: Math.round(totalKg * 10) / 10 };
   }, [activeWindowDims, categoryKey, liveControl.isMotorized]);
 
+  const dimWarnings = useMemo(() => {
+    const warnings: string[] = [];
+    for (const d of activeWindowDims) {
+      if (d.widthIn < cat.minWidth || d.widthIn > cat.maxWidth) {
+        warnings.push(`${d.label} 宽度 ${d.widthIn}" 超出可制作范围（${cat.minWidth}"–${cat.maxWidth}"）`);
+      }
+      if (d.heightIn < cat.minHeight || d.heightIn > cat.maxHeight) {
+        warnings.push(`${d.label} 高度 ${d.heightIn}" 超出可制作范围（${cat.minHeight}"–${cat.maxHeight}"）`);
+      }
+    }
+    return warnings;
+  }, [activeWindowDims, cat.minWidth, cat.maxWidth, cat.minHeight, cat.maxHeight]);
+
+  // Live-refresh local composite preview whenever options change after initial render
+  useEffect(() => {
+    if (renderMode !== "studio-composite" || !roomPreviewUrl) return;
+    const img = new Image();
+    img.onload = () => {
+      if (canvasRef.current) {
+        const compositeUrl = drawStudioComposite(canvasRef.current, img, {
+          categoryKey,
+          colorHex: activeSwatch.colorHex,
+          swatchCode: activeSwatch.code,
+          styleLabel: activeStyle.labelZh,
+          mountType,
+          controlType,
+          widthIn,
+          heightIn,
+          windowCount,
+          windowDims: activeWindowDims,
+          pairingMode,
+          userPrompt,
+        });
+        setResultUrl(compositeUrl);
+      }
+    };
+    img.src = roomPreviewUrl;
+  }, [
+    renderMode,
+    roomPreviewUrl,
+    categoryKey,
+    activeSwatch.colorHex,
+    activeSwatch.code,
+    activeStyle.labelZh,
+    mountType,
+    controlType,
+    widthIn,
+    heightIn,
+    windowCount,
+    activeWindowDims,
+    pairingMode,
+    userPrompt,
+  ]);
+
   const saveRenderToBag = () => {
     try {
       const prev = JSON.parse(localStorage.getItem("braun-editorial-bag-v1") || "[]");
@@ -482,17 +536,32 @@ export default function AiRenderPage() {
 
               <label className="block text-xs">
                 <span className="font-semibold text-[#57534e]">3. 面料色号</span>
-                <select
-                  value={activeSwatch.code}
-                  onChange={(e) => setSwatchCode(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#d6d3d1] bg-white px-3 py-2"
-                >
-                  {cat.swatches.map((s) => (
-                    <option key={s.code} value={s.code}>
-                      {s.code} · {s.nameZh}
-                    </option>
-                  ))}
-                </select>
+                <div className="mt-1 flex items-center gap-2">
+                  {activeSwatch.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={activeSwatch.imageUrl}
+                      alt={activeSwatch.code}
+                      className="h-9 w-9 shrink-0 rounded border border-black/10 object-cover"
+                    />
+                  ) : (
+                    <span
+                      className="h-9 w-9 shrink-0 rounded border border-black/10"
+                      style={{ backgroundColor: activeSwatch.colorHex }}
+                    />
+                  )}
+                  <select
+                    value={activeSwatch.code}
+                    onChange={(e) => setSwatchCode(e.target.value)}
+                    className="w-full rounded-lg border border-[#d6d3d1] bg-white px-3 py-2"
+                  >
+                    {cat.swatches.map((s) => (
+                      <option key={s.code} value={s.code}>
+                        {s.code} · {s.nameZh}（{s.opacityZh}）
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </label>
             </div>
 
@@ -525,7 +594,7 @@ export default function AiRenderPage() {
 
             <div className="grid grid-cols-4 gap-2 text-xs">
               <label className="block">
-                <span className="text-[#57534e]">宽 (in)</span>
+                <span className="text-[#57534e]">{windowCount > 1 ? "默认宽 (in)" : "宽 (in)"}</span>
                 <input
                   type="number"
                   value={widthIn}
@@ -534,7 +603,7 @@ export default function AiRenderPage() {
                 />
               </label>
               <label className="block">
-                <span className="text-[#57534e]">高 (in)</span>
+                <span className="text-[#57534e]">{windowCount > 1 ? "默认高 (in)" : "高 (in)"}</span>
                 <input
                   type="number"
                   value={heightIn}
@@ -655,6 +724,12 @@ export default function AiRenderPage() {
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {dimWarnings.length > 0 && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                {dimWarnings.join("；")}
               </div>
             )}
 
