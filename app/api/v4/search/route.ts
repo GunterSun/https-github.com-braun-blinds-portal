@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { customerAddresses, customerOrders, customers } from "@/db/schema";
 import { orders, unifiedOrderAssignments } from "@/db/order-schema";
-import { getCurrentAppUser } from "@/lib/v4-auth";
+import { getCurrentAppUser, writeAuditLog } from "@/lib/v4-auth";
 
 type SearchResult={type:"order"|"customer"|"address"|"invoice";id:string;title:string;subtitle:string;href:string};
 
@@ -28,6 +28,8 @@ export async function GET(request:NextRequest){
     const invoiceRows=await db.select({id:customerOrders.id,invoiceNumber:customerOrders.invoiceNumber,orderNumber:customerOrders.orderNumber,customerEmail:customerOrders.customerEmail,projectName:customerOrders.projectName}).from(customerOrders).where(or(like(customerOrders.invoiceNumber,pattern),like(customerOrders.orderNumber,pattern),like(customerOrders.customerEmail,pattern),like(customerOrders.projectName,pattern))!).limit(20);
     for(const row of invoiceRows)if(row.invoiceNumber)results.push({type:"invoice",id:String(row.id),title:`Invoice ${row.invoiceNumber}`,subtitle:[row.orderNumber,row.customerEmail,row.projectName].filter(Boolean).join(" · "),href:"/invoices"});
   }
+  const ip=request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()||request.headers.get("x-real-ip")||"";
+  await writeAuditLog({userId:user.id,action:"search_query",entityType:"search",details:{query:q,total:results.length,role:user.role},ipAddress:ip}).catch(()=>{});
   return NextResponse.json({query:q,results,total:results.length,capabilities:{tracking:false}});
 }
 

@@ -178,6 +178,9 @@ export default function HomePage() {
             <button type="button" onClick={() => setMeasureOpen(true)} className="hover:text-[#1c1917]">
               {t("MEASURING", "预约量尺")}
             </button>
+            <Link href="/ai-render" className="hover:text-[#1c1917]">
+              {t("AI DESIGN", "AI 效果图")}
+            </Link>
           </nav>
 
           <div className="col-span-2 lg:col-span-1 lg:text-center">
@@ -292,6 +295,9 @@ export default function HomePage() {
             </Link>
             <Link href="/calculators" className="hover:text-[#1c1917]">
               {t("Calculators", "算价工具")}
+            </Link>
+            <Link href="/ai-render" className="hover:text-[#1c1917]">
+              {t("AI Render", "AI 效果图")}
             </Link>
             <Link href="/login" className="hover:text-[#1c1917]">
               {t("Staff Login", "员工登录")}

@@ -2916,6 +2916,8 @@ ${
                     ["/room-sketch", t("房间草图与墙面立面", "Room Sketch & Elevation")],
                     ["/measure-qa", t("离场前测量 QA 质检", "Pre-Departure Measure QA")],
                     ["/design-studio", t("设计中心（面料+五金组合）", "Design Studio")],
+                    ["/ai-render", t("效果图 AI 设计工作台（客户实景图）", "AI Room Rendering Studio")],
+                    ["/admin-monitor", t("后台监控（客户登录/查询/提醒）", "Owner Monitor & Alerts")],
                     ["/workflow-handoff", t("一键锁定快照流转下单", "One-Click Handoff")],
                   ].map(([href, label]) => (
                     <a
