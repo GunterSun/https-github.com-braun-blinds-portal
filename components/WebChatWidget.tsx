@@ -60,7 +60,7 @@ export function WebChatWidget() {
           className="flex items-center gap-2 rounded-full bg-[#1c1917] px-4 py-2.5 text-xs font-medium tracking-wide text-white shadow-lg transition hover:bg-[#292524]"
         >
           <span>💬</span>
-          <span>{pathname === "/" ? "Ask Braun · 咨询查单" : "Braun AI 助手"}</span>
+          <span>{pathname === "/" ? "Braun · 咨询查单" : "Braun AI 助手"}</span>
         </button>
       ) : (
         <div className="flex h-[460px] w-[340px] flex-col overflow-hidden rounded-2xl border border-[#d6d3d1] bg-white shadow-2xl">
