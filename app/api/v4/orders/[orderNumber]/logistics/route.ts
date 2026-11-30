@@ -2,7 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { orderFactoryDispatches, orderShipments } from "@/db/order-logistics-schema";
-import { findAccessibleOrder } from "@/lib/order-access";
+import { findAccessibleOrder, money } from "@/lib/order-access";
 import { userHasPermission } from "@/lib/permissions";
 import { getCurrentAppUser, writeAuditLog } from "@/lib/v4-auth";
 
@@ -36,7 +36,7 @@ function clean(value: unknown, max = 300) {
 function parseNonNegNumber(value: unknown, fallback = 0): number {
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0 || n > 10_000_000) return fallback;
-  return Math.round(n * 100) / 100;
+  return money(n);
 }
 
 export async function GET(_request: NextRequest, context: { params: Promise<{ orderNumber: string }> }) {
@@ -61,12 +61,17 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ or
   ]);
 
   const showCosts = userHasPermission(user, "finance.view");
-  const dispatches = showCosts
-    ? dispatchesRaw
-    : dispatchesRaw.map((d) => ({ ...d, factoryCostAmount: 0 }));
-  const shipments = showCosts
-    ? shipmentsRaw
-    : shipmentsRaw.map((s) => ({ ...s, freightCost: 0, dutyCost: 0 }));
+  const canSeeDispatchCost = (d: (typeof dispatchesRaw)[number]) =>
+    showCosts || (user.role === "factory" && d.createdBy === user.id);
+  const canSeeShipmentCost = (s: (typeof shipmentsRaw)[number]) =>
+    showCosts || (user.role === "logistics" && s.createdBy === user.id);
+
+  const dispatches = dispatchesRaw.map((d) =>
+    canSeeDispatchCost(d) ? d : { ...d, factoryCostAmount: 0 },
+  );
+  const shipments = shipmentsRaw.map((s) =>
+    canSeeShipmentCost(s) ? s : { ...s, freightCost: 0, dutyCost: 0 },
+  );
 
   const summary = {
     factoryCount: dispatches.length,
@@ -74,26 +79,26 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ or
     shipmentCount: shipments.length,
     arrivedShipments: shipments.filter((s) => ["arrived_warehouse", "delivered"].includes(s.status)).length,
     totalBoxes: shipments.reduce((sum, s) => sum + Math.max(0, Number(s.boxCount || 0)), 0),
-    factoryCostUsd: showCosts
-      ? dispatchesRaw
-          .filter((d) => d.factoryCostCurrency === "USD")
-          .reduce((sum, d) => sum + Number(d.factoryCostAmount || 0), 0)
-      : 0,
-    factoryCostCny: showCosts
-      ? dispatchesRaw
-          .filter((d) => d.factoryCostCurrency === "CNY")
-          .reduce((sum, d) => sum + Number(d.factoryCostAmount || 0), 0)
-      : 0,
-    freightDutyUsd: showCosts
-      ? shipmentsRaw
-          .filter((s) => s.currency === "USD")
-          .reduce((sum, s) => sum + Number(s.freightCost || 0) + Number(s.dutyCost || 0), 0)
-      : 0,
-    freightDutyCny: showCosts
-      ? shipmentsRaw
-          .filter((s) => s.currency === "CNY")
-          .reduce((sum, s) => sum + Number(s.freightCost || 0) + Number(s.dutyCost || 0), 0)
-      : 0,
+    factoryCostUsd: money(
+      dispatches
+        .filter((d) => d.factoryCostCurrency === "USD")
+        .reduce((sum, d) => sum + Number(d.factoryCostAmount || 0), 0),
+    ),
+    factoryCostCny: money(
+      dispatches
+        .filter((d) => d.factoryCostCurrency === "CNY")
+        .reduce((sum, d) => sum + Number(d.factoryCostAmount || 0), 0),
+    ),
+    freightDutyUsd: money(
+      shipments
+        .filter((s) => s.currency === "USD")
+        .reduce((sum, s) => sum + Number(s.freightCost || 0) + Number(s.dutyCost || 0), 0),
+    ),
+    freightDutyCny: money(
+      shipments
+        .filter((s) => s.currency === "CNY")
+        .reduce((sum, s) => sum + Number(s.freightCost || 0) + Number(s.dutyCost || 0), 0),
+    ),
   };
 
   return NextResponse.json({ dispatches, shipments, summary });
@@ -130,7 +135,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ or
     }
     const currency = clean(body.factoryCostCurrency, 10).toUpperCase() || "USD";
     const costCurrency = CURRENCIES.has(currency) ? currency : "USD";
-    const costAmount = user.role === "owner" ? parseNonNegNumber(body.factoryCostAmount, 0) : 0;
+    const canSubmitFactoryCost = user.role === "owner" || user.role === "factory" || userHasPermission(user, "finance.view");
+    const costAmount = canSubmitFactoryCost ? parseNonNegNumber(body.factoryCostAmount, 0) : 0;
 
     const created = (
       await db
@@ -209,8 +215,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ or
           shippingMode,
           boxCount,
           packageContents: clean(body.packageContents, 400),
-          freightCost: user.role === "owner" ? parseNonNegNumber(body.freightCost, 0) : 0,
-          dutyCost: user.role === "owner" ? parseNonNegNumber(body.dutyCost, 0) : 0,
+          freightCost:
+            user.role === "owner" || user.role === "logistics" || userHasPermission(user, "finance.view")
+              ? parseNonNegNumber(body.freightCost, 0)
+              : 0,
+          dutyCost:
+            user.role === "owner" || user.role === "logistics" || userHasPermission(user, "finance.view")
+              ? parseNonNegNumber(body.dutyCost, 0)
+              : 0,
           currency,
           status,
           shippedAt: clean(body.shippedAt, 40) || (status !== "planned" ? now.slice(0, 10) : null),
