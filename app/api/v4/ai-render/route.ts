@@ -13,6 +13,8 @@ type RenderRequestBody = {
   controlType?: string;
   widthIn?: number;
   heightIn?: number;
+  windowCount?: number;
+  pairingMode?: "uniform" | "layered" | "split";
   userPrompt?: string;
   customerName?: string;
 };
@@ -33,18 +35,30 @@ export async function POST(request: NextRequest) {
 
   const widthIn = Number(body.widthIn) || 48;
   const heightIn = Number(body.heightIn) || 72;
+  const windowCount = Math.min(12, Math.max(1, Math.floor(Number(body.windowCount) || 1)));
+  const pairingMode = body.pairingMode || "uniform";
   const styleLabel = String(body.styleLabel || cat.styles[0]?.labelEn || "Standard");
   const mountType = String(body.mountType || "Inside");
   const controlType = String(body.controlType || "Manual");
   const userPrompt = String(body.userPrompt || "").trim();
 
+  const pairingInstruction =
+    windowCount === 1
+      ? "Dress the single window cleanly with exact architectural alignment."
+      : pairingMode === "layered"
+        ? `There are ${windowCount} windows in this space: dress the main/center window(s) with full tailored layering and coordinate all ${windowCount} windows in matching ${swatch.nameEn} (${swatch.code}) tone and header height.`
+        : pairingMode === "split"
+          ? `There are ${windowCount} windows in this space: install ${windowCount} independent custom units (${widthIn}" W x ${heightIn}" H each) with crisp mullion spacing between each window.`
+          : `There are ${windowCount} windows in this space: dress all ${windowCount} windows uniformly with matching ${cat.titleEn} (${swatch.code} ${swatch.nameEn}) and aligned headrails.`;
+
   const prompt = [
     "Photorealistic architectural interior design rendering.",
     "Preserve the exact room geometry, walls, flooring, furniture, and natural daylight from the provided room photo.",
-    `Install custom Braun Blinds ${cat.titleEn} (${categoryKey}) on the window(s):`,
+    `Install custom Braun Blinds ${cat.titleEn} (${categoryKey}) across ${windowCount} window(s):`,
+    `- Window count & pairing: ${pairingInstruction}`,
     `- Fabric: ${swatch.code} ${swatch.nameEn} (color ${swatch.colorHex}, opacity ${swatch.opacity})`,
     `- Style / Tailoring: ${styleLabel}`,
-    `- Mount: ${mountType} mount, dimensions ${widthIn}" W x ${heightIn}" H`,
+    `- Mount: ${mountType} mount, per-window dimensions ${widthIn}" W x ${heightIn}" H`,
     `- Control: ${controlType}`,
     userPrompt ? `- Customer requirements: ${userPrompt}` : "",
     "Ensure crisp natural shadows, realistic fabric drape/texture, and clean architectural proportions.",
@@ -71,6 +85,8 @@ export async function POST(request: NextRequest) {
       controlType,
       widthIn,
       heightIn,
+      windowCount,
+      pairingMode,
       userPrompt: userPrompt.slice(0, 200),
       customerName: body.customerName || user?.displayName || "Guest",
     },

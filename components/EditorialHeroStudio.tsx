@@ -281,7 +281,7 @@ export function EditorialHeroStudio({
               )}
             </span>
             <Link
-              href={`/ai-render?category=${categoryKey}&swatch=${encodeURIComponent(activeSwatch.code)}&w=${widthIn}&h=${heightIn}&mount=${mount}&control=${isMotorizedSelected ? "Motorized" : "Manual"}`}
+              href={`/ai-render?category=${categoryKey}&swatch=${encodeURIComponent(activeSwatch.code)}&w=${widthIn}&h=${heightIn}&qty=${qty}&mount=${mount}&control=${isMotorizedSelected ? "Motorized" : "Manual"}`}
               className="underline decoration-[#d6d3d1] underline-offset-4 hover:text-[#1c1917]"
             >
               {t("Preview in your room (AI) →", "上传实景图看 AI 效果图 →")}

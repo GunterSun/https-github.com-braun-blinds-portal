@@ -23,6 +23,8 @@ function drawStudioComposite(
     controlType: string;
     widthIn: number;
     heightIn: number;
+    windowCount: number;
+    pairingMode: "uniform" | "layered" | "split";
     userPrompt: string;
   },
 ) {
@@ -38,62 +40,69 @@ function drawStudioComposite(
 
   ctx.drawImage(roomImg, 0, 0, w, h);
 
-  // Architectural window treatment overlay region (centered window zone)
-  const winX = Math.round(w * 0.2);
+  const count = Math.min(6, Math.max(1, opts.windowCount || 1));
+  const zoneX = Math.round(w * (count === 1 ? 0.2 : 0.08));
+  const zoneW = Math.round(w * (count === 1 ? 0.6 : 0.84));
   const winY = Math.round(h * 0.14);
-  const winW = Math.round(w * 0.6);
   const winH = Math.round(h * 0.62);
+  const gap = count > 1 ? Math.round(zoneW * 0.03) : 0;
+  const perW = Math.round((zoneW - gap * (count - 1)) / count);
 
-  ctx.save();
-  ctx.globalAlpha = 0.86;
+  const drawSingleWindow = (wx: number, ww: number, idx: number) => {
+    const isCenterMain = opts.pairingMode === "layered" && count >= 2 && idx === Math.floor(count / 2);
+    const useDrapery =
+      opts.categoryKey === "drapery" || opts.categoryKey === "sheer-vertical" || isCenterMain;
 
-  if (opts.categoryKey === "drapery" || opts.categoryKey === "sheer-vertical") {
-    // Left and right pleated drapery panels
-    const panelW = Math.round(winW * 0.28);
-    const drawPleatedPanel = (px: number) => {
+    ctx.save();
+    ctx.globalAlpha = 0.86;
+
+    if (useDrapery) {
+      const panelW = Math.round(ww * 0.28);
+      const drawPleatedPanel = (px: number) => {
+        ctx.fillStyle = opts.colorHex;
+        ctx.fillRect(px, winY, panelW, winH);
+        const folds = 6;
+        for (let i = 0; i < folds; i++) {
+          const fx = px + (panelW / folds) * i;
+          ctx.fillStyle = i % 2 === 0 ? "rgba(0,0,0,0.12)" : "rgba(255,255,255,0.12)";
+          ctx.fillRect(fx, winY, panelW / folds / 2, winH);
+        }
+      };
+      drawPleatedPanel(wx);
+      drawPleatedPanel(wx + ww - panelW);
+      ctx.globalAlpha = 0.95;
+      ctx.fillStyle = "#1c1917";
+      ctx.fillRect(wx - 4, winY - 8, ww + 8, 8);
+    } else if (opts.categoryKey === "cornice") {
+      const boxH = Math.round(winH * 0.22);
       ctx.fillStyle = opts.colorHex;
-      ctx.fillRect(px, winY, panelW, winH);
-      const folds = 7;
-      for (let i = 0; i < folds; i++) {
-        const fx = px + (panelW / folds) * i;
-        ctx.fillStyle = i % 2 === 0 ? "rgba(0,0,0,0.12)" : "rgba(255,255,255,0.12)";
-        ctx.fillRect(fx, winY, panelW / folds / 2, winH);
+      ctx.fillRect(wx - 6, winY - 12, ww + 12, boxH);
+      ctx.strokeStyle = "rgba(28,25,23,0.35)";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(wx - 6, winY - 12, ww + 12, boxH);
+    } else {
+      const shadeH = Math.round(winH * 0.58);
+      ctx.fillStyle = opts.colorHex;
+      ctx.fillRect(wx, winY, ww, shadeH);
+      const slats = opts.categoryKey === "roller-zebra" ? 10 : 5;
+      for (let i = 1; i <= slats; i++) {
+        const sy = winY + (shadeH / slats) * i;
+        ctx.strokeStyle = opts.categoryKey === "roller-zebra" ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.16)";
+        ctx.lineWidth = opts.categoryKey === "roller-zebra" ? 4 : 2;
+        ctx.beginPath();
+        ctx.moveTo(wx, sy);
+        ctx.lineTo(wx + ww, sy);
+        ctx.stroke();
       }
-    };
-    drawPleatedPanel(winX - Math.round(panelW * 0.2));
-    drawPleatedPanel(winX + winW - Math.round(panelW * 0.8));
-    // Track / Rod bar
-    ctx.globalAlpha = 0.95;
-    ctx.fillStyle = "#1c1917";
-    ctx.fillRect(winX - Math.round(panelW * 0.25), winY - 8, winW + Math.round(panelW * 0.5), 8);
-  } else if (opts.categoryKey === "cornice") {
-    // Upholstered Cornice Box at top of window
-    const boxH = Math.round(winH * 0.22);
-    ctx.fillStyle = opts.colorHex;
-    ctx.fillRect(winX - 14, winY - 12, winW + 28, boxH);
-    ctx.strokeStyle = "rgba(28,25,23,0.35)";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(winX - 14, winY - 12, winW + 28, boxH);
-  } else {
-    // Roman / Roller / Zebra / Z-Series shade
-    const shadeH = Math.round(winH * 0.58);
-    ctx.fillStyle = opts.colorHex;
-    ctx.fillRect(winX, winY, winW, shadeH);
-    const slats = opts.categoryKey === "roller-zebra" ? 10 : 5;
-    for (let i = 1; i <= slats; i++) {
-      const sy = winY + (shadeH / slats) * i;
-      ctx.strokeStyle = opts.categoryKey === "roller-zebra" ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.16)";
-      ctx.lineWidth = opts.categoryKey === "roller-zebra" ? 4 : 2;
-      ctx.beginPath();
-      ctx.moveTo(winX, sy);
-      ctx.lineTo(winX + winW, sy);
-      ctx.stroke();
+      ctx.fillStyle = "#1c1917";
+      ctx.fillRect(wx - 3, winY - 10, ww + 6, 10);
     }
-    ctx.fillStyle = "#1c1917";
-    ctx.fillRect(winX - 4, winY - 10, winW + 8, 12);
-  }
+    ctx.restore();
+  };
 
-  ctx.restore();
+  for (let i = 0; i < count; i++) {
+    drawSingleWindow(zoneX + i * (perW + gap), perW, i);
+  }
 
   // Architectural Spec Watermark Banner
   ctx.fillStyle = "rgba(28, 25, 23, 0.84)";
@@ -101,7 +110,7 @@ function drawStudioComposite(
   ctx.fillStyle = "#ffffff";
   ctx.font = "600 15px sans-serif";
   ctx.fillText(
-    `BRAUN BLINDS AI STUDIO · ${opts.swatchCode} · ${opts.widthIn}"×${opts.heightIn}" · ${opts.mountType} · ${opts.controlType}`,
+    `BRAUN BLINDS AI STUDIO · ${count} Window(s) (${opts.pairingMode}) · ${opts.swatchCode} · ${opts.widthIn}"×${opts.heightIn}" · ${opts.controlType}`,
     20,
     h - 30,
   );
@@ -126,6 +135,8 @@ export default function AiRenderPage() {
   const [controlType, setControlType] = useState<"Manual" | "Motorized">("Manual");
   const [widthIn, setWidthIn] = useState(48);
   const [heightIn, setHeightIn] = useState(72);
+  const [windowCount, setWindowCount] = useState(1);
+  const [pairingMode, setPairingMode] = useState<"uniform" | "layered" | "split">("uniform");
   const [userPrompt, setUserPrompt] = useState("");
   const [customerName, setCustomerName] = useState("");
 
@@ -143,6 +154,7 @@ export default function AiRenderPage() {
     const swatchParam = params.get("swatch");
     const wParam = Number(params.get("w"));
     const hParam = Number(params.get("h"));
+    const qtyParam = Number(params.get("qty"));
     const mountParam = params.get("mount");
     const controlParam = params.get("control");
     const frame = requestAnimationFrame(() => {
@@ -157,6 +169,7 @@ export default function AiRenderPage() {
       }
       if (Number.isFinite(wParam) && wParam >= 12) setWidthIn(wParam);
       if (Number.isFinite(hParam) && hParam >= 4) setHeightIn(hParam);
+      if (Number.isFinite(qtyParam) && qtyParam >= 1) setWindowCount(Math.min(12, Math.floor(qtyParam)));
       if (mountParam === "Inside" || mountParam === "Outside") setMountType(mountParam);
       if (controlParam === "Manual" || controlParam === "Motorized") setControlType(controlParam);
     });
@@ -213,6 +226,8 @@ export default function AiRenderPage() {
           controlType,
           widthIn,
           heightIn,
+          windowCount,
+          pairingMode,
           userPrompt,
           customerName,
         }),
@@ -236,6 +251,8 @@ export default function AiRenderPage() {
               controlType,
               widthIn,
               heightIn,
+              windowCount,
+              pairingMode,
               userPrompt,
             });
             setResultUrl(compositeUrl);
@@ -398,9 +415,52 @@ export default function AiRenderPage() {
               </label>
             </div>
 
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="block text-xs">
+                <span className="font-semibold text-[#57534e]">4. 实际窗户数量</span>
+                <div className="mt-1 flex items-center gap-1.5">
+                  {[1, 2, 3, 4].map((cnt) => (
+                    <button
+                      key={cnt}
+                      type="button"
+                      onClick={() => setWindowCount(cnt)}
+                      className={`rounded-lg border px-2.5 py-2 text-xs font-medium ${
+                        windowCount === cnt
+                          ? "border-[#1c1917] bg-[#1c1917] text-white"
+                          : "border-[#d6d3d1] bg-white text-[#57534e]"
+                      }`}
+                    >
+                      {cnt} 扇
+                    </button>
+                  ))}
+                  <input
+                    type="number"
+                    min={1}
+                    max={12}
+                    value={windowCount}
+                    onChange={(e) => setWindowCount(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
+                    className="w-14 rounded-lg border border-[#d6d3d1] px-2 py-2 text-center text-xs"
+                  />
+                </div>
+              </div>
+
+              <label className="block text-xs">
+                <span className="font-semibold text-[#57534e]">多窗搭配方式</span>
+                <select
+                  value={pairingMode}
+                  onChange={(e) => setPairingMode(e.target.value as "uniform" | "layered" | "split")}
+                  className="mt-1 w-full rounded-lg border border-[#d6d3d1] bg-white px-3 py-2"
+                >
+                  <option value="uniform">全窗统一同款同色</option>
+                  <option value="layered">主窗布艺/纱帘 + 侧窗罗马/卷帘混搭</option>
+                  <option value="split">每扇窗独立分幅定制</option>
+                </select>
+              </label>
+            </div>
+
             <div>
               <label className="block text-xs font-semibold text-[#57534e]">
-                4. 客户需求文字描述（风格、光线、安装细节）
+                5. 客户需求文字描述（风格、光线、安装细节）
               </label>
               <textarea
                 rows={3}
