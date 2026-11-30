@@ -28,6 +28,7 @@ export interface EditorialBagItem {
   liningLabel: string;
   unitTotal: number;
   lineTotal: number;
+  weightKg?: number;
 }
 
 const CATEGORY_PHOTOS: Record<ProductCategoryKey, string> = {
@@ -279,7 +280,10 @@ export function EditorialHeroStudio({
                 `展示款式：${activeSwatch.code} ${activeSwatchName} · ${activeStyle.labelZh}`,
               )}
             </span>
-            <Link href="/ai-render" className="underline decoration-[#d6d3d1] underline-offset-4 hover:text-[#1c1917]">
+            <Link
+              href={`/ai-render?category=${categoryKey}&swatch=${encodeURIComponent(activeSwatch.code)}&w=${widthIn}&h=${heightIn}&mount=${mount}&control=${isMotorizedSelected ? "Motorized" : "Manual"}`}
+              className="underline decoration-[#d6d3d1] underline-offset-4 hover:text-[#1c1917]"
+            >
               {t("Preview in your room (AI) →", "上传实景图看 AI 效果图 →")}
             </Link>
           </div>
@@ -327,8 +331,9 @@ export function EditorialHeroStudio({
               )}
             </div>
             <p className="mt-1 text-xs text-[#78716c]">
-              {activeSwatch.code} {activeSwatchName} · {isZh ? activeStyle.labelZh : activeStyle.labelEn} ·{" "}
-              {t("Tailored to 1/8\" precision", "1/8 英寸高精度定制")}
+              {activeSwatch.code} {activeSwatchName} · {isZh ? activeSwatch.opacityZh : activeSwatch.opacity} ·{" "}
+              {isZh ? activeStyle.labelZh : activeStyle.labelEn} ·{" "}
+              {t(`Lead time ${cat.leadTimeEn}`, `工期 ${cat.leadTimeZh}`)}
             </p>
           </div>
 
@@ -641,6 +646,13 @@ export function EditorialHeroStudio({
                 liningLabel: isZh ? activeLining.labelZh : activeLining.labelEn,
                 unitTotal: pricing.unitRetail,
                 lineTotal: pricing.lineRetail,
+                weightKg: estimateStorefrontWeightKg({
+                  categoryKey,
+                  widthIn,
+                  heightIn,
+                  quantity: qty,
+                  isMotorized: isMotorizedSelected,
+                }).totalKg,
               })
             }
             className="mt-3.5 w-full bg-[#1c1917] py-3.5 text-center text-[11px] font-semibold uppercase tracking-[0.18em] text-white transition hover:bg-[#292524] disabled:cursor-not-allowed disabled:opacity-45"

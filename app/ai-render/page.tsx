@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { findCategory, STOREFRONT_CATEGORIES, type ProductCategoryKey } from "@/lib/us-storefront-catalog";
 
 const QUICK_PROMPTS = [
@@ -136,6 +136,32 @@ export default function AiRenderPage() {
   const [loading, setLoading] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const catParam = params.get("category") as ProductCategoryKey | null;
+    const swatchParam = params.get("swatch");
+    const wParam = Number(params.get("w"));
+    const hParam = Number(params.get("h"));
+    const mountParam = params.get("mount");
+    const controlParam = params.get("control");
+    const frame = requestAnimationFrame(() => {
+      if (catParam && STOREFRONT_CATEGORIES.some((c) => c.key === catParam)) {
+        setCategoryKey(catParam);
+        const matchedCat = findCategory(catParam);
+        if (swatchParam && matchedCat.swatches.some((s) => s.code === swatchParam)) {
+          setSwatchCode(swatchParam);
+        } else {
+          setSwatchCode(matchedCat.swatches[0].code);
+        }
+      }
+      if (Number.isFinite(wParam) && wParam >= 12) setWidthIn(wParam);
+      if (Number.isFinite(hParam) && hParam >= 4) setHeightIn(hParam);
+      if (mountParam === "Inside" || mountParam === "Outside") setMountType(mountParam);
+      if (controlParam === "Manual" || controlParam === "Motorized") setControlType(controlParam);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   const activeSwatch = useMemo(
     () => cat.swatches.find((s) => s.code === swatchCode) || cat.swatches[0],

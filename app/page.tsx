@@ -359,6 +359,26 @@ export default function HomePage() {
                   <span>{t("Estimated Subtotal", "预估总计")}</span>
                   <span>${bagTotal.toFixed(2)}</span>
                 </div>
+                <div className="mt-1 flex items-center justify-between text-[11px] text-[#78716c]">
+                  <span>
+                    {t(
+                      `Est. Weight: ~${bag.reduce((s, x) => s + (x.weightKg || 0), 0).toFixed(1)} kg`,
+                      `预估总重：约 ${bag.reduce((s, x) => s + (x.weightKg || 0), 0).toFixed(1)} kg`,
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBag([]);
+                      try {
+                        localStorage.removeItem("braun-editorial-bag-v1");
+                      } catch {}
+                    }}
+                    className="underline hover:text-[#1c1917]"
+                  >
+                    {t("Clear bag", "清空清单")}
+                  </button>
+                </div>
                 {quoteSubmitted ? (
                   <div className="mt-3 bg-[#f4f2ee] p-3 text-xs text-[#1c1917]">
                     {t(
