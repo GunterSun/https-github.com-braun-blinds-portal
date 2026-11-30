@@ -121,7 +121,7 @@ export async function GET(request: NextRequest) {
 
   const filteredBotLogs = botLogs.filter((b) => {
     if (!queryText) return true;
-    const hay = [b.channelKey, b.senderName, b.senderId, b.inboundText, b.replyText, b.intent]
+    const hay = [b.channelType, b.direction, b.recipientOrSender, b.commandOrEvent, b.payloadPreview, b.status]
       .filter(Boolean)
       .join(" ")
       .toLowerCase();

@@ -55,12 +55,12 @@ type AuditEvent = {
 
 type BotLog = {
   id: number;
-  channelKey: string;
-  senderName: string;
-  senderId: string;
-  inboundText: string;
-  replyText: string;
-  intent: string;
+  channelType: string;
+  direction: string;
+  recipientOrSender: string;
+  commandOrEvent: string;
+  payloadPreview: string;
+  status: string;
   createdAt: string;
 };
 
@@ -516,9 +516,9 @@ export default function AdminMonitorPage() {
                       <tr>
                         <th className="px-4 py-3">时间</th>
                         <th className="px-4 py-3">渠道 / 访客</th>
-                        <th className="px-4 py-3">识别意图</th>
-                        <th className="px-4 py-3">客户提问内容</th>
-                        <th className="px-4 py-3">助手回复摘要</th>
+                        <th className="px-4 py-3">方向 / 状态</th>
+                        <th className="px-4 py-3">事件 / 指令</th>
+                        <th className="px-4 py-3">内容摘要</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#f5f5f4]">
@@ -526,12 +526,14 @@ export default function AdminMonitorPage() {
                         <tr key={b.id} className="hover:bg-[#faf9f7]">
                           <td className="whitespace-nowrap px-4 py-2.5 text-[#57534e]">{fmtTime(b.createdAt)}</td>
                           <td className="px-4 py-2.5">
-                            <div className="font-medium">{b.senderName || b.senderId || "Web 访客"}</div>
-                            <div className="text-[10px] text-[#78716c]">{b.channelKey}</div>
+                            <div className="font-medium">{b.recipientOrSender || "Web 访客"}</div>
+                            <div className="text-[10px] text-[#78716c]">{b.channelType}</div>
                           </td>
-                          <td className="px-4 py-2.5 font-mono text-[11px]">{b.intent}</td>
-                          <td className="max-w-xs px-4 py-2.5">{b.inboundText}</td>
-                          <td className="max-w-md truncate px-4 py-2.5 text-[#57534e]">{b.replyText}</td>
+                          <td className="px-4 py-2.5 font-mono text-[11px]">
+                            {b.direction} · {b.status}
+                          </td>
+                          <td className="max-w-xs px-4 py-2.5">{b.commandOrEvent}</td>
+                          <td className="max-w-md truncate px-4 py-2.5 text-[#57534e]">{b.payloadPreview}</td>
                         </tr>
                       ))}
                     </tbody>
