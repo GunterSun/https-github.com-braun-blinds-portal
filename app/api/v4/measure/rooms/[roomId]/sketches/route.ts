@@ -1,14 +1,16 @@
-import { desc, eq, max } from "drizzle-orm";
+import { and, desc, eq, max } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { measureProperties, measureRooms, measureWindows, roomSketchVersions } from "@/db/schema";
+import { installerPropertyAccessCondition } from "@/lib/order-access";
+import { userHasPermission } from "@/lib/permissions";
 import { getCurrentAppUser, writeAuditLog } from "@/lib/v4-auth";
 
 type SketchObject={id:string;type:string;label:string;x:number;y:number;width:number;height:number;rotation:number;notes:string;windowId:number|null};
 const types=new Set(["wall","door","sliding_door","window","stairs","fireplace","tv","furniture","outlet","switch","beam","obstacle"]);
 const clean=(value:unknown,max=500)=>String(value??"").replace(/\s+/g," ").trim().slice(0,max);
 const finite=(value:unknown,min:number,max:number)=>{const n=Number(value);return Number.isFinite(n)&&n>=min&&n<=max?n:null};
-async function context(roomId:number){const user=await getCurrentAppUser();if(!user)return {error:NextResponse.json({error:"Authentication required"},{status:401})};if(!["owner","sales","installer"].includes(user.role))return {error:NextResponse.json({error:"Permission denied"},{status:403})};const db=await getDb(),rows=await db.select({room:measureRooms,property:measureProperties}).from(measureRooms).innerJoin(measureProperties,eq(measureProperties.id,measureRooms.propertyId)).where(eq(measureRooms.id,roomId)).limit(1),row=rows[0];if(!row||(user.role==="sales"&&row.property.createdBy!==user.id))return {error:NextResponse.json({error:"Room not found"},{status:404})};return {user,db,row}}
+async function context(roomId:number){const user=await getCurrentAppUser();if(!user)return {error:NextResponse.json({error:"Authentication required"},{status:401})};if(!["owner","sales","installer"].includes(user.role))return {error:NextResponse.json({error:"Permission denied"},{status:403})};const db=await getDb(),accessCond=userHasPermission(user,"orders.view.all")||user.role==="owner"?eq(measureRooms.id,roomId):user.role==="installer"?and(eq(measureRooms.id,roomId),installerPropertyAccessCondition(user.id)):and(eq(measureRooms.id,roomId),eq(measureProperties.createdBy,user.id)),rows=await db.select({room:measureRooms,property:measureProperties}).from(measureRooms).innerJoin(measureProperties,eq(measureProperties.id,measureRooms.propertyId)).where(accessCond).limit(1),row=rows[0];if(!row)return {error:NextResponse.json({error:"Room not found"},{status:404})};return {user,db,row}}
 
 export async function GET(_request:NextRequest,{params}:{params:Promise<{roomId:string}>}){const roomId=Number((await params).roomId),ctx=await context(roomId);if("error" in ctx)return ctx.error;const versions=await ctx.db.select().from(roomSketchVersions).where(eq(roomSketchVersions.roomId,roomId)).orderBy(desc(roomSketchVersions.version)).limit(30),windows=await ctx.db.select({id:measureWindows.id,code:measureWindows.code}).from(measureWindows).where(eq(measureWindows.roomId,roomId));return NextResponse.json({room:ctx.row.room,property:ctx.row.property,windows,versions:versions.map(item=>({...item,objects:JSON.parse(item.objectsJson)})),capabilities:{edit:ctx.user.role!=="installer"}})}
 

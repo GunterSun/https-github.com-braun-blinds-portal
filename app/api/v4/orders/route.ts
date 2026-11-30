@@ -33,6 +33,13 @@ export async function GET(request: NextRequest) {
           select 1 from unified_order_assignments assignment
           where assignment.order_id = ${orders.id} and assignment.user_id = ${user.id}
         )`,
+        user.role === "installer"
+          ? sql`exists (
+              select 1 from installation_jobs ij
+              inner join installation_assignments ia on ia.installation_job_id = ij.id
+              where ij.order_id = ${orders.id} and ia.installer_user_id = ${user.id}
+            )`
+          : undefined,
       )!,
     );
   }

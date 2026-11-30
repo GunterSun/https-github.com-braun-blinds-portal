@@ -5,7 +5,7 @@ import { customers } from "@/db/schema";
 import { orderItems, orders, unifiedOrderAssignments } from "@/db/order-schema";
 import { orderFactoryDispatches, orderShipments } from "@/db/order-logistics-schema";
 import { getCurrentAppUser, writeAuditLog, type AppRole } from "@/lib/v4-auth";
-import { money, normalizeUnifiedOrderNumber } from "@/lib/order-access";
+import { isInstallerAssignedToOrder, money, normalizeUnifiedOrderNumber } from "@/lib/order-access";
 import { userHasPermission, type Permission } from "@/lib/permissions";
 import { dispatchBotNotification } from "@/lib/bot-engine";
 
@@ -241,7 +241,9 @@ async function canAccess(
   const db = await getDb();
   const assignment = await db.select({ id: unifiedOrderAssignments.id }).from(unifiedOrderAssignments)
     .where(and(eq(unifiedOrderAssignments.orderId, orderId), eq(unifiedOrderAssignments.userId, user.id))).limit(1);
-  return Boolean(assignment[0]);
+  if (assignment[0]) return true;
+  if (user.role === "installer") return isInstallerAssignedToOrder(orderId, user.id);
+  return false;
 }
 
 function normalizeOrderNumber(value: unknown) {

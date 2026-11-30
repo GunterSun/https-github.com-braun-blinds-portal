@@ -1,6 +1,8 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
+import { installationAssignments, installationJobs } from "@/db/installation-schema";
 import { orderItems, orders, unifiedOrderAssignments } from "@/db/order-schema";
+import { measureProperties } from "@/db/schema";
 import { userHasPermission, type Permission } from "@/lib/permissions";
 import type { AppRole } from "@/lib/v4-auth";
 
@@ -31,7 +33,41 @@ export async function findAccessibleOrder(rawOrderNumber: unknown, user: OrderAc
   if (order.salesUserId === user.id) return order;
   const assignment = await db.select({ id: unifiedOrderAssignments.id }).from(unifiedOrderAssignments)
     .where(and(eq(unifiedOrderAssignments.orderId, order.id), eq(unifiedOrderAssignments.userId, user.id))).limit(1);
-  return assignment[0] ? order : null;
+  if (assignment[0]) return order;
+  if (user.role === "installer" && (await isInstallerAssignedToOrder(order.id, user.id))) return order;
+  return null;
+}
+
+export async function isInstallerAssignedToOrder(orderId: number, userId: number) {
+  const db = await getDb();
+  const jobAssignment = await db
+    .select({ id: installationAssignments.id })
+    .from(installationAssignments)
+    .innerJoin(installationJobs, eq(installationJobs.id, installationAssignments.installationJobId))
+    .where(and(eq(installationJobs.orderId, orderId), eq(installationAssignments.installerUserId, userId)))
+    .limit(1);
+  return Boolean(jobAssignment[0]);
+}
+
+export function installerPropertyAccessCondition(userId: number) {
+  return or(
+    eq(measureProperties.createdBy, userId),
+    sql`exists (
+      select 1 from ${orders} o
+      where o.customer_id = ${measureProperties.customerId}
+        and (
+          exists (
+            select 1 from ${installationJobs} ij
+            inner join ${installationAssignments} ia on ia.installation_job_id = ij.id
+            where ij.order_id = o.id and ia.installer_user_id = ${userId}
+          )
+          or exists (
+            select 1 from ${unifiedOrderAssignments} ua
+            where ua.order_id = o.id and ua.user_id = ${userId}
+          )
+        )
+    )`,
+  )!;
 }
 
 export async function recalculateOrderTotals(orderId: number) {
