@@ -178,6 +178,10 @@ export default function AiRenderPage() {
   const [winSpanPct, setWinSpanPct] = useState(72);
   const [winHeightPct, setWinHeightPct] = useState(62);
   const [fabricImg, setFabricImg] = useState<HTMLImageElement | null>(null);
+  const [inquiryOpen, setInquiryOpen] = useState(false);
+  const [inquiryPhone, setInquiryPhone] = useState("");
+  const [inquiryEmail, setInquiryEmail] = useState("");
+  const [inquirySaved, setInquirySaved] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -371,6 +375,40 @@ export default function AiRenderPage() {
     fabricImg,
   ]);
 
+  const loadSamplePhoto = (src: string, label: string) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = img.width;
+      c.height = img.height;
+      const ctx = c.getContext("2d");
+      ctx?.drawImage(img, 0, 0);
+      setRoomPreviewUrl(c.toDataURL("image/jpeg", 0.85));
+      setResultUrl("");
+      setNotice(`已载入${label}，点击下方“立即生成定制效果图”即可体验。`);
+    };
+    img.src = src;
+  };
+
+  const submitDesignInquiry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inquiryPhone.trim() && !inquiryEmail.trim()) return;
+    const dimsText = activeWindowDims.map((d) => `${d.label}:${d.widthIn}x${d.heightIn}"`).join(", ");
+    await fetch("/api/v4/public/inquiries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "quote",
+        name: customerName.trim() || "AI 设计访客",
+        phone: inquiryPhone.trim(),
+        email: inquiryEmail.trim(),
+        address: "AI Render Studio",
+        details: `${cat.titleZh} (${activeSwatch.code}) · ${windowCount}扇(${pairingMode}) [${dimsText}] · ${mountType}/${controlType} · 参考价 $${livePricing.lineRetail.toFixed(2)} · 预估 ${liveWeight.totalKg}kg · ${userPrompt}`,
+      }),
+    }).catch(() => {});
+    setInquirySaved(true);
+  };
+
   const saveRenderToBag = () => {
     try {
       const prev = JSON.parse(localStorage.getItem("braun-editorial-bag-v1") || "[]");
@@ -546,26 +584,22 @@ export default function AiRenderPage() {
                 <label className="block text-xs font-semibold uppercase tracking-wider text-[#57534e]">
                   1. 上传客户现场照片
                 </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const img = new Image();
-                    img.onload = () => {
-                      const c = document.createElement("canvas");
-                      c.width = img.width;
-                      c.height = img.height;
-                      const ctx = c.getContext("2d");
-                      ctx?.drawImage(img, 0, 0);
-                      setRoomPreviewUrl(c.toDataURL("image/jpeg", 0.85));
-                      setResultUrl("");
-                      setNotice("已载入示例客厅实景图，点击下方“立即生成定制效果图”即可体验。");
-                    };
-                    img.src = "/media/showcase/roman-shades-hero.jpg";
-                  }}
-                  className="text-[11px] text-[#57534e] underline hover:text-[#1c1917]"
-                >
-                  使用示例客厅图体验
-                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => loadSamplePhoto("/media/showcase/roman-shades-hero.jpg", "示例客厅图")}
+                    className="text-[11px] text-[#57534e] underline hover:text-[#1c1917]"
+                  >
+                    示例客厅
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => loadSamplePhoto("/media/showcase/drapery-concept-hero.jpg", "示例落地窗")}
+                    className="text-[11px] text-[#57534e] underline hover:text-[#1c1917]"
+                  >
+                    示例落地窗
+                  </button>
+                </div>
               </div>
               <input
                 type="file"
@@ -972,14 +1006,67 @@ export default function AiRenderPage() {
                     </div>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={saveRenderToBag}
-                  className="rounded-lg bg-[#1c1917] px-4 py-2 text-xs font-medium text-white hover:bg-[#292524]"
-                >
-                  + 按此方案加入报价单
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={saveRenderToBag}
+                    className="rounded-lg bg-[#1c1917] px-4 py-2 text-xs font-medium text-white hover:bg-[#292524]"
+                  >
+                    + 按此方案加入报价单
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInquirySaved(false);
+                      setInquiryOpen((v) => !v);
+                    }}
+                    className="rounded-lg border border-[#d6d3d1] bg-white px-3.5 py-2 text-xs font-medium text-[#1c1917] hover:border-[#1c1917]"
+                  >
+                    提交方案预约量尺
+                  </button>
+                </div>
               </div>
+
+              {inquiryOpen && (
+                <form
+                  onSubmit={submitDesignInquiry}
+                  className="mt-3 rounded-xl border border-[#e7e5e4] bg-white p-4 text-xs"
+                >
+                  {inquirySaved ? (
+                    <div className="font-medium text-emerald-700">
+                      ✓ 已提交当前 AI 设计方案（含 {windowCount} 扇窗尺寸与参考价），顾问将尽快联系您确认量尺与报价！
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-end gap-2.5">
+                      <label className="flex-1 min-w-[140px]">
+                        <span className="text-[11px] text-[#78716c]">联系电话</span>
+                        <input
+                          value={inquiryPhone}
+                          onChange={(e) => setInquiryPhone(e.target.value)}
+                          placeholder="(909) ..."
+                          className="mt-1 w-full rounded-lg border border-[#d6d3d1] px-3 py-2"
+                        />
+                      </label>
+                      <label className="flex-1 min-w-[160px]">
+                        <span className="text-[11px] text-[#78716c]">联系邮箱</span>
+                        <input
+                          type="email"
+                          value={inquiryEmail}
+                          onChange={(e) => setInquiryEmail(e.target.value)}
+                          placeholder="name@example.com"
+                          className="mt-1 w-full rounded-lg border border-[#d6d3d1] px-3 py-2"
+                        />
+                      </label>
+                      <button
+                        type="submit"
+                        className="rounded-lg bg-[#1c1917] px-4 py-2 font-medium text-white hover:bg-[#292524]"
+                      >
+                        确认提交方案
+                      </button>
+                    </div>
+                  )}
+                </form>
+              )}
             </div>
           </div>
         </div>
