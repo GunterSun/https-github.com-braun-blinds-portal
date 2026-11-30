@@ -167,6 +167,7 @@ export function EditorialHeroStudio({
         width: widthIn,
         height: heightIn,
         quantity: Math.max(1, qty),
+        mount,
         styleId: activeStyle.id,
         controlId: activeControl.id,
         liningId: activeLining.id,
@@ -179,6 +180,7 @@ export function EditorialHeroStudio({
       widthIn,
       heightIn,
       qty,
+      mount,
       activeStyle.id,
       activeControl.id,
       activeLining.id,
@@ -195,6 +197,7 @@ export function EditorialHeroStudio({
       width: widthIn,
       height: heightIn,
       quantity: 1,
+      mount,
       styleId: activeStyle.id,
       controlId: cat.controls[manualIdx].id,
       liningId: activeLining.id,
@@ -205,12 +208,13 @@ export function EditorialHeroStudio({
       width: widthIn,
       height: heightIn,
       quantity: 1,
+      mount,
       styleId: activeStyle.id,
       controlId: cat.controls[motorIdx].id,
       liningId: activeLining.id,
     });
     return Math.max(0, Math.round((motorCalc.unitRetail - manualCalc.unitRetail) * 100) / 100);
-  }, [hasManualAndMotor, motorIdx, manualIdx, categoryKey, activeSwatch.code, widthIn, heightIn, activeStyle.id, activeLining.id, cat.controls]);
+  }, [hasManualAndMotor, motorIdx, manualIdx, categoryKey, activeSwatch.code, widthIn, heightIn, mount, activeStyle.id, activeLining.id, cat.controls]);
 
   const selectCategory = (nextKey: ProductCategoryKey) => {
     const nextCat = findCategory(nextKey);
