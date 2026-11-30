@@ -903,3 +903,71 @@ export function buildQuickBooksCsv(
   return "\ufeff" + [cols.map(esc).join(","), ...lines].join("\n");
 }
 
+export type FactoryWeightSpec = {
+  id: string;
+  nameZh: string;
+  categoryKey: ProductCategoryKey;
+  weightKg: [number, number, number];
+  widthIn: [number, number, number];
+  heightIn: [number, number, number];
+};
+
+export const FACTORY_WEIGHT_SPECS: FactoryWeightSpec[] = [
+  { id: "zebra-38-cordless", nameZh: "大方贝38无绳斑马帘（包边）", categoryKey: "roller-zebra", weightKg: [1.5, 4.5, 8], widthIn: [12, 55, 98], heightIn: [20, 58, 96] },
+  { id: "roller-38-beaded", nameZh: "大弧织38拉珠卷帘（包边）", categoryKey: "roller-zebra", weightKg: [1, 4, 8], widthIn: [12, 55, 98], heightIn: [20, 58, 96] },
+  { id: "roller-38-cordless", nameZh: "大方贝38手托卷帘（包边）", categoryKey: "roller-zebra", weightKg: [1, 4, 8], widthIn: [12, 55, 98], heightIn: [20, 58, 96] },
+  { id: "roller-38-motor", nameZh: "大方贝38电动卷帘（包边）", categoryKey: "roller-zebra", weightKg: [2, 5.5, 10], widthIn: [20, 59, 98], heightIn: [20, 79, 138] },
+  { id: "honeycomb-25", nameZh: "东款25普通款蜂巢帘罩壳同色", categoryKey: "z-series", weightKg: [1, 2.5, 5], widthIn: [12, 52, 91], heightIn: [20, 58, 96] },
+  { id: "honeycomb-45", nameZh: "东款45拉绳蜂巢帘", categoryKey: "z-series", weightKg: [1, 3, 5], widthIn: [18, 59, 100], heightIn: [20, 78, 135] },
+  { id: "roman-cordless-valance", nameZh: "方形无拉罗马帘（窗幔）（中梁缝纫）", categoryKey: "woven-roman", weightKg: [1, 3, 6.5], widthIn: [12, 52, 91], heightIn: [20, 56, 91] },
+  { id: "roman-tdbu", nameZh: "方形无拉上下合罗马帘（帷幔）（中梁缝纫）", categoryKey: "woven-roman", weightKg: [1.5, 4, 8.5], widthIn: [12, 52, 91], heightIn: [20, 56, 91] },
+  { id: "roman-wood", nameZh: "杉林无拉罗马帘（木机构）", categoryKey: "woven-roman", weightKg: [1.5, 5.5, 12], widthIn: [18, 44, 70], heightIn: [20, 58, 96] },
+  { id: "shangrila-38", nameZh: "大方贝38拉珠香格里拉（包边）", categoryKey: "woven-roman", weightKg: [1, 4, 8], widthIn: [12, 55, 98], heightIn: [20, 79, 138] },
+];
+
+export function estimateStorefrontWeightKg(params: {
+  categoryKey: ProductCategoryKey;
+  widthIn: number;
+  heightIn: number;
+  quantity: number;
+  isMotorized?: boolean;
+}) {
+  const { categoryKey, widthIn, heightIn, quantity, isMotorized } = params;
+  const qty = Math.max(1, quantity);
+  let spec = FACTORY_WEIGHT_SPECS[6];
+  if (categoryKey === "roller-zebra") {
+    spec = isMotorized ? FACTORY_WEIGHT_SPECS[3] : FACTORY_WEIGHT_SPECS[0];
+  } else if (categoryKey === "z-series") {
+    spec = FACTORY_WEIGHT_SPECS[5];
+  } else if (categoryKey === "woven-roman") {
+    spec = FACTORY_WEIGHT_SPECS[6];
+  }
+
+  const [wMin, wMid, wMax] = spec.weightKg;
+  const minArea = spec.widthIn[0] * spec.heightIn[0];
+  const midArea = spec.widthIn[1] * spec.heightIn[1];
+  const maxArea = spec.widthIn[2] * spec.heightIn[2];
+  const area = Math.max(minArea, widthIn * heightIn);
+
+  let unitKg: number;
+  if (categoryKey === "drapery-rod" || categoryKey === "motorized-track") {
+    unitKg = Math.max(1.2, widthIn * 0.045 + (isMotorized ? 1.1 : 0));
+  } else if (categoryKey === "cornice") {
+    unitKg = Math.max(2.0, widthIn * 0.08 + (heightIn / 12) * 0.8);
+  } else if (categoryKey === "drapery" || categoryKey === "sheer-vertical") {
+    unitKg = Math.max(1.5, (area / 144) * 0.18 + (isMotorized ? 1.2 : 0.4));
+  } else if (area <= midArea) {
+    const ratio = (area - minArea) / Math.max(1, midArea - minArea);
+    unitKg = wMin + ratio * (wMid - wMin);
+  } else {
+    const ratio = Math.min(1.25, (area - midArea) / Math.max(1, maxArea - midArea));
+    unitKg = wMid + ratio * (wMax - wMid) + (isMotorized && spec.id !== "roller-38-motor" ? 1.0 : 0);
+  }
+
+  const roundedUnit = Math.round(unitKg * 10) / 10;
+  const totalKg = Math.round(roundedUnit * qty * 10) / 10;
+  const totalLbs = Math.round(totalKg * 2.20462 * 10) / 10;
+  return { unitKg: roundedUnit, totalKg, totalLbs };
+}
+
+

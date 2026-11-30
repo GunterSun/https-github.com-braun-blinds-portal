@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   calculateConfiguredWindow,
+  estimateStorefrontWeightKg,
   findCategory,
   REMOTE_OPTIONS,
   SMART_HUB_OPTIONS,
@@ -551,7 +552,11 @@ export function EditorialHeroStudio({
           {/* Live Breakdown Strip */}
           <div className="mt-5 flex flex-wrap items-center justify-between gap-2 bg-[#f4f2ee] px-3.5 py-2.5 text-[11px] text-[#57534e]">
             <span>
-              {widthIn}&quot; × {heightIn}&quot; ({pricing.areaSqFt} sq.ft) · {mount} · Qty {qty}
+              {widthIn}&quot; × {heightIn}&quot; ({pricing.areaSqFt} sq.ft) · {mount} · Qty {qty} ·{" "}
+              {t(
+                `~${estimateStorefrontWeightKg({ categoryKey, widthIn, heightIn, quantity: qty, isMotorized: isMotorizedSelected }).totalKg} kg`,
+                `预估 ${estimateStorefrontWeightKg({ categoryKey, widthIn, heightIn, quantity: qty, isMotorized: isMotorizedSelected }).totalKg} kg`,
+              )}
             </span>
             <span>
               {hasManualAndMotor && isMotorizedSelected && controlDelta > 0
