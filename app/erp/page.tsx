@@ -4325,6 +4325,7 @@ ${
                     mode={drawerTab === "factory" ? "factory" : "shipping"}
                     isZh={isZh}
                     isOwner={user?.role === "owner"}
+                    userRole={user?.role}
                     onNotify={notify}
                     onSwitchToShipping={() => setDrawerTab("shipping")}
                     onChanged={() => void refreshAllD1()}

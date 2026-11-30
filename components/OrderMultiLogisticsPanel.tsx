@@ -141,6 +141,7 @@ export function OrderMultiLogisticsPanel({
   mode = "both",
   isZh = true,
   isOwner = true,
+  userRole,
   onNotify,
   onSwitchToShipping,
   onChanged,
@@ -150,10 +151,13 @@ export function OrderMultiLogisticsPanel({
   mode?: "factory" | "shipping" | "both";
   isZh?: boolean;
   isOwner?: boolean;
+  userRole?: string;
   onNotify?: (msg: string) => void;
   onSwitchToShipping?: () => void;
   onChanged?: () => void;
 }) {
+  const canEditFactoryCost = isOwner || userRole === "factory";
+  const canEditShippingCost = isOwner || userRole === "logistics" || userRole === "factory";
   const t = (zh: string, en: string) => (isZh ? zh : en);
   const [dispatches, setDispatches] = useState<OrderFactoryDispatch[]>([]);
   const [shipments, setShipments] = useState<OrderShipment[]>([]);
@@ -578,7 +582,7 @@ export function OrderMultiLogisticsPanel({
                           <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-[#6d7b75]">
                             {d.leadTime && <span>⏱ {d.leadTime}</span>}
                             {d.expectedCompletionAt && <span>📅 {t("预计完工", "Est.")} {d.expectedCompletionAt}</span>}
-                            {isOwner && Number(d.factoryCostAmount) > 0 && (
+                            {canEditFactoryCost && Number(d.factoryCostAmount) > 0 && (
                               <span className="font-mono font-bold text-[#143e34]">
                                 {d.factoryCostCurrency === "CNY" ? "¥" : "$"}
                                 {Number(d.factoryCostAmount).toFixed(2)}
@@ -824,7 +828,7 @@ export function OrderMultiLogisticsPanel({
                   title={t("预计完工日", "Expected completion date")}
                   className="rounded-lg border border-[#cfd7d2] px-2.5 py-1.5"
                 />
-                {isOwner && (
+                {canEditFactoryCost && (
                   <div className="col-span-2 flex gap-1.5">
                     <select
                       value={factoryForm.factoryCostCurrency}
@@ -920,7 +924,7 @@ export function OrderMultiLogisticsPanel({
                             {s.factoryName && <span>🏭 {s.factoryName}</span>}
                             {s.packageContents && <span>📦 {s.packageContents}</span>}
                             {s.eta && <span>📅 ETA {s.eta}</span>}
-                            {isOwner && (Number(s.freightCost) > 0 || Number(s.dutyCost) > 0) && (
+                            {canEditShippingCost && (Number(s.freightCost) > 0 || Number(s.dutyCost) > 0) && (
                               <span className="font-mono font-bold text-[#143e34]">
                                 {t("运费", "Freight")} {s.currency === "CNY" ? "¥" : "$"}
                                 {Number(s.freightCost).toFixed(2)}
@@ -1197,7 +1201,7 @@ export function OrderMultiLogisticsPanel({
                   placeholder={t("本票货物清单（如 电动轨道 1管 + 电机 4台）", "Package contents (e.g. Tracks + 4 Motors)")}
                   className="col-span-2 rounded-lg border border-[#cfd7d2] px-2.5 py-1.5"
                 />
-                {isOwner && (
+                {canEditShippingCost && (
                   <div className="col-span-2 flex gap-1.5">
                     <select
                       value={shipForm.currency}

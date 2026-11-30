@@ -61,15 +61,37 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ or
   ]);
 
   const showCosts = userHasPermission(user, "finance.view");
-  const canSeeDispatchCost = (d: (typeof dispatchesRaw)[number]) =>
-    showCosts || (user.role === "factory" && d.createdBy === user.id);
-  const canSeeShipmentCost = (s: (typeof shipmentsRaw)[number]) =>
-    showCosts || (user.role === "logistics" && s.createdBy === user.id);
+  const isFactoryScoped =
+    user.role === "factory" && !userHasPermission(user, "orders.view.all") && !showCosts;
+  const isLogisticsScoped =
+    user.role === "logistics" && !userHasPermission(user, "orders.view.all") && !showCosts;
 
-  const dispatches = dispatchesRaw.map((d) =>
+  const isOwnFactoryDispatch = (d: (typeof dispatchesRaw)[number]) =>
+    d.createdBy === user.id ||
+    (Boolean(user.username) && d.factoryCode.toLowerCase() === String(user.username).toLowerCase());
+
+  const visibleDispatchesRaw = isFactoryScoped
+    ? dispatchesRaw.filter(isOwnFactoryDispatch)
+    : dispatchesRaw;
+  const visibleDispatchIds = new Set(visibleDispatchesRaw.map((d) => d.id));
+
+  const visibleShipmentsRaw = isFactoryScoped
+    ? shipmentsRaw.filter((s) => s.createdBy === user.id || (s.dispatchId !== null && visibleDispatchIds.has(s.dispatchId)))
+    : isLogisticsScoped
+      ? shipmentsRaw.filter((s) => s.createdBy === user.id)
+      : shipmentsRaw;
+
+  const canSeeDispatchCost = (d: (typeof dispatchesRaw)[number]) =>
+    showCosts || (user.role === "factory" && isOwnFactoryDispatch(d));
+  const canSeeShipmentCost = (s: (typeof shipmentsRaw)[number]) =>
+    showCosts ||
+    (user.role === "logistics" && s.createdBy === user.id) ||
+    (user.role === "factory" && (s.createdBy === user.id || (s.dispatchId !== null && visibleDispatchIds.has(s.dispatchId))));
+
+  const dispatches = visibleDispatchesRaw.map((d) =>
     canSeeDispatchCost(d) ? d : { ...d, factoryCostAmount: 0 },
   );
-  const shipments = shipmentsRaw.map((s) =>
+  const shipments = visibleShipmentsRaw.map((s) =>
     canSeeShipmentCost(s) ? s : { ...s, freightCost: 0, dutyCost: 0 },
   );
 
@@ -216,11 +238,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ or
           boxCount,
           packageContents: clean(body.packageContents, 400),
           freightCost:
-            user.role === "owner" || user.role === "logistics" || userHasPermission(user, "finance.view")
+            user.role === "owner" || user.role === "logistics" || user.role === "factory" || userHasPermission(user, "finance.view")
               ? parseNonNegNumber(body.freightCost, 0)
               : 0,
           dutyCost:
-            user.role === "owner" || user.role === "logistics" || userHasPermission(user, "finance.view")
+            user.role === "owner" || user.role === "logistics" || user.role === "factory" || userHasPermission(user, "finance.view")
               ? parseNonNegNumber(body.dutyCost, 0)
               : 0,
           currency,
@@ -281,6 +303,14 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ o
         .limit(1)
     )[0];
     if (!existing) return NextResponse.json({ error: "未找到工厂拆单记录" }, { status: 404 });
+    const canManageThisDispatch =
+      user.role === "owner" ||
+      userHasPermission(user, "orders.view.all") ||
+      existing.createdBy === user.id ||
+      (Boolean(user.username) && existing.factoryCode.toLowerCase() === String(user.username).toLowerCase());
+    if (!canManageThisDispatch) {
+      return NextResponse.json({ error: "无权修改其他工厂的拆单记录" }, { status: 403 });
+    }
 
     const patch: Partial<typeof orderFactoryDispatches.$inferInsert> = { updatedAt: now };
     if (body.factoryName !== undefined) patch.factoryName = clean(body.factoryName, 160) || existing.factoryName;
@@ -295,10 +325,11 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ o
       if (!FACTORY_STATUSES.has(nextStatus)) return NextResponse.json({ error: "工厂状态无效" }, { status: 400 });
       patch.status = nextStatus;
     }
-    if (user.role === "owner" && body.factoryCostAmount !== undefined) {
+    const canEditFactoryCost = user.role === "owner" || user.role === "factory" || userHasPermission(user, "finance.view");
+    if (canEditFactoryCost && body.factoryCostAmount !== undefined) {
       patch.factoryCostAmount = parseNonNegNumber(body.factoryCostAmount, existing.factoryCostAmount);
     }
-    if (user.role === "owner" && body.factoryCostCurrency !== undefined) {
+    if (canEditFactoryCost && body.factoryCostCurrency !== undefined) {
       const c = clean(body.factoryCostCurrency, 10).toUpperCase();
       if (CURRENCIES.has(c)) patch.factoryCostCurrency = c;
     }
@@ -329,6 +360,13 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ o
         .limit(1)
     )[0];
     if (!existing) return NextResponse.json({ error: "未找到物流包裹记录" }, { status: 404 });
+    const canManageThisShipment =
+      user.role === "owner" ||
+      userHasPermission(user, "orders.view.all") ||
+      existing.createdBy === user.id;
+    if (!canManageThisShipment) {
+      return NextResponse.json({ error: "无权修改其他账号的物流记录" }, { status: 403 });
+    }
 
     const patch: Partial<typeof orderShipments.$inferInsert> = { updatedAt: now };
     if (body.carrier !== undefined) patch.carrier = clean(body.carrier, 120) || existing.carrier;
@@ -350,11 +388,17 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ o
         patch.receivedAt = now;
       }
     }
-    if (user.role === "owner" && body.freightCost !== undefined) {
+    const canEditShipmentCost =
+      user.role === "owner" || user.role === "logistics" || user.role === "factory" || userHasPermission(user, "finance.view");
+    if (canEditShipmentCost && body.freightCost !== undefined) {
       patch.freightCost = parseNonNegNumber(body.freightCost, existing.freightCost);
     }
-    if (user.role === "owner" && body.dutyCost !== undefined) {
+    if (canEditShipmentCost && body.dutyCost !== undefined) {
       patch.dutyCost = parseNonNegNumber(body.dutyCost, existing.dutyCost);
+    }
+    if (canEditShipmentCost && body.currency !== undefined) {
+      const c = clean(body.currency, 10).toUpperCase();
+      if (CURRENCIES.has(c)) patch.currency = c;
     }
 
     const updated = (
@@ -396,6 +440,21 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
 
   const db = await getDb();
   if (type === "factory") {
+    const existing = (
+      await db
+        .select()
+        .from(orderFactoryDispatches)
+        .where(and(eq(orderFactoryDispatches.id, id), eq(orderFactoryDispatches.orderId, order.id)))
+        .limit(1)
+    )[0];
+    if (!existing) return NextResponse.json({ error: "未找到工厂拆单记录" }, { status: 404 });
+    const canDelete =
+      user.role === "owner" ||
+      userHasPermission(user, "orders.view.all") ||
+      existing.createdBy === user.id ||
+      (Boolean(user.username) && existing.factoryCode.toLowerCase() === String(user.username).toLowerCase());
+    if (!canDelete) return NextResponse.json({ error: "无权删除其他工厂的拆单记录" }, { status: 403 });
+
     await db
       .delete(orderFactoryDispatches)
       .where(and(eq(orderFactoryDispatches.id, id), eq(orderFactoryDispatches.orderId, order.id)));
@@ -410,6 +469,18 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
   }
 
   if (type === "shipment") {
+    const existing = (
+      await db
+        .select()
+        .from(orderShipments)
+        .where(and(eq(orderShipments.id, id), eq(orderShipments.orderId, order.id)))
+        .limit(1)
+    )[0];
+    if (!existing) return NextResponse.json({ error: "未找到物流包裹记录" }, { status: 404 });
+    const canDelete =
+      user.role === "owner" || userHasPermission(user, "orders.view.all") || existing.createdBy === user.id;
+    if (!canDelete) return NextResponse.json({ error: "无权删除其他账号的物流记录" }, { status: 403 });
+
     await db
       .delete(orderShipments)
       .where(and(eq(orderShipments.id, id), eq(orderShipments.orderId, order.id)));
