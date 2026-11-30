@@ -41,13 +41,18 @@ export async function recalculateOrderTotals(orderId: number) {
   const current = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
   if (!current[0]) throw new Error("Order not found");
   const subtotal = money(Number(totals[0]?.subtotal || 0));
-  const grandTotal = money(subtotal - current[0].discountAmount + current[0].taxAmount + current[0].installationFee + current[0].shippingCharge);
-  const balanceDue = money(grandTotal - current[0].amountPaid);
+  const grandTotal = Math.max(
+    0,
+    money(subtotal - current[0].discountAmount + current[0].taxAmount + current[0].installationFee + current[0].shippingCharge),
+  );
+  const balanceDue = Math.max(0, money(grandTotal - current[0].amountPaid));
+  const paymentStatus =
+    grandTotal > 0 && balanceDue <= 0.01 ? "paid" : current[0].amountPaid > 0.01 ? "partial" : "unpaid";
   const updatedAt = new Date().toISOString();
-  await db.update(orders).set({ subtotal, grandTotal, balanceDue, updatedAt }).where(eq(orders.id, orderId));
-  return { subtotal, grandTotal, balanceDue, updatedAt };
+  await db.update(orders).set({ subtotal, grandTotal, balanceDue, paymentStatus, updatedAt }).where(eq(orders.id, orderId));
+  return { subtotal, grandTotal, balanceDue, paymentStatus, updatedAt };
 }
 
 export function money(value: number) {
-  return Math.round(value * 100) / 100;
+  return Math.round(Number((value * 100).toFixed(6))) / 100;
 }

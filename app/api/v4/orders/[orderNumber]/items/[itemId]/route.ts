@@ -41,7 +41,14 @@ async function mutate(request: NextRequest, context: { params: Promise<{ orderNu
   let body: Record<string,unknown>;
   try { body=await request.json(); }
   catch { return NextResponse.json({ error:"请求格式无效" }, { status:400 }); }
-  const parsed=parseOrderItem({ ...existing[0], ...body },user.role==="owner");
+  const merged: Record<string, unknown> = { ...existing[0], ...body };
+  if (body.width !== undefined && body.widthSixteenths === undefined) {
+    delete merged.widthSixteenths;
+  }
+  if (body.height !== undefined && body.heightSixteenths === undefined) {
+    delete merged.heightSixteenths;
+  }
+  const parsed=parseOrderItem(merged,user.role==="owner");
   if ("error" in parsed) return NextResponse.json({ error:parsed.error }, { status:400 });
   const updated=await db.update(orderItems).set({
     ...parsed.value,

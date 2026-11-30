@@ -5,6 +5,7 @@ import { customers } from "@/db/schema";
 import { orderItems, orders, unifiedOrderAssignments } from "@/db/order-schema";
 import { orderFactoryDispatches, orderShipments } from "@/db/order-logistics-schema";
 import { getCurrentAppUser, writeAuditLog, type AppRole } from "@/lib/v4-auth";
+import { money, normalizeUnifiedOrderNumber } from "@/lib/order-access";
 import { userHasPermission, type Permission } from "@/lib/permissions";
 import { dispatchBotNotification } from "@/lib/bot-engine";
 
@@ -143,7 +144,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ o
     if (delta === null || delta <= 0) {
       return NextResponse.json({ error: "收款金额必须大于 0" }, { status: 400 });
     }
-    nextPaid = Math.round((existing[0].amountPaid + delta) * 100) / 100;
+    nextPaid = money(existing[0].amountPaid + delta);
     patch.amountPaid = nextPaid;
     financialsChanged = true;
   }
@@ -151,9 +152,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ o
   if (financialsChanged && nextDiscount !== null && nextTax !== null && nextInstall !== null && nextShipping !== null) {
     const grandTotal = Math.max(
       0,
-      Math.round((existing[0].subtotal - nextDiscount + nextTax + nextInstall + nextShipping) * 100) / 100,
+      money(existing[0].subtotal - nextDiscount + nextTax + nextInstall + nextShipping),
     );
-    const balanceDue = Math.max(0, Math.round((grandTotal - nextPaid) * 100) / 100);
+    const balanceDue = Math.max(0, money(grandTotal - nextPaid));
     patch.grandTotal = grandTotal;
     patch.balanceDue = balanceDue;
     patch.paymentStatus =
@@ -244,8 +245,7 @@ async function canAccess(
 }
 
 function normalizeOrderNumber(value: unknown) {
-  const match = decodeURIComponent(String(value ?? "")).trim().toUpperCase().match(/^(?:CWF\s*)?(\d{5})$/);
-  return match?.[1] || "";
+  return normalizeUnifiedOrderNumber(value);
 }
 
 function cleanText(value: unknown, maxLength: number) {
@@ -255,7 +255,7 @@ function cleanText(value: unknown, maxLength: number) {
 function parseMoney(value: unknown): number | null {
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0 || n > 10_000_000) return null;
-  return Math.round(n * 100) / 100;
+  return money(n);
 }
 
 function omit<T extends Record<string, unknown>, K extends keyof T>(value: T, keys: readonly K[]): Omit<T, K> {
