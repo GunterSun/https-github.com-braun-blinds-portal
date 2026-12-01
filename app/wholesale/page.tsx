@@ -17,7 +17,7 @@ export default function WholesalePage() {
   const [region, setRegion] = useState("");
   const [businessType, setBusinessType] = useState("dealer");
   const [interests, setInterests] = useState("");
-  const emailBody = ["Braun Blinds Wholesale Inquiry", "Business type: " + businessType, "Company: " + company.trim(), "State / Province: " + region.trim(), "Product interests: " + interests.trim()].join("\\n");
+  const emailBody = ["Braun Blinds Wholesale Inquiry", "Business type: " + businessType, "Company: " + company.trim(), "State / Province: " + region.trim(), "Product interests: " + interests.trim()].join("\n");
   const emailHref = "mailto:sales@braunblinds.com?subject=" + encodeURIComponent("Braun Blinds Wholesale Inquiry") + "&body=" + encodeURIComponent(emailBody);
   const zh = locale === "zh";
   return (
