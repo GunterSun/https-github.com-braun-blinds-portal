@@ -24,3 +24,12 @@ test("marketing page contains no ERP mutations or pricing exposure", () => {
   assert.doesNotMatch(source, /\/api\/v4|\/api\/orders|\/api\/payments/);
   assert.doesNotMatch(source, /discountPercent|wholesalePrice|unitPrice/);
 });
+
+test("trade inquiry uses an email draft and required business fields", () => {
+  assert.match(source, /id="trade-company" required/);
+  assert.match(source, /id="trade-region" required/);
+  assert.match(source, /id="trade-type"/);
+  assert.match(source, /encodeURIComponent\(emailBody\)/);
+  assert.match(source, /window\.location\.href = emailHref/);
+  assert.match(source, /does not submit or store your details/);
+});
