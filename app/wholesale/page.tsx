@@ -3,12 +3,12 @@
 import { useState } from "react";
 
 const products = [
-  ["Roller Shades", "Clean, versatile custom shading."],
-  ["Zebra Shades", "Layered light-control options."],
-  ["Cellular Shades", "Honeycomb-style window coverings."],
-  ["Roman Shades", "Tailored fabric window treatments."],
-  ["Custom Drapery", "Fabric and sheer drapery solutions."],
-  ["Motorized Options", "Motor and remote-control options, subject to compatibility."],
+  ["Roller Shades", "Clean, versatile custom shading.", "卷帘", "简洁实用的定制遮阳帘。"],
+  ["Zebra Shades", "Layered light-control options.", "斑马帘", "可调节光线的双层面料选择。"],
+  ["Cellular Shades", "Honeycomb-style window coverings.", "蜂巢帘", "蜂巢结构窗饰产品。"],
+  ["Roman Shades", "Tailored fabric window treatments.", "罗马帘", "精致的布艺窗饰选择。"],
+  ["Custom Drapery", "Fabric and sheer drapery solutions.", "定制布帘", "布帘与纱帘定制方案。"],
+  ["Motorized Options", "Motor and remote-control options, subject to compatibility.", "电动窗饰", "电机及遥控配置需确认兼容性。"],
 ] as const;
 
 export default function WholesalePage() {
@@ -29,7 +29,7 @@ export default function WholesalePage() {
       <section aria-labelledby="products-heading">
         <h2 id="products-heading" style={{fontSize:28}}>{zh?"产品系列":"Explore Our Product Categories"}</h2>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(240px,1fr))",gap:16,marginTop:22}}>
-          {products.map(([name,description])=><article key={name} style={{border:"1px solid #e0e4e9",borderRadius:12,padding:22,background:"#fafbfc"}}><h3 style={{margin:"0 0 8px",fontSize:19}}>{name}</h3><p style={{margin:0,color:"#526174"}}>{description}</p></article>)}
+          {products.map(([name,description,nameZh,descriptionZh])=><article key={name} style={{border:"1px solid #e0e4e9",borderRadius:12,padding:22,background:"#fafbfc"}}><h3 style={{margin:"0 0 8px",fontSize:19}}>{zh?nameZh:name}</h3><p style={{margin:0,color:"#526174"}}>{zh?descriptionZh:description}</p></article>)}
         </div>
       </section>
       <section style={{marginTop:55,padding:28,background:"#f2f5f8",borderRadius:14}} aria-labelledby="partner-heading">
