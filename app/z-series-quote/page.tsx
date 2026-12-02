@@ -250,11 +250,33 @@ export default function ZSeriesQuotePage() {
       return;
     }
 
-    const fallbackItem = selected || products[0] || items[0] || null;
-    if (!fallbackItem) {
-      setMessage(t("Z 系列目录仍在加载中，请稍后再试", "Z-Series catalog is still loading"));
-      return;
-    }
+    const fallbackItem: CatalogItem = selected ||
+      products[0] ||
+      items[0] || {
+        id: "Z-DEFAULT-38",
+        fabricCode: (fabricCode.trim() || "Z-STD").toUpperCase(),
+        fabricSeriesZh: "Z系列标准面料",
+        fabricSeriesEn: "Z-Series Standard Fabric",
+        descriptionZh: "38管配大方贝/大弧织",
+        descriptionEn: "38mm Tube Standard Cassette",
+        productCode: "Z-38-STD",
+        systemZh: "38管大方贝系统",
+        systemEn: "38mm Cassette System",
+        styleZh: "标准罗马/卷帘",
+        styleEn: "Standard Shade",
+        structureZh: "单层",
+        structureEn: "Single",
+        constructionZh: "标准工艺",
+        constructionEn: "Standard",
+        minWidth: 12,
+        maxWidth: 98,
+        minHeight: 20,
+        maxHeight: 138,
+        minDepthExclusive: 1.5,
+        retail: 165,
+        wholesale: Math.round(165 * (1 - discountPercent / 100) * 100) / 100,
+        currency: "USD",
+      };
 
     const gradeMultiplier = findFabricGradeMultiplier(priceGrade);
     const createdLines: Line[] = parsed.map((p, idx) => {
@@ -267,16 +289,14 @@ export default function ZSeriesQuotePage() {
 
       const liningOpt =
         zCategory.linings.find((l) => l.id === p.liningId) ||
-        (/blackout|全遮光|遮光/i.test(p.notes || raw)
+        (/blackout|全遮光|遮光/i.test(p.notes || "")
           ? zCategory.linings.find((l) => l.id.includes("blackout")) || activeLining
-          : activeLining);
+          : zCategory.linings[0]);
 
-      const isMotorized =
-        p.controlId.startsWith("motor") ||
-        /motor|电动|遥控/i.test(`${p.notes} ${raw}`);
+      const isMotorized = p.controlId.startsWith("motor") || /motor|电动|遥控/i.test(p.notes || "");
       const controlOpt = isMotorized
         ? zCategory.controls.find((c) => c.isMotorized) || activeControl
-        : zCategory.controls.find((c) => !c.isMotorized) || activeControl;
+        : zCategory.controls.find((c) => !c.isMotorized) || zCategory.controls[0];
 
       const qty = Math.max(1, Math.floor(p.quantity || 1));
       const motorAdd = controlOpt.addPerUnit;

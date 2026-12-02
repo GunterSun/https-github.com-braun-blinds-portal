@@ -36,6 +36,11 @@ function parseDim(raw: string): number {
   if (fracMatch) {
     return Number(fracMatch[1]) + Number(fracMatch[2]) / Number(fracMatch[3]);
   }
+  // Handle centimeters like 120cm / 120厘米 / 120公分
+  const cmMatch = s.match(/^(\d+(?:\.\d+)?)\s*(?:cm|厘米|公分)$/i);
+  if (cmMatch) {
+    return Math.round((Number(cmMatch[1]) / 2.54) * 16) / 16;
+  }
   // Handle meters like 3.8m / 3.8米
   const mMatch = s.match(/^(\d+(?:\.\d+)?)\s*(?:m|米)$/i);
   if (mMatch) {
@@ -64,11 +69,17 @@ export function parseSmartWindowText(rawText: string, defaultCategory: ProductCa
   else if (/cornice|窗帘盒/i.test(rawText)) inferredCat = "cornice";
   else if (/drape|curtain|窗帘|布帘|纱帘|pinch|ripple/i.test(rawText)) inferredCat = "drapery";
 
-  // Match patterns like "32 1/2 x 73 1/2", "250 x 104", "7ft x 9ft", "84*98"
-  const dimRegex =
-    /(\d+(?:\.\d+)?(?:\s+\d+\/\d+|\s*(?:ft|'|m|米))?)\s*["”″]?\s*[xX×*]\s*(\d+(?:\.\d+)?(?:\s+\d+\/\d+|\s*(?:ft|'|m|米))?)\s*["”″]?/g;
+  // Normalize Chinese "宽48 高64" / "宽120cm 高180cm" into "48 x 64" before matching
+  const normalizedText = rawText.replace(
+    /宽\s*(\d+(?:\.\d+)?(?:\s+\d+\/\d+|\s*(?:cm|厘米|公分|m|米|ft|'))?)\s*[,，\s]*高\s*(\d+(?:\.\d+)?(?:\s+\d+\/\d+|\s*(?:cm|厘米|公分|m|米|ft|'))?)/gi,
+    "$1 x $2",
+  );
 
-  const matches = Array.from(rawText.matchAll(dimRegex));
+  // Match patterns like "32 1/2 x 73 1/2", "250 x 104", "7ft x 9ft", "84*98", "120cm x 180cm"
+  const dimRegex =
+    /(\d+(?:\.\d+)?(?:\s+\d+\/\d+|\s*(?:cm|厘米|公分|ft|'|m|米))?)\s*["”″]?\s*[xX×*]\s*(\d+(?:\.\d+)?(?:\s+\d+\/\d+|\s*(?:cm|厘米|公分|ft|'|m|米))?)\s*["”″]?/g;
+
+  const matches = Array.from(normalizedText.matchAll(dimRegex));
   if (matches.length === 0) return [];
 
   const results: ParsedWindowDraft[] = [];
@@ -77,10 +88,10 @@ export function parseSmartWindowText(rawText: string, defaultCategory: ProductCa
     const start = m.index ?? 0;
     const end = start + m[0].length;
     const prevEnd = idx > 0 ? (matches[idx - 1].index ?? 0) + matches[idx - 1][0].length : 0;
-    const nextStart = idx + 1 < matches.length ? (matches[idx + 1].index ?? rawText.length) : rawText.length;
+    const nextStart = idx + 1 < matches.length ? (matches[idx + 1].index ?? normalizedText.length) : normalizedText.length;
 
-    const before = rawText.slice(Math.max(prevEnd, start - 55), start).trim();
-    const after = rawText.slice(end, Math.min(nextStart, end + 65)).trim();
+    const before = normalizedText.slice(Math.max(prevEnd, start - 55), start).trim();
+    const after = normalizedText.slice(end, Math.min(nextStart, end + 65)).trim();
     const context = `${before} ${after}`.toLowerCase();
 
     const width = Math.round(parseDim(m[1]) * 16) / 16;
@@ -110,8 +121,11 @@ export function parseSmartWindowText(rawText: string, defaultCategory: ProductCa
             ? "Outside"
             : "Inside";
 
-    // Motorization detection
-    const wantsMotor = /motor|电动|自动|alexa|aok|novo/i.test(context) || (/motor|电动/i.test(globalLower) && !/manual|手动|cordless|无绳/i.test(context));
+    // Motorization detection (per-line only, unless "all motorized / 全屋电动 / 全部电动" is explicitly stated)
+    const allMotorized = /all\s+motor|全部电动|全屋电动|都要电动/i.test(globalLower);
+    const wantsMotor =
+      /motor|电动|自动|alexa|aok|novo/i.test(context) ||
+      (allMotorized && !/manual|手动|cordless|无绳/i.test(context));
     const motorCtrl = cat.controls.find((c) => c.isMotorized);
     const controlId = wantsMotor && motorCtrl ? motorCtrl.id : cat.controls[0].id;
 
@@ -165,11 +179,11 @@ export function parseSmartWindowText(rawText: string, defaultCategory: ProductCa
       else if (/hub|alexa|google|网关|小黑盒/i.test(context)) hubId = "aok-ac520";
     }
 
-    // Quantity detection (e.g. "3 windows", "2个", "qty 2", "x2")
+    // Quantity detection (e.g. "3 windows", "2个", "2扇", "2窗", "qty 2", "x2")
     let quantity = 1;
-    const qtyMatch = after.match(/(?:\(?\s*(\d+)\s*(?:windows?|pcs?|sets?|个|套|幅)\)?|qty\s*[:=]?\s*(\d+))/i);
+    const qtyMatch = after.match(/(?:\(?\s*(\d+)\s*(?:windows?|pcs?|sets?|个|套|幅|扇|窗)\)?|qty\s*[:=]?\s*(\d+)|[xX×*]\s*(\d+)\b)/i);
     if (qtyMatch) {
-      quantity = Math.max(1, Math.min(50, Number(qtyMatch[1] || qtyMatch[2]) || 1));
+      quantity = Math.max(1, Math.min(50, Number(qtyMatch[1] || qtyMatch[2] || qtyMatch[3]) || 1));
     }
 
     // Room label extraction
