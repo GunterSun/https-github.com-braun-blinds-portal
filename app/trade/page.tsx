@@ -10,6 +10,11 @@ import {
 } from "@/components/OrderSignaturePanel";
 import { parseSmartWindowText } from "@/lib/smart-paste-parser";
 import {
+  generateRodAccessories,
+  ROD_ACCESSORIES_CATALOG,
+  ROD_ACCESSORIES_SHOWCASE_IMG,
+} from "@/lib/rod-accessories-engine";
+import {
   buildChinaFactoryPoText,
   calculateConfiguredWindow,
   CORNICE_STYLE_PARAM_MAP,
@@ -51,6 +56,12 @@ type GridWindowRow = {
   sideBySide: boolean;
   quantity: number;
   notes: string;
+};
+
+type ExtraFeeItem = {
+  id: string;
+  label: string;
+  amount: number;
 };
 
 type RemoteOrderSummary = {
@@ -156,6 +167,22 @@ export default function TradeWholesalePortalPage() {
   const [salesTaxRate, setSalesTaxRate] = useState(9.5);
   const [hideWholesaleCost, setHideWholesaleCost] = useState(true);
 
+  // Manual Extra Surcharges, Payment Method (3.5% CC), Manual Total Override & Rod Accessories Gallery
+  const [extraFees, setExtraFees] = useState<ExtraFeeItem[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const d = JSON.parse(localStorage.getItem("braun-trade-draft-v1") || "null");
+      return Array.isArray(d?.extraFees) ? d.extraFees : [];
+    } catch {
+      return [];
+    }
+  });
+  const [newFeeLabel, setNewFeeLabel] = useState("");
+  const [newFeeAmount, setNewFeeAmount] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<"zelle" | "check" | "wire" | "rmb" | "credit_card">("zelle");
+  const [manualGrandOverride, setManualGrandOverride] = useState("");
+  const [showRodGallery, setShowRodGallery] = useState(false);
+
   const [rows, setRows] = useState<GridWindowRow[]>(() => {
     if (typeof window !== "undefined") {
       try {
@@ -201,12 +228,12 @@ export default function TradeWholesalePortalPage() {
     try {
       localStorage.setItem(
         "braun-trade-draft-v1",
-        JSON.stringify({ dealerCompany, sidemark, projectAddress, resalePermit, customLeadTime, rows }),
+        JSON.stringify({ dealerCompany, sidemark, projectAddress, resalePermit, customLeadTime, rows, extraFees }),
       );
     } catch {
       // ignore storage quota
     }
-  }, [dealerCompany, sidemark, projectAddress, resalePermit, customLeadTime, rows]);
+  }, [dealerCompany, sidemark, projectAddress, resalePermit, customLeadTime, rows, extraFees]);
 
   const effectiveLeadTime =
     customLeadTime.trim() ||
@@ -336,16 +363,107 @@ export default function TradeWholesalePortalPage() {
     });
   }, [rows, shippingMode, discountPercent, clientMarkupPercent]);
 
+  const addStandaloneRodRow = (mode: "single" | "double" | "motorized") => {
+    const isMotor = mode === "motorized";
+    const categoryKey: ProductCategoryKey = isMotor ? "motorized-track" : "drapery-rod";
+    const cat = findCategory(categoryKey);
+    const styleId =
+      mode === "double"
+        ? "double-rod"
+        : mode === "motorized"
+          ? "single-pinch"
+          : "single-rod";
+    const newRow: GridWindowRow = {
+      ...makeBlankRow(rows.length + 1),
+      room:
+        mode === "double"
+          ? t("Double Rod (Standalone)", "单独双轨窗帘杆")
+          : mode === "motorized"
+            ? t("Motorized Track (Standalone)", "单独电动窗帘轨")
+            : t("Single Rod (Standalone)", "单独单轨窗帘杆"),
+      categoryKey,
+      swatchCode: cat.swatches[0].code,
+      styleId,
+      controlId: cat.controls[0].id,
+      liningId: cat.linings[0].id,
+      remoteId: isMotor ? "remote-1ch" : "none",
+      remoteChannel: "unassigned",
+      hubId: "none",
+      width: 96,
+      height: 1,
+      mount: "Outside",
+      panels: "Pair (Split)",
+    };
+    setRows((prev) => [...prev, newRow]);
+    notify(t("Added standalone curtain rod row", "已新增单独窗帘杆行"));
+  };
+
+  const addExtraFee = (label: string, amount: number) => {
+    const cleanLabel = label.trim();
+    if (!cleanLabel || !Number.isFinite(amount) || amount === 0) return;
+    setExtraFees((prev) => [
+      ...prev,
+      { id: `FEE-${Date.now()}-${prev.length + 1}`, label: cleanLabel, amount: Math.round(amount * 100) / 100 },
+    ]);
+  };
+
+  const removeExtraFee = (id: string) => {
+    setExtraFees((prev) => prev.filter((f) => f.id !== id));
+  };
+
+  const rodAccessoriesBom = useMemo(
+    () =>
+      generateRodAccessories(
+        rows.map((r) => {
+          const isHardware = r.categoryKey === "drapery-rod" || r.categoryKey === "motorized-track";
+          const isDraperyWithRod =
+            r.categoryKey === "drapery" &&
+            ["manual-track", "black-rod", "gold-rod", "motor-aok-bat", "motor-aok-ac", "motor-novo-matter"].includes(
+              r.controlId,
+            );
+          const isDouble =
+            r.styleId.includes("double") ||
+            r.styleId.includes("dual") ||
+            r.styleId.includes("drape-sheer");
+          const isMotor =
+            r.categoryKey === "motorized-track" ||
+            r.controlId.startsWith("motor-");
+          return {
+            room_label: r.room,
+            category: isHardware ? "Track" : r.categoryKey === "drapery" ? "Drapery" : undefined,
+            fabric_code: isHardware ? `ROD-${isMotor ? "MOTOR" : isDouble ? "DOUBLE" : "SINGLE"}` : r.swatchCode,
+            width_in: r.width,
+            qty: r.quantity,
+            control_type: isMotor ? "Motorized" : r.panels === "Pair (Split)" ? "Manual Pair Draw" : "Manual Single Draw",
+            include_rod: isHardware || isDraperyWithRod,
+            is_double: isDouble,
+            is_pair_draw: r.panels === "Pair (Split)",
+            header_style: r.styleId.includes("ripple") ? "crossover_snake" : "standard",
+          };
+        }),
+      ),
+    [rows],
+  );
+
   const totals = useMemo(() => {
     const windowCount = rows.reduce((s, r) => s + Math.max(1, r.quantity), 0);
     const listRetail = calculatedRows.reduce((s, x) => s + x.calc.lineRetail, 0);
     const wholesaleSubtotal = calculatedRows.reduce((s, x) => s + x.calc.lineWholesale, 0);
-    const wholesaleTax = taxExempt ? 0 : Math.round(wholesaleSubtotal * (salesTaxRate / 100) * 100) / 100;
-    const wholesaleGrand = Math.round((wholesaleSubtotal + wholesaleTax) * 100) / 100;
+    const extraFeesTotal = Math.round(extraFees.reduce((s, f) => s + (Number(f.amount) || 0), 0) * 100) / 100;
+    const wholesaleTaxable = Math.max(0, Math.round((wholesaleSubtotal + extraFeesTotal) * 100) / 100);
+    const wholesaleTax = taxExempt ? 0 : Math.round(wholesaleTaxable * (salesTaxRate / 100) * 100) / 100;
+    const ccSurcharge =
+      paymentMethod === "credit_card"
+        ? Math.round((wholesaleTaxable + wholesaleTax) * 0.035 * 100) / 100
+        : 0;
+    const computedWholesaleGrand = Math.round((wholesaleTaxable + wholesaleTax + ccSurcharge) * 100) / 100;
+    const parsedOverride = manualGrandOverride.trim() !== "" ? Number(manualGrandOverride) : NaN;
+    const isGrandOverridden = Number.isFinite(parsedOverride) && parsedOverride >= 0;
+    const wholesaleGrand = isGrandOverridden ? Math.round(parsedOverride * 100) / 100 : computedWholesaleGrand;
 
     const clientProductSubtotal = calculatedRows.reduce((s, x) => s + x.clientLinePrice, 0);
-    const clientTax = Math.round(clientProductSubtotal * (salesTaxRate / 100) * 100) / 100;
-    const clientGrand = Math.round((clientProductSubtotal + measureInstallFee + clientTax) * 100) / 100;
+    const clientTax = Math.round((clientProductSubtotal + extraFeesTotal) * (salesTaxRate / 100) * 100) / 100;
+    const clientGrand = Math.round((clientProductSubtotal + extraFeesTotal + measureInstallFee + clientTax + ccSurcharge) * 100) / 100;
     const dealerGrossProfit = Math.round((clientProductSubtotal - wholesaleSubtotal) * 100) / 100;
     const errorCount = calculatedRows.filter((x) => x.calc.hasErrors).length;
 
@@ -353,7 +471,11 @@ export default function TradeWholesalePortalPage() {
       windowCount,
       listRetail,
       wholesaleSubtotal,
+      extraFeesTotal,
       wholesaleTax,
+      ccSurcharge,
+      computedWholesaleGrand,
+      isGrandOverridden,
       wholesaleGrand,
       clientProductSubtotal,
       clientTax,
@@ -361,7 +483,7 @@ export default function TradeWholesalePortalPage() {
       dealerGrossProfit,
       errorCount,
     };
-  }, [calculatedRows, rows, taxExempt, salesTaxRate, measureInstallFee]);
+  }, [calculatedRows, rows, extraFees, taxExempt, salesTaxRate, paymentMethod, manualGrandOverride, measureInstallFee]);
 
   const saveLocalDraftAndSubmit = async () => {
     if (totals.errorCount > 0) {
@@ -948,6 +1070,27 @@ export default function TradeWholesalePortalPage() {
                     className="rounded-lg bg-[#143e34] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#1f594b]"
                   >
                     + {t("Add Window Row", "新增一行窗位")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => addStandaloneRodRow("single")}
+                    className="rounded-lg border border-[#143e34] bg-[#eef5f1] px-3 py-1.5 text-xs font-bold text-[#143e34] hover:bg-[#dcebe3]"
+                  >
+                    + {t("Single Rod", "单独单轨杆")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => addStandaloneRodRow("double")}
+                    className="rounded-lg border border-[#143e34] bg-[#eef5f1] px-3 py-1.5 text-xs font-bold text-[#143e34] hover:bg-[#dcebe3]"
+                  >
+                    + {t("Double Rod", "单独双轨杆")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => addStandaloneRodRow("motorized")}
+                    className="rounded-lg border border-[#143e34] bg-[#eef5f1] px-3 py-1.5 text-xs font-bold text-[#143e34] hover:bg-[#dcebe3]"
+                  >
+                    + {t("Motorized Track", "单独电动轨")}
                   </button>
                   <button
                     type="button"
@@ -1568,6 +1711,248 @@ export default function TradeWholesalePortalPage() {
                 )}
               </div>
 
+              {/* Manual Extra Surcharges, Price Override & Payment Method Panel */}
+              <div className="border-t border-[#e4eae6] bg-[#fafaf7] px-6 py-4 space-y-4">
+                <div className="grid gap-4 lg:grid-cols-2">
+                  {/* Left: Manual Surcharges / Custom Fees */}
+                  <div className="rounded-xl border border-[#dfe6e1] bg-white p-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-bold text-[#143e34]">
+                        ➕ {t("Manual Surcharges & Price Adjustments", "手动增加附加费 / 自定义调价项")}
+                      </h3>
+                      <span className="font-mono text-xs font-bold text-[#8c6419]">
+                        {totals.extraFeesTotal >= 0 ? "+" : ""}${totals.extraFeesTotal.toFixed(2)} USD
+                      </span>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+                      {[
+                        { label: t("High-Ceiling Scaffolding", "高空脚手架费"), amount: 150 },
+                        { label: t("Rush Air Freight", "加急空运附加费"), amount: 120 },
+                        { label: t("Custom Bend Track", "特殊弯轨加工费"), amount: 50 },
+                        { label: t("Motor ($70)", "增配电机 ($70/台)"), amount: 70 },
+                        { label: t("Remote ($10)", "增配遥控器 ($10/台)"), amount: 10 },
+                        { label: t("Manual Discount", "手工折让"), amount: -50 },
+                      ].map((preset) => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => addExtraFee(preset.label, preset.amount)}
+                          className="rounded-full border border-[#d6ddd9] bg-[#f8faf8] px-2.5 py-1 font-semibold text-[#18352c] hover:border-[#143e34]"
+                        >
+                          {preset.label} ({preset.amount > 0 ? `+$${preset.amount}` : `-$${Math.abs(preset.amount)}`})
+                        </button>
+                      ))}
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                      <input
+                        type="text"
+                        value={newFeeLabel}
+                        onChange={(e) => setNewFeeLabel(e.target.value)}
+                        placeholder={t("Fee description (e.g. Delivery, Removal...)", "附加费名称（如：拆旧费、加急费、手工优惠…）")}
+                        className="flex-1 min-w-[160px] rounded-lg border border-[#cfd7d2] px-2.5 py-1.5 text-xs"
+                      />
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={newFeeAmount}
+                        onChange={(e) => setNewFeeAmount(e.target.value)}
+                        placeholder={t("Amount (+/- USD)", "金额(+/- USD)")}
+                        className="w-28 rounded-lg border border-[#cfd7d2] px-2.5 py-1.5 font-mono text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          addExtraFee(newFeeLabel, Number(newFeeAmount));
+                          setNewFeeLabel("");
+                          setNewFeeAmount("");
+                        }}
+                        className="rounded-lg bg-[#143e34] px-3 py-1.5 font-bold text-white hover:bg-[#1e5749]"
+                      >
+                        + {t("Add", "添加")}
+                      </button>
+                    </div>
+                    {extraFees.length > 0 && (
+                      <div className="mt-3 space-y-1.5 text-xs">
+                        {extraFees.map((fee) => (
+                          <div
+                            key={fee.id}
+                            className="flex items-center justify-between rounded-lg bg-[#f8faf8] px-3 py-1.5 border border-[#e4eae6]"
+                          >
+                            <span className="font-semibold text-[#18352c]">{fee.label}</span>
+                            <div className="flex items-center gap-2">
+                              <span className={`font-mono font-bold ${fee.amount >= 0 ? "text-[#9b5516]" : "text-[#17603f]"}`}>
+                                {fee.amount >= 0 ? `+$${fee.amount.toFixed(2)}` : `-$${Math.abs(fee.amount).toFixed(2)}`}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => removeExtraFee(fee.id)}
+                                className="text-[#a13c26] font-bold hover:underline"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Right: Payment Method (3.5% CC Surcharge) & Manual Total Override */}
+                  <div className="rounded-xl border border-[#dfe6e1] bg-white p-4 space-y-3">
+                    <h3 className="text-xs font-bold text-[#143e34]">
+                      💳 {t("Payment Method & Final Price Adjustment", "付款方式（3.5% 刷卡费）与总价手动修改")}
+                    </h3>
+                    <div className="grid gap-3 sm:grid-cols-2 text-xs">
+                      <div>
+                        <label className="block text-[11px] font-bold text-[#5a6c65]">
+                          {t("Payment Method", "付款方式")}
+                        </label>
+                        <select
+                          value={paymentMethod}
+                          onChange={(e) => setPaymentMethod(e.target.value as typeof paymentMethod)}
+                          className="mt-1 w-full rounded-lg border border-[#cfd7d2] bg-white px-2.5 py-2 font-semibold"
+                        >
+                          <option value="zelle">Zelle (0% Fee)</option>
+                          <option value="check">Check (0% Fee)</option>
+                          <option value="wire">Wire Transfer (0% Fee)</option>
+                          <option value="rmb">RMB (0% Fee)</option>
+                          <option value="credit_card">Credit Card (+3.5% Surcharge)</option>
+                        </select>
+                        {totals.ccSurcharge > 0 && (
+                          <div className="mt-1 font-mono text-[11px] font-bold text-[#9b5516]">
+                            +3.5% CC Surcharge: +${totals.ccSurcharge.toFixed(2)} USD
+                          </div>
+                        )}
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-[#5a6c65]">
+                          {t("Manual Grand Total Override (Optional USD)", "手动修改最终批发总价（留空则自动计算）")}
+                        </label>
+                        <div className="mt-1 flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={manualGrandOverride}
+                            onChange={(e) => setManualGrandOverride(e.target.value)}
+                            placeholder={`Auto: $${totals.computedWholesaleGrand.toFixed(2)}`}
+                            className="w-full rounded-lg border border-[#cfd7d2] px-2.5 py-2 font-mono text-xs font-bold text-[#143e34]"
+                          />
+                          {manualGrandOverride && (
+                            <button
+                              type="button"
+                              onClick={() => setManualGrandOverride("")}
+                              className="rounded-lg border border-[#cfd7d2] px-2 py-2 text-[11px] font-bold text-[#963c31]"
+                            >
+                              {t("Reset", "恢复")}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Automatic Curtain Rod Accessories BOM + 24-Item Real Photo Gallery */}
+                <div className="rounded-xl border border-[#dfe6e1] bg-white p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-bold text-[#143e34]">
+                        🔩 {t("Auto-Generated Curtain Rod Accessories BOM & 24-Item Hardware Catalog", "窗帘杆自动生成配件清单 & 24 款五金配件图库")}
+                      </h3>
+                      <p className="text-[11px] text-[#64736c]">
+                        {t(
+                          "Automatically calculated from all Drapery+Rod & Standalone Rod rows. Click any accessory in the gallery to add it as an extra line.",
+                          "根据全部布艺配杆及单独窗帘杆行自动生成主杆、堵头、单/双轨支架、滑轮、拉杆与连接驳器；点击图库配件可直接加入附加费清单。",
+                        )}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowRodGallery((v) => !v)}
+                      className="rounded-lg bg-[#143e34] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#1e5749]"
+                    >
+                      {showRodGallery ? t("Hide 24-Item Gallery", "收起 24 款实拍图库") : t("Show 24-Item Hardware Gallery", "展开 24 款实拍五金图库")}
+                    </button>
+                  </div>
+
+                  {rodAccessoriesBom.rows.length > 0 && (
+                    <div className="mt-3 overflow-x-auto">
+                      <table className="w-full border-collapse text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-[#e4e8e5] text-[10px] uppercase text-[#5a6c65]">
+                            <th className="py-1.5">{t("Photo", "图示")}</th>
+                            <th className="py-1.5">{t("Accessory", "配件名称")}</th>
+                            <th className="py-1.5">{t("Spec", "规格")}</th>
+                            <th className="py-1.5 text-right">{t("Auto Qty", "自动算量")}</th>
+                            <th className="py-1.5 pl-3">{t("Rule", "算量说明")}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#eef1ef]">
+                          {rodAccessoriesBom.rows.map((r) => (
+                            <tr key={r.key}>
+                              <td className="py-1.5 pr-2">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={r.img}
+                                  alt={r.nameEn}
+                                  className="h-9 w-9 rounded border border-[#e4e8e5] bg-[#f8fafc] object-contain p-0.5"
+                                />
+                              </td>
+                              <td className="py-1.5 font-bold text-[#143e34]">
+                                {r.nameZh} <span className="text-[10px] font-normal text-[#687871]">({r.nameEn})</span>
+                              </td>
+                              <td className="py-1.5 text-[#45564f]">{r.spec}</td>
+                              <td className="py-1.5 text-right font-mono font-extrabold text-[#143e34]">
+                                {r.qty} {r.unit}
+                              </td>
+                              <td className="py-1.5 pl-3 text-[11px] text-[#687871]">{r.note}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {showRodGallery && (
+                    <div className="mt-4 space-y-3 border-t border-[#edf1ee] pt-3">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={ROD_ACCESSORIES_SHOWCASE_IMG}
+                        alt="Rod Accessories Showcase"
+                        className="max-h-44 w-full rounded-xl border border-[#e4e8e5] object-cover"
+                      />
+                      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:grid-cols-6">
+                        {ROD_ACCESSORIES_CATALOG.map((acc) => (
+                          <button
+                            key={acc.img}
+                            type="button"
+                            onClick={() => {
+                              addExtraFee(acc.name, acc.price);
+                              notify(t(`Added ${acc.name} (+$${acc.price.toFixed(2)})`, `已添加 ${acc.name} (+$${acc.price.toFixed(2)})`));
+                            }}
+                            className="rounded-xl border border-[#e4e8e5] bg-[#fafaf8] p-2 text-center hover:border-[#143e34] hover:bg-white transition"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={acc.img}
+                              alt={acc.name}
+                              className="h-16 w-full rounded bg-white object-contain p-1"
+                            />
+                            <div className="mt-1.5 truncate text-[10px] font-bold text-[#143e34]" title={acc.name}>
+                              {acc.name}
+                            </div>
+                            <div className="font-mono text-[11px] font-extrabold text-[#8c6419]">
+                              +${acc.price.toFixed(2)}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
               {/* Bottom Action Bar */}
               <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#e4eae6] bg-[#143e34] px-6 py-4 text-white">
                 <div className="flex flex-wrap gap-6 text-xs">
@@ -1808,6 +2193,14 @@ export default function TradeWholesalePortalPage() {
                   <span className="text-[#64736c]">{t("Custom Window Treatments Subtotal", "窗帘产品小计")}</span>
                   <span className="font-semibold">${totals.clientProductSubtotal.toFixed(2)}</span>
                 </div>
+                {extraFees.map((fee) => (
+                  <div key={fee.id} className="flex w-72 justify-between">
+                    <span className="text-[#64736c]">{fee.label}</span>
+                    <span className="font-semibold">
+                      {fee.amount >= 0 ? `$${fee.amount.toFixed(2)}` : `-$${Math.abs(fee.amount).toFixed(2)}`}
+                    </span>
+                  </div>
+                ))}
                 <div className="flex w-72 justify-between">
                   <span className="text-[#64736c]">{t("Professional Measure & Installation", "专业测量与安装费")}</span>
                   <span className="font-semibold">${measureInstallFee.toFixed(2)}</span>
@@ -1816,6 +2209,12 @@ export default function TradeWholesalePortalPage() {
                   <span className="text-[#64736c]">{t(`Sales Tax (${salesTaxRate}%)`, `销售税 (${salesTaxRate}%)`)}</span>
                   <span className="font-semibold">${totals.clientTax.toFixed(2)}</span>
                 </div>
+                {totals.ccSurcharge > 0 && (
+                  <div className="flex w-72 justify-between text-[#9b5516]">
+                    <span>{t("Credit Card Surcharge (3.5%)", "信用卡手续费 (3.5%)")}</span>
+                    <span className="font-semibold">+${totals.ccSurcharge.toFixed(2)}</span>
+                  </div>
+                )}
                 <div className="mt-2 flex w-72 justify-between border-t border-[#143e34] pt-2 text-base font-bold text-[#143e34]">
                   <span>{t("Proposal Grand Total", "报价总计 (USD)")}</span>
                   <span>${totals.clientGrand.toFixed(2)}</span>
