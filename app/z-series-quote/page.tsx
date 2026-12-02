@@ -247,6 +247,55 @@ export default function ZSeriesQuotePage() {
     setMessage(t("已加入 Z 系列报价清单", "Added to quotation"));
   };
 
+  const updateLine = (
+    id: string,
+    patch: Partial<Line> & { resetManualPrice?: boolean },
+  ) => {
+    setLines((prev) =>
+      prev.map((l) => {
+        if (l.id !== id) return l;
+        const next: Line = { ...l, ...patch };
+        if (patch.resetManualPrice) {
+          next.manualPriceApplied = false;
+        }
+        if (patch.liningId !== undefined) {
+          const foundLining = zCategory.linings.find((x) => x.id === patch.liningId) || zCategory.linings[0];
+          next.liningId = foundLining.id;
+          next.liningLabel = isZh ? foundLining.labelZh : foundLining.labelEn;
+          next.liningMultiplier = foundLining.multiplier;
+        }
+        if (patch.controlId !== undefined) {
+          const foundCtrl = zCategory.controls.find((x) => x.id === patch.controlId) || zCategory.controls[0];
+          next.controlId = foundCtrl.id;
+          next.controlLabel = isZh ? foundCtrl.labelZh : foundCtrl.labelEn;
+          next.motorAddPerUnit = foundCtrl.addPerUnit;
+        }
+        if (patch.quantity !== undefined) {
+          next.quantity = Math.max(1, Math.floor(Number(patch.quantity) || 1));
+        }
+        if (patch.width !== undefined) {
+          next.width = Math.max(1, Number(patch.width) || l.width);
+        }
+        if (patch.height !== undefined) {
+          next.height = Math.max(1, Number(patch.height) || l.height);
+        }
+        if (patch.depth !== undefined) {
+          next.depth = Math.max(0.5, Number(patch.depth) || l.depth);
+        }
+
+        const gradeMult = findFabricGradeMultiplier(next.priceGrade);
+        const unitRetail = next.item.retail * next.liningMultiplier * gradeMult + next.motorAddPerUnit;
+        next.retailTotal = Math.round((unitRetail * next.quantity + next.remoteCost + next.hubCost) * 100) / 100;
+
+        if (!next.manualPriceApplied) {
+          const unitWholesale = next.item.wholesale * next.liningMultiplier * gradeMult + next.motorAddPerUnit;
+          next.wholesaleTotal = Math.round((unitWholesale * next.quantity + next.remoteCost + next.hubCost) * 100) / 100;
+        }
+        return next;
+      }),
+    );
+  };
+
   const handleAiParseSmsWechat = () => {
     const raw = aiPasteText.trim();
     if (!raw) {
@@ -870,24 +919,64 @@ export default function ZSeriesQuotePage() {
                 </thead>
                 <tbody className="divide-y divide-[#edf1ee]">
                   {computedLines.map((l) => (
-                    <tr key={l.id}>
-                      <td className="py-2.5 pr-3 font-bold text-[#143e34]">
-                        {l.room} · <span className="font-mono text-[#9b7630]">{l.window}</span>
-                      </td>
-                      <td className="py-2.5 pr-3 font-mono">
-                        <div>
-                          {l.fabricCode} · {l.item.productCode}
+                    <tr key={l.id} className="align-top">
+                      <td className="py-2 pr-2">
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="text"
+                            value={l.room}
+                            onChange={(e) => updateLine(l.id, { room: e.target.value })}
+                            className="w-24 rounded-lg border border-[#d6ddd9] px-2 py-1 text-xs font-bold text-[#143e34]"
+                            placeholder={t("房间", "Room")}
+                          />
+                          <input
+                            type="text"
+                            value={l.window}
+                            onChange={(e) => updateLine(l.id, { window: e.target.value })}
+                            className="w-12 rounded-lg border border-[#d6ddd9] px-1.5 py-1 font-mono text-xs text-[#9b7630]"
+                            placeholder="W1"
+                          />
                         </div>
-                        <div className="text-[10px] text-[#9b7630]">
-                          {l.priceGrade ? `${t("级别", "Grade")} ${l.priceGrade}` : ""}
-                          {l.manualPriceApplied ? ` ${t("· 手动单价", "· Manual $")}` : ""}
+                      </td>
+                      <td className="py-2 pr-2 font-mono">
+                        <input
+                          type="text"
+                          value={l.fabricCode}
+                          onChange={(e) => updateLine(l.id, { fabricCode: e.target.value.toUpperCase() })}
+                          className="w-24 rounded-lg border border-[#d6ddd9] px-2 py-1 font-mono text-xs uppercase"
+                        />
+                        <div className="mt-0.5 text-[10px] text-[#687871]">
+                          {l.item.productCode}
+                          {l.manualPriceApplied ? ` · ${t("手动改价", "Manual")}` : ""}
                         </div>
                       </td>
-                      <td className="py-2.5 pr-3">
-                        <div>{l.liningLabel}</div>
-                        <div className="text-[11px] text-[#64736c]">{l.controlLabel}</div>
+                      <td className="py-2 pr-2">
+                        <div className="space-y-1">
+                          <select
+                            value={l.liningId}
+                            onChange={(e) => updateLine(l.id, { liningId: e.target.value })}
+                            className="w-36 rounded-lg border border-[#d6ddd9] bg-white px-1.5 py-1 text-[11px]"
+                          >
+                            {zCategory.linings.map((ln) => (
+                              <option key={ln.id} value={ln.id}>
+                                {isZh ? ln.labelZh : ln.labelEn}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            value={l.controlId}
+                            onChange={(e) => updateLine(l.id, { controlId: e.target.value })}
+                            className="w-36 rounded-lg border border-[#d6ddd9] bg-white px-1.5 py-1 text-[11px]"
+                          >
+                            {zCategory.controls.map((ct) => (
+                              <option key={ct.id} value={ct.id}>
+                                {isZh ? ct.labelZh : ct.labelEn}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </td>
-                      <td className="py-2.5 pr-3 text-[11px]">
+                      <td className="py-2 pr-2 text-[11px]">
                         {l.remoteLabel === "—" && l.remoteChannel === "—" && l.hubLabel === "—" ? (
                           <span className="text-[#8a9892]">—</span>
                         ) : (
@@ -898,28 +987,102 @@ export default function ZSeriesQuotePage() {
                           </div>
                         )}
                       </td>
-                      <td className="py-2.5 pr-3 font-mono">
-                        {format16(l.width)} × {format16(l.height)} (D {format16(l.depth)})
+                      <td className="py-2 pr-2 font-mono">
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min={1}
+                            max={360}
+                            step="0.125"
+                            value={l.width}
+                            onChange={(e) => updateLine(l.id, { width: Number(e.target.value) })}
+                            title={t("宽度 (in)", "Width (in)")}
+                            className="w-16 rounded-lg border border-[#d6ddd9] px-1.5 py-1 font-mono text-xs"
+                          />
+                          <span>×</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={300}
+                            step="0.125"
+                            value={l.height}
+                            onChange={(e) => updateLine(l.id, { height: Number(e.target.value) })}
+                            title={t("高度 (in)", "Height (in)")}
+                            className="w-16 rounded-lg border border-[#d6ddd9] px-1.5 py-1 font-mono text-xs"
+                          />
+                        </div>
+                        <div className="mt-0.5 text-[10px] text-[#687871]">
+                          {format16(l.width)} × {format16(l.height)}
+                        </div>
                       </td>
-                      <td className="py-2.5 pr-3">{l.quantity}</td>
-                      <td className="py-2.5 pr-3 text-right font-semibold">${l.retailTotal.toFixed(2)}</td>
-                      <td className="py-2.5 pr-3 text-right font-bold text-[#143e34]">${l.liveWholesaleTotal.toFixed(2)}</td>
+                      <td className="py-2 pr-2">
+                        <input
+                          type="number"
+                          min={1}
+                          max={99}
+                          value={l.quantity}
+                          onChange={(e) => updateLine(l.id, { quantity: Number(e.target.value) })}
+                          className="w-14 rounded-lg border border-[#d6ddd9] px-1.5 py-1 font-mono text-xs"
+                        />
+                      </td>
+                      <td className="py-2 pr-2 text-right font-mono font-semibold">${l.retailTotal.toFixed(2)}</td>
+                      <td className="py-2 pr-2 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={l.liveWholesaleTotal}
+                            onChange={(e) =>
+                              updateLine(l.id, {
+                                manualPriceApplied: true,
+                                wholesaleTotal: Math.max(0, Number(e.target.value) || 0),
+                              })
+                            }
+                            className="w-24 rounded-lg border border-[#143e34] bg-[#f8faf8] px-2 py-1 text-right font-mono text-xs font-bold text-[#143e34]"
+                          />
+                          {l.manualPriceApplied && (
+                            <button
+                              type="button"
+                              title={t("恢复系统自动算价", "Reset to auto price")}
+                              onClick={() => updateLine(l.id, { resetManualPrice: true })}
+                              className="rounded border border-[#cfd7d2] px-1 py-0.5 text-[10px] font-bold text-[#8c6419]"
+                            >
+                              ↺
+                            </button>
+                          )}
+                        </div>
+                      </td>
                       {isOwner && showOwnerCost && (
-                        <td className="py-2.5 pr-3 text-right font-mono text-[11px] font-bold text-[#9b5516]">
+                        <td className="py-2 pr-2 text-right font-mono text-[11px] font-bold text-[#9b5516]">
                           ¥{l.lineFactoryCostRmb.toFixed(0)}
                           <div className="text-[10px] font-normal text-[#7a4615]">
                             (${l.lineFactoryCostUsd.toFixed(2)} · {l.areaSqM}㎡)
                           </div>
                         </td>
                       )}
-                      <td className="py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setLines((x) => x.filter((v) => v.id !== l.id))}
-                          className="rounded bg-[#fbece8] px-2 py-1 text-[11px] font-bold text-[#a13c26]"
-                        >
-                          {t("删除", "Remove")}
-                        </button>
+                      <td className="py-2 text-right">
+                        <div className="inline-flex gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLines((prev) => [
+                                ...prev,
+                                { ...l, id: crypto.randomUUID(), window: `W${prev.length + 1}` },
+                              ])
+                            }
+                            className="rounded bg-[#eef5f1] px-2 py-1 text-[11px] font-bold text-[#143e34]"
+                          >
+                            {t("复制", "Copy")}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setLines((x) => x.filter((v) => v.id !== l.id))}
+                            className="rounded bg-[#fbece8] px-2 py-1 text-[11px] font-bold text-[#a13c26]"
+                          >
+                            {t("删除", "Remove")}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
