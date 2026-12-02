@@ -20,6 +20,12 @@ import {
   deriveMasterOrderStatus,
 } from "../lib/erp-portal-progress.ts";
 import { generateRodAccessories, ROD_ACCESSORIES_CATALOG } from "../lib/rod-accessories-engine.ts";
+import {
+  calculateDualLayerRmbPerSqm,
+  planZSeriesPackages,
+  Z_SERIES_AOK_HARDWARE,
+  Z_SERIES_PRODUCT_SPECS,
+} from "../lib/z-series-rules-engine.ts";
 
 const ADMIN_USER = { id: 1, email: "owner@braun.com", role: "admin", linked_entity_id: null };
 const STAFF_USER = { id: 2, email: "sales@braun.com", role: "staff", linked_entity_id: null };
@@ -322,4 +328,44 @@ test("Automatic rod accessories generator & standalone rod pricing match SSD for
   assert.equal(priced.items[1].item_price_usd, 1400); // 100 * $14
   assert.equal(priced.items[2].item_price_usd, 2090); // 100 * $20 + 1*$70 + 2*$10
   assert.equal(priced.grand_total_usd, 4162);
+});
+
+test("Z-Series package consolidation, volumetric weight, >50\" oversize freight & dual-layer RMB rules", () => {
+  assert.equal(Z_SERIES_PRODUCT_SPECS.length, 10);
+  assert.equal(Z_SERIES_AOK_HARDWARE.find((h) => h.code === "AC520-02")?.costRmb, 180);
+  assert.equal(Z_SERIES_AOK_HARDWARE.find((h) => h.code === "AC526")?.costRmb, 210);
+  assert.equal(calculateDualLayerRmbPerSqm(260, 220), 355); // 260 + 220 - 125
+
+  // Real case from 包裹重量测算规划.docx:
+  // 3 motorized (~46.7" = 118.6cm), 2 manual (~29.76" = 75.6cm), 5 manual (~70.94" = 180.2cm > 50")
+  const plan = planZSeriesPackages(
+    [
+      { id: "m1", label: "M1", widthIn: 46.73, heightIn: 72, quantity: 3, isMotorized: true },
+      { id: "n1", label: "N1", widthIn: 29.76, heightIn: 60, quantity: 2, isMotorized: false },
+      { id: "n2", label: "N2", widthIn: 70.94, heightIn: 72, quantity: 5, isMotorized: false },
+    ],
+    { multiPackOversizeUsd: 85 },
+  );
+
+  assert.equal(plan.totalPackages, 3);
+  assert.equal(plan.totalPieces, 10);
+  // Motorized carton: L ≈ 133.7, W=22, H=20 -> vol ≈ 11.77 -> est ≈ 12.8kg
+  const motPkg = plan.packages.find((p) => p.groupType === "motorized");
+  assert.ok(motPkg);
+  assert.equal(motPkg.widthCm, 22);
+  assert.equal(motPkg.heightCm, 20);
+  assert.equal(motPkg.oversizeSurchargeUsd, 0);
+
+  // Wide manual carton (>50"): 5 pcs -> multi-pack oversize $85 ($17/pc)
+  const widePkg = plan.packages.find((p) => p.isOversizeWidth);
+  assert.ok(widePkg);
+  assert.equal(widePkg.pieceCount, 5);
+  assert.equal(widePkg.oversizeSurchargeUsd, 85);
+  assert.equal(widePkg.oversizePerPieceUsd, 17);
+
+  // Single-piece >50" carton -> $50 surcharge
+  const singleOversize = planZSeriesPackages([
+    { id: "s1", label: "Wide", widthIn: 60, heightIn: 72, quantity: 1, isMotorized: false },
+  ]);
+  assert.equal(singleOversize.totalOversizeSurchargeUsd, 50);
 });

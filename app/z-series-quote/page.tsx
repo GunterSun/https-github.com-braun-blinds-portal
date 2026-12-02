@@ -14,6 +14,12 @@ import {
   REMOTE_OPTIONS,
   SMART_HUB_OPTIONS,
 } from "@/lib/us-storefront-catalog";
+import {
+  planZSeriesPackages,
+  Z_SERIES_AOK_HARDWARE,
+  Z_SERIES_CORE_RULES_SUMMARY,
+  Z_SERIES_PRODUCT_SPECS,
+} from "@/lib/z-series-rules-engine";
 
 type CatalogItem = {
   id: string;
@@ -109,6 +115,11 @@ export default function ZSeriesQuotePage() {
   const [taxPercent, setTaxPercent] = useState(0);
   const [leadTime, setLeadTime] = useState("2–3 Weeks (Air Express / 空运直发)");
   const [lines, setLines] = useState<Line[]>([]);
+  const [multiPackOversizeUsd, setMultiPackOversizeUsd] = useState(85);
+  const [airRatePerKgUsd, setAirRatePerKgUsd] = useState(9.5);
+  const [extraSurchargeUsd, setExtraSurchargeUsd] = useState(0);
+  const [paymentMethod, setPaymentMethod] = useState<"zelle" | "check" | "wire" | "rmb" | "credit_card">("zelle");
+  const [showRulesRef, setShowRulesRef] = useState(false);
 
   const isZh = lang === "zh";
   const t = (zh: string, en: string) => (isZh ? zh : en);
@@ -219,10 +230,29 @@ export default function ZSeriesQuotePage() {
     setMessage(t("已加入 Z 系列报价清单", "Added to quotation"));
   };
 
+  const packagePlan = useMemo(
+    () =>
+      planZSeriesPackages(
+        lines.map((l) => ({
+          id: l.id,
+          label: `${l.room}-${l.window} (${l.fabricCode})`,
+          widthIn: l.width,
+          heightIn: l.height,
+          quantity: l.quantity,
+          isMotorized: l.motorAddPerUnit > 0 || l.controlLabel.toLowerCase().includes("motor") || l.controlLabel.includes("电动"),
+          category: l.item.systemZh.includes("蜂巢") ? "honeycomb" : "roller_zebra_roman_shangrila",
+        })),
+        { multiPackOversizeUsd, airRatePerKgUsd },
+      ),
+    [lines, multiPackOversizeUsd, airRatePerKgUsd],
+  );
+
   const retailSubtotal = lines.reduce((s, l) => s + l.retailTotal, 0);
   const wholesaleSubtotal = lines.reduce((s, l) => s + l.wholesaleTotal, 0);
   const taxAmount = (wholesaleSubtotal * Math.max(0, taxPercent)) / 100;
-  const total = wholesaleSubtotal + Math.max(0, installationFee) + Math.max(0, shippingFee) + taxAmount;
+  const preCcTotal = wholesaleSubtotal + Math.max(0, installationFee) + Math.max(0, shippingFee) + extraSurchargeUsd + taxAmount;
+  const ccSurcharge = paymentMethod === "credit_card" ? Math.round(Math.max(0, preCcTotal) * 0.035 * 100) / 100 : 0;
+  const total = Math.round((preCcTotal + ccSurcharge) * 100) / 100;
 
   return (
     <main className="min-h-screen bg-[#f4f1ea] px-4 py-6 text-[#18352c] sm:px-6 lg:px-8">
@@ -616,9 +646,248 @@ export default function ZSeriesQuotePage() {
           )}
         </section>
 
+        {/* Z-Series Package Consolidation, Volumetric Weight & >50" Oversize Freight Planner */}
+        <section className="rounded-2xl border border-[#ded9ce] bg-white p-5 shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-[#143e34]">
+                📦 {t("Z 系列智能拼箱、重量测算与超长运费（>50\"）规划", "Z-Series Smart Package Consolidation, Weight & >50\" Oversize Freight")}
+              </h2>
+              <p className="text-[11px] text-[#64736c]">
+                {t(
+                  "按官方《包裹重量测算规划》与《Z系列规则》：电动/非电动分箱、宽差≤20cm拼箱、箱长=宽+15cm、宽/高+2cm、计费重≈材积+1kg；超50\"单件+$50或拼箱+$70–$100/包分摊。",
+                  "Auto-separates motorized & manual items, groups widths within 20cm, calculates L+15cm / W+2 / H+2 volumetric weight + 1kg, and >50\" oversize freight ($50 single / $70–$100 multi-pack).",
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowRulesRef((v) => !v)}
+              className="rounded-xl border border-[#143e34] bg-[#eef5f1] px-3 py-1.5 text-xs font-bold text-[#143e34] hover:bg-[#dcebe3]"
+            >
+              {showRulesRef
+                ? t("收起 Z 系列规则与极限尺寸/奥科价目表", "Hide Z-Series Rules & Limits")
+                : t("查看 Z 系列规则 / 极限尺寸 / 奥科网关表", "View Z-Series Rules, Limits & AOK Table")}
+            </button>
+          </div>
+
+          <div className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+            <label className="font-bold">
+              {t("超长拼箱附加费 ($70–$100/包)", "Multi-Pack Oversize ($70–$100/pkg)")}
+              <input
+                type="number"
+                min={70}
+                max={100}
+                step={5}
+                value={multiPackOversizeUsd}
+                onChange={(e) => setMultiPackOversizeUsd(Math.min(100, Math.max(70, Number(e.target.value) || 85)))}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-mono font-normal"
+              />
+            </label>
+            <label className="font-bold">
+              {t("空运预估单价 ($/kg)", "Est. Air Freight Rate ($/kg)")}
+              <input
+                type="number"
+                min={0}
+                step={0.5}
+                value={airRatePerKgUsd}
+                onChange={(e) => setAirRatePerKgUsd(Math.max(0, Number(e.target.value) || 0))}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-mono font-normal"
+              />
+            </label>
+            <div className="flex items-end">
+              <button
+                type="button"
+                disabled={packagePlan.totalOversizeSurchargeUsd <= 0}
+                onClick={() => {
+                  setShippingFee(packagePlan.totalOversizeSurchargeUsd);
+                  setMessage(t(`已将超长运费 $${packagePlan.totalOversizeSurchargeUsd.toFixed(2)} 填入运输费`, `Applied $${packagePlan.totalOversizeSurchargeUsd.toFixed(2)} oversize freight`));
+                }}
+                className="w-full rounded-xl border border-[#c99d46] bg-[#fff9eb] px-3 py-2 font-bold text-[#8c6419] hover:bg-[#f6ead0] disabled:opacity-40"
+              >
+                {t(`填入超长运费 ($${packagePlan.totalOversizeSurchargeUsd.toFixed(0)})`, `Apply Oversize ($${packagePlan.totalOversizeSurchargeUsd.toFixed(0)})`)}
+              </button>
+            </div>
+            <div className="flex items-end">
+              <button
+                type="button"
+                disabled={packagePlan.estimatedAirFreightUsd <= 0}
+                onClick={() => {
+                  setShippingFee(packagePlan.estimatedAirFreightUsd);
+                  setMessage(t(`已将预估总空运费 $${packagePlan.estimatedAirFreightUsd.toFixed(2)} 填入运输费`, `Applied $${packagePlan.estimatedAirFreightUsd.toFixed(2)} est. air freight`));
+                }}
+                className="w-full rounded-xl bg-[#143e34] px-3 py-2 font-bold text-white hover:bg-[#1e5749] disabled:opacity-40"
+              >
+                {t(`填入预估空运费 ($${packagePlan.estimatedAirFreightUsd.toFixed(0)})`, `Apply Est. Freight ($${packagePlan.estimatedAirFreightUsd.toFixed(0)})`)}
+              </button>
+            </div>
+          </div>
+
+          {packagePlan.packages.length === 0 ? (
+            <div className="rounded-xl bg-[#f8faf8] p-4 text-center text-xs text-[#64736c]">
+              {t("添加窗位后，系统将自动进行电动/非电动分箱、材积重量测算与 >50\" 超长运费分摊。", "Add window lines above to auto-calculate packages, volumetric weight, and >50\" oversize surcharges.")}
+            </div>
+          ) : (
+            <>
+              <div className="grid gap-3 text-xs sm:grid-cols-4">
+                <div className="rounded-xl border border-[#e4e8e5] bg-[#f8faf8] p-3">
+                  <div className="text-[10px] text-[#64736c]">{t("规划包裹数", "Total Cartons")}</div>
+                  <div className="mt-0.5 font-mono text-lg font-extrabold text-[#143e34]">
+                    {packagePlan.totalPackages} {t("箱", "pkg")} ({packagePlan.totalPieces} {t("件", "pcs")})
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#e4e8e5] bg-[#f8faf8] p-3">
+                  <div className="text-[10px] text-[#64736c]">{t("预估计费总重 (材积+1kg/箱)", "Est. Chargeable Weight")}</div>
+                  <div className="mt-0.5 font-mono text-lg font-extrabold text-[#143e34]">
+                    {packagePlan.totalEstimatedChargeableKg} kg
+                  </div>
+                  <div className="text-[10px] text-[#687871]">
+                    {t("纯材积", "Volumetric")}: {packagePlan.totalVolumetricKg} kg · {packagePlan.totalCbm} m³
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#efd7b6] bg-[#fff9eb] p-3">
+                  <div className="text-[10px] text-[#8c6419]">{t("超长附加运费 (>50\")", "Oversize Freight (>50\")")}</div>
+                  <div className="mt-0.5 font-mono text-lg font-extrabold text-[#9b5516]">
+                    ${packagePlan.totalOversizeSurchargeUsd.toFixed(2)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#b9dfc7] bg-[#edf9f1] p-3">
+                  <div className="text-[10px] text-[#17603f]">{t("预估空运总运费 (含超长费)", "Est. Total Air Freight")}</div>
+                  <div className="mt-0.5 font-mono text-lg font-extrabold text-[#17603f]">
+                    ${packagePlan.estimatedAirFreightUsd.toFixed(2)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#e4e8e5] text-[10px] uppercase text-[#5a6c65]">
+                      <th className="py-2">{t("包裹", "Carton")}</th>
+                      <th className="py-2">{t("分组", "Group")}</th>
+                      <th className="py-2">{t("件数与窗位", "Pieces")}</th>
+                      <th className="py-2">{t("箱规 L×W×H (cm)", "Carton (cm)")}</th>
+                      <th className="py-2 text-right">{t("材积 / 预估重", "Vol / Est kg")}</th>
+                      <th className="py-2 text-right">{t("围长 (cm)", "Girth")}</th>
+                      <th className="py-2 text-right">{t("超长费 (>50\")", "Oversize")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#eef1ef]">
+                    {packagePlan.packages.map((pkg) => (
+                      <tr key={pkg.packageIndex}>
+                        <td className="py-2 font-mono font-bold text-[#143e34]">#{pkg.packageIndex}</td>
+                        <td className="py-2">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              pkg.groupType === "motorized"
+                                ? "bg-[#fff3d6] text-[#8c6419]"
+                                : "bg-[#eef5f1] text-[#17603f]"
+                            }`}
+                          >
+                            {pkg.groupType === "motorized" ? t("电动箱", "Motorized") : t("手动箱", "Manual")}
+                          </span>
+                        </td>
+                        <td className="py-2">
+                          <strong>{pkg.pieceCount} {t("件", "pcs")}</strong>{" "}
+                          <span className="text-[11px] text-[#687871]">
+                            (max {pkg.maxWidthIn}&quot; / {pkg.maxWidthCm}cm)
+                          </span>
+                        </td>
+                        <td className="py-2 font-mono">
+                          {pkg.lengthCm} × {pkg.widthCm} × {pkg.heightCm}
+                        </td>
+                        <td className="py-2 text-right font-mono">
+                          {pkg.volumetricWeightKg} / <strong>{pkg.estimatedChargeableKg} kg</strong>
+                        </td>
+                        <td className={`py-2 text-right font-mono ${pkg.girthWarning ? "font-bold text-[#a13c26]" : ""}`}>
+                          {pkg.girthCm} {pkg.girthWarning ? "⚠️" : ""}
+                        </td>
+                        <td className="py-2 text-right font-mono">
+                          {pkg.oversizeSurchargeUsd > 0 ? (
+                            <span className="font-bold text-[#9b5516]">
+                              +${pkg.oversizeSurchargeUsd} (${pkg.oversizePerPieceUsd}/件)
+                            </span>
+                          ) : (
+                            <span className="text-[#8a9892]">$0</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          {showRulesRef && (
+            <div className="space-y-4 border-t border-[#e5e0d5] pt-4 text-xs">
+              <div className="rounded-xl bg-[#fff9eb] p-3.5 text-[#6d4f13]">
+                <div className="font-bold">📋 Z 系列核心工艺与核算规则（官方同步）</div>
+                <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[11px]">
+                  {Z_SERIES_CORE_RULES_SUMMARY.map((rule) => (
+                    <li key={rule}>{rule}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div className="overflow-x-auto rounded-xl border border-[#e4e8e5] p-3">
+                  <div className="mb-2 font-bold text-[#143e34]">⚖️ 主要产品预估重量与极限尺寸表</div>
+                  <table className="w-full border-collapse text-left text-[11px]">
+                    <thead>
+                      <tr className="border-b border-[#e4e8e5] text-[#5a6c65]">
+                        <th className="py-1">产品品目</th>
+                        <th className="py-1">重量(kg)</th>
+                        <th className="py-1">极限宽(in)</th>
+                        <th className="py-1">极限高(in)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#eef1ef]">
+                      {Z_SERIES_PRODUCT_SPECS.map((sp) => (
+                        <tr key={sp.id}>
+                          <td className="py-1.5 font-semibold">{sp.nameZh}</td>
+                          <td className="py-1.5 font-mono">{sp.weightRangeKg.join("-")}</td>
+                          <td className="py-1.5 font-mono">{sp.widthLimitIn.join("-")}</td>
+                          <td className="py-1.5 font-mono">{sp.heightLimitIn.join("-")}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="overflow-x-auto rounded-xl border border-[#e4e8e5] p-3">
+                  <div className="mb-2 font-bold text-[#143e34]">⚡ 奥科 AOK 网关 / 电机 / 配件参考表</div>
+                  <table className="w-full border-collapse text-left text-[11px]">
+                    <thead>
+                      <tr className="border-b border-[#e4e8e5] text-[#5a6c65]">
+                        <th className="py-1">型号</th>
+                        <th className="py-1">名称</th>
+                        <th className="py-1 text-right">建议批发(USD)</th>
+                        <th className="py-1 pl-2">说明</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#eef1ef]">
+                      {Z_SERIES_AOK_HARDWARE.map((hw) => (
+                        <tr key={hw.code}>
+                          <td className="py-1.5 font-mono font-bold text-[#143e34]">{hw.code}</td>
+                          <td className="py-1.5 font-semibold">{hw.nameZh}</td>
+                          <td className="py-1.5 text-right font-mono font-bold text-[#8c6419]">
+                            ${hw.wholesaleUsd}
+                          </td>
+                          <td className="py-1.5 pl-2 text-[#687871]">{hw.note}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+
         {/* Totals */}
         <section className="rounded-2xl border border-[#ded9ce] bg-white p-5 shadow-xs">
-          <div className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-6">
             <label className="font-bold">
               {t("安装费 / Installation ($)", "Installation ($)")}
               <input
@@ -642,6 +911,16 @@ export default function ZSeriesQuotePage() {
               />
             </label>
             <label className="font-bold">
+              {t("手动附加费 / 调价 (+/- $)", "Manual Adjustment (+/- $)")}
+              <input
+                type="number"
+                step="0.01"
+                value={extraSurchargeUsd}
+                onChange={(e) => setExtraSurchargeUsd(Number(e.target.value) || 0)}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
+              />
+            </label>
+            <label className="font-bold">
               {t("产品小计税率 %", "Product Tax %")}
               <input
                 type="number"
@@ -651,6 +930,20 @@ export default function ZSeriesQuotePage() {
                 onChange={(e) => setTaxPercent(Number(e.target.value) || 0)}
                 className="mt-1 w-full rounded-xl border border-[#cfd7d2] px-3 py-2 font-normal"
               />
+            </label>
+            <label className="font-bold">
+              {t("付款方式", "Payment Method")}
+              <select
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value as typeof paymentMethod)}
+                className="mt-1 w-full rounded-xl border border-[#cfd7d2] bg-white px-3 py-2 font-normal"
+              >
+                <option value="zelle">Zelle (0%)</option>
+                <option value="check">Check (0%)</option>
+                <option value="wire">Wire (0%)</option>
+                <option value="rmb">RMB (0%)</option>
+                <option value="credit_card">Credit Card (+3.5%)</option>
+              </select>
             </label>
             <label className="font-bold">
               {t("预计工期（可手动调整）", "Lead Time (Editable)")}
@@ -683,9 +976,15 @@ export default function ZSeriesQuotePage() {
               <strong>USD ${wholesaleSubtotal.toFixed(2)}</strong>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#64736c]">{t("安装费 + 运输费 + 税额", "Install + Shipping + Tax")}</span>
-              <strong>USD ${(Math.max(0, installationFee) + Math.max(0, shippingFee) + taxAmount).toFixed(2)}</strong>
+              <span className="text-[#64736c]">{t("安装费 + 运输费 + 附加费 + 税额", "Install + Shipping + Adj + Tax")}</span>
+              <strong>USD ${(Math.max(0, installationFee) + Math.max(0, shippingFee) + extraSurchargeUsd + taxAmount).toFixed(2)}</strong>
             </div>
+            {ccSurcharge > 0 && (
+              <div className="flex justify-between text-[#9b5516]">
+                <span>{t("信用卡手续费 (3.5%)", "Credit Card Surcharge (3.5%)")}</span>
+                <strong>+USD ${ccSurcharge.toFixed(2)}</strong>
+              </div>
+            )}
             <div className="flex justify-between border-t-2 border-[#143e34] pt-2 text-base font-bold text-[#143e34]">
               <span>{t("试算总额", "Estimated Total")}</span>
               <span>USD ${total.toFixed(2)}</span>
