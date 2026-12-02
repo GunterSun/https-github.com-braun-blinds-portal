@@ -19,6 +19,7 @@ import {
   computeCustomerProgress,
   deriveMasterOrderStatus,
 } from "../lib/erp-portal-progress.ts";
+import { generateRodAccessories, ROD_ACCESSORIES_CATALOG } from "../lib/rod-accessories-engine.ts";
 
 const ADMIN_USER = { id: 1, email: "owner@braun.com", role: "admin", linked_entity_id: null };
 const STAFF_USER = { id: 2, email: "sales@braun.com", role: "staff", linked_entity_id: null };
@@ -270,4 +271,42 @@ test("Customer progress stepper maps internal factory, logistics, and QC states 
     }),
     "in_transit",
   );
+});
+
+test("Automatic rod accessories generator & standalone rod pricing match SSD formulas", () => {
+  assert.equal(ROD_ACCESSORIES_CATALOG.length, 24);
+
+  // 120" standalone single rod (pair draw):
+  // endCaps=2, singleBrackets=5 (110 < 120 <= 150), runners=ceil(120/4.5)=27, batons=2, splices=1 (>96 & <=192)
+  const singleBom = generateRodAccessories([
+    { category: "Track", fabric_code: "ROD-STD-SINGLE", width_in: 120, control_type: "Manual Pair Draw" },
+  ]);
+  assert.equal(singleBom.totalRods, 1);
+  assert.equal(singleBom.endCaps, 2);
+  assert.equal(singleBom.singleBrackets, 5);
+  assert.equal(singleBom.doubleBrackets, 0);
+  assert.equal(singleBom.runners, 27);
+  assert.equal(singleBom.batons, 2);
+  assert.equal(singleBom.splices, 1);
+
+  // 200" double rod: 2 rods, 4 end caps, 7 double brackets, 4 splices (2 per rod >192")
+  const doubleBom = generateRodAccessories([
+    { category: "Track", fabric_code: "ROD-STD-DOUBLE", width_in: 200, is_double: true },
+  ]);
+  assert.equal(doubleBom.totalRods, 2);
+  assert.equal(doubleBom.endCaps, 4);
+  assert.equal(doubleBom.doubleBrackets, 7);
+  assert.equal(doubleBom.splices, 4);
+
+  // Standalone rod linear pricing ($7.00/in * 96" = $672.00)
+  const priced = calculateLockedPricing(
+    {
+      items: [{ category: "Track", fabric_code: "ROD-STD-SINGLE", width_in: 96, height_in: 1 }],
+      payment_method: "zelle",
+    },
+    DEFAULT_PRICING_RULES,
+    0,
+  );
+  assert.equal(priced.items[0].item_price_usd, 672);
+  assert.equal(priced.grand_total_usd, 672);
 });

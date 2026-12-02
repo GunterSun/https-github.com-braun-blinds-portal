@@ -81,6 +81,10 @@ export const DEFAULT_PRICING_RULES: readonly PricingRuleRecord[] = [
   { category: "Roman", fabric_code: "ROM-301", unit_price_usd: 26.0, cost_price_rmb: 58, min_sqft: 10 },
   { category: "Drapery", fabric_code: "DRP-401", unit_price_usd: 32.0, cost_price_rmb: 72, min_sqft: 15 },
   { category: "Track", fabric_code: "TRK-501", unit_price_usd: 16.0, cost_price_rmb: 35, min_sqft: 8 },
+  // Standalone Curtain Rod / Traverse Track rules (unit_price_usd per linear inch, matching SSD $7.00/in)
+  { category: "Track", fabric_code: "ROD-STD-SINGLE", unit_price_usd: 7.0, cost_price_rmb: 14, min_sqft: 36 },
+  { category: "Track", fabric_code: "ROD-STD-DOUBLE", unit_price_usd: 11.5, cost_price_rmb: 24, min_sqft: 36 },
+  { category: "Track", fabric_code: "ROD-MOTOR-TRACK", unit_price_usd: 14.0, cost_price_rmb: 32, min_sqft: 36 },
 ];
 
 export function roundMoney(value: number): number {
@@ -155,8 +159,13 @@ export function calculateLockedPricing(
   const shipping_usd = parseNonNegativeMoney(input.shipping_usd, "shipping_usd");
 
   const calculatedItems: CalculatedOrderItem[] = input.items.map((item, idx) => {
+    const rule = findRule(pricingRules, item.fabric_code, item.category);
+    const isLinearRod = rule.fabric_code.toUpperCase().startsWith("ROD-");
+
     const width_in = Number(item.width_in);
-    const height_in = Number(item.height_in);
+    const height_in = isLinearRod
+      ? Math.max(1, Number(item.height_in) || 1)
+      : Number(item.height_in);
     if (!Number.isFinite(width_in) || width_in <= 0 || width_in > 600) {
       throw new Error(`Item #${idx + 1}: invalid width_in`);
     }
@@ -164,9 +173,8 @@ export function calculateLockedPricing(
       throw new Error(`Item #${idx + 1}: invalid height_in`);
     }
 
-    const rule = findRule(pricingRules, item.fabric_code, item.category);
-    const rawSqft = (width_in * height_in) / 144;
-    const billable_sqft = Math.round(Math.max(Number(rule.min_sqft) || 0, rawSqft) * 1000) / 1000;
+    const rawUnits = isLinearRod ? width_in : (width_in * height_in) / 144;
+    const billable_sqft = Math.round(Math.max(Number(rule.min_sqft) || 0, rawUnits) * 1000) / 1000;
     const item_price_usd = roundMoney(billable_sqft * rule.unit_price_usd);
     const item_cost_rmb = roundMoney(billable_sqft * rule.cost_price_rmb);
 

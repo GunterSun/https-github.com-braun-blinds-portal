@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import SignaturePadCanvas from "@/components/SignaturePadCanvas";
+import { generateRodAccessories } from "@/lib/rod-accessories-engine";
 
 type DocTab =
   | "quote"
@@ -201,6 +202,44 @@ export default function MasterOrderDocumentsPage() {
     if (!activePo) return [];
     return items.filter((it) => it.assigned_factory_id === activePo.factory_id);
   }, [activePo, items]);
+
+  const orderRodBom = useMemo(
+    () =>
+      generateRodAccessories(
+        items.map((it) => ({
+          room_label: it.room_label,
+          category: it.fabric_code.startsWith("DRP-")
+            ? "Drapery"
+            : it.fabric_code.startsWith("ROD-") || it.fabric_code.startsWith("TRK-")
+              ? "Track"
+              : undefined,
+          fabric_code: it.fabric_code,
+          width_in: it.width_in,
+          qty: 1,
+          control_type: it.control_type,
+        })),
+      ),
+    [items],
+  );
+
+  const activePoRodBom = useMemo(
+    () =>
+      generateRodAccessories(
+        activePoItems.map((it) => ({
+          room_label: it.room_label,
+          category: it.fabric_code.startsWith("DRP-")
+            ? "Drapery"
+            : it.fabric_code.startsWith("ROD-") || it.fabric_code.startsWith("TRK-")
+              ? "Track"
+              : undefined,
+          fabric_code: it.fabric_code,
+          width_in: it.width_in,
+          qty: 1,
+          control_type: it.control_type,
+        })),
+      ),
+    [activePoItems],
+  );
 
   const saveFulfillmentDoc = async (docType: "qc" | "pickup" | "install", notes: string, signatureData = "") => {
     if (!order) return;
@@ -512,6 +551,37 @@ export default function MasterOrderDocumentsPage() {
                   <li>Cross-check auto-split Factory POs ({factoryPos.map((p) => p.po_no).join(", ") || "None"}).</li>
                 </ul>
               </div>
+              {orderRodBom.rows.length > 0 && (
+                <div className="rounded-xl border border-[#cfd7d2] bg-[#f8faf8] p-4">
+                  <div className="font-bold text-[#143e34]">
+                    🔩 五金轨道主杆切割及配件装配清单 (Auto-Generated Rod &amp; Hardware BOM)
+                  </div>
+                  <table className="mt-2 w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#cfd7d2] text-[10px] uppercase text-[#5a6c65]">
+                        <th className="py-1.5">配件名称 / Accessory</th>
+                        <th className="py-1.5">规格</th>
+                        <th className="py-1.5 text-right">数量</th>
+                        <th className="py-1.5 pl-3">备注</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#e4e8e5]">
+                      {orderRodBom.rows.map((r) => (
+                        <tr key={r.key}>
+                          <td className="py-1.5 font-semibold">
+                            {r.nameZh} ({r.nameEn})
+                          </td>
+                          <td className="py-1.5 text-[#5a6c65]">{r.spec}</td>
+                          <td className="py-1.5 text-right font-mono font-bold">
+                            {r.qty} {r.unit}
+                          </td>
+                          <td className="py-1.5 pl-3 text-[#687871]">{r.note}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
 
@@ -681,6 +751,38 @@ export default function MasterOrderDocumentsPage() {
                       <div className="rounded-xl border border-[#dfe6e1] bg-[#f8faf8] p-3 text-[11px] text-[#5a6c65]">
                         * Customer retail/wholesale pricing is intentionally omitted from all Factory Purchase Orders. Pack each window labeled with Room Name and Master Order #{order.order_no}.
                       </div>
+
+                      {activePoRodBom.rows.length > 0 && (
+                        <div className="rounded-xl border border-[#cfd7d2] bg-white p-4">
+                          <div className="font-bold text-[#143e34]">
+                            🔩 本工厂配发五金轨道及配件清单 (Factory Hardware Packing List — No Pricing)
+                          </div>
+                          <table className="mt-2 w-full border-collapse text-left text-xs">
+                            <thead>
+                              <tr className="border-b border-[#cfd7d2] text-[10px] uppercase text-[#5a6c65]">
+                                <th className="py-1.5">配件名称</th>
+                                <th className="py-1.5">规格</th>
+                                <th className="py-1.5 text-right">打包数量</th>
+                                <th className="py-1.5 pl-3">车间备注</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[#eef1ef]">
+                              {activePoRodBom.rows.map((r) => (
+                                <tr key={r.key}>
+                                  <td className="py-1.5 font-semibold">
+                                    {r.nameZh} ({r.nameEn})
+                                  </td>
+                                  <td className="py-1.5 text-[#5a6c65]">{r.spec}</td>
+                                  <td className="py-1.5 text-right font-mono font-bold">
+                                    {r.qty} {r.unit}
+                                  </td>
+                                  <td className="py-1.5 pl-3 text-[#687871]">{r.note}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
                     </div>
                   )}
                 </>
@@ -871,6 +973,24 @@ export default function MasterOrderDocumentsPage() {
                   ))}
                 </tbody>
               </table>
+
+              {orderRodBom.rows.length > 0 && (
+                <div className="rounded-xl border border-[#dfe6e1] bg-[#f8faf8] p-4">
+                  <div className="font-bold text-[#143e34]">
+                    🔩 随车携带窗帘杆与五金配件核对表 (Installer Hardware Checklist)
+                  </div>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    {orderRodBom.rows.map((r) => (
+                      <div key={r.key} className="flex items-center justify-between rounded-lg bg-white px-3 py-1.5 border border-[#e4e8e5]">
+                        <span>☐ {r.nameZh} ({r.nameEn})</span>
+                        <span className="font-mono font-bold text-[#143e34]">
+                          {r.qty} {r.unit}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="space-y-2 rounded-xl border border-[#dfe6e1] bg-[#f8faf8] p-4">
                 <div className="font-bold text-[#143e34]">
