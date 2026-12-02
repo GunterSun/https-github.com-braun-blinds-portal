@@ -22,6 +22,7 @@ export async function GET() {
   }
   return Response.json({
     source: Z_SERIES_SOURCE,
+    userRole: appUser?.role || "customer",
     discountPercent,
     items: Z_SERIES_CATALOG.map((item) => ({
       ...item,

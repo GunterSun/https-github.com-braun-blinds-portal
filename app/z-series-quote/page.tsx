@@ -91,7 +91,11 @@ const zCategory = findCategory("z-series");
 export default function ZSeriesQuotePage() {
   const [lang, setLang] = useState<Lang>("zh");
   const [items, setItems] = useState<CatalogItem[]>([]);
-  const [discountPercent, setDiscountPercent] = useState(0);
+  const [userRole, setUserRole] = useState<string>("");
+  const [discountPercent, setDiscountPercent] = useState(20);
+  const [showOwnerCost, setShowOwnerCost] = useState(true);
+  const [factoryCostRmbPerSqm, setFactoryCostRmbPerSqm] = useState(165);
+  const [fxRateRmbPerUsd, setFxRateRmbPerUsd] = useState(7.2);
   const [message, setMessage] = useState("");
   const [room, setRoom] = useState("");
   const [windowCode, setWindowCode] = useState("");
@@ -133,9 +137,19 @@ export default function ZSeriesQuotePage() {
         const d = await r.json();
         if (!r.ok) throw new Error(d.error || "目录暂不可用 / Catalog unavailable");
         setItems(d.items || []);
-        setDiscountPercent(Number(d.discountPercent) || 0);
+        if (typeof d.userRole === "string") setUserRole(d.userRole);
+        if (typeof d.discountPercent === "number") setDiscountPercent(d.discountPercent);
       })
       .catch((e) => setMessage(e instanceof Error ? e.message : "目录暂不可用 / Catalog unavailable"));
+
+    fetch("/api/v4/auth/me", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.authenticated && d.user?.role) {
+          setUserRole(String(d.user.role));
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const fabrics = useMemo(() => {
@@ -363,22 +377,59 @@ export default function ZSeriesQuotePage() {
     [lines, multiPackOversizeUsd, airRatePerKgUsd],
   );
 
-  const retailSubtotal = lines.reduce((s, l) => s + l.retailTotal, 0);
-  const wholesaleSubtotal = lines.reduce((s, l) => s + l.wholesaleTotal, 0);
-  const taxAmount = (wholesaleSubtotal * Math.max(0, taxPercent)) / 100;
+  const isOwner = userRole === "owner" || userRole === "admin";
+
+  // Dynamically recompute each line's customer discounted price when discountPercent is adjusted
+  const lineDiscountFactor = Math.max(0, Math.min(1, 1 - Math.max(0, Math.min(80, discountPercent)) / 100));
+  const computedLines = useMemo(
+    () =>
+      lines.map((l) => {
+        const hardwareOneTime = l.remoteCost + l.hubCost;
+        const motorTotal = l.motorAddPerUnit * l.quantity;
+        const shadeRetailPart = Math.max(0, l.retailTotal - motorTotal - hardwareOneTime);
+        const liveWholesaleTotal = l.manualPriceApplied
+          ? l.wholesaleTotal
+          : Math.round((shadeRetailPart * lineDiscountFactor + motorTotal + hardwareOneTime) * 100) / 100;
+        const areaSqM = Math.max(1, l.width * l.height * 0.00064516) * l.quantity;
+        const motorCostRmb = l.motorAddPerUnit > 0 ? 222 * l.quantity : 0;
+        const remoteCostRmb = l.remoteCost > 0 ? 44 : 0;
+        const hubCostRmb = l.hubCost > 0 ? 180 : 0;
+        const fabricCostRmb = Math.round(areaSqM * Math.max(0, factoryCostRmbPerSqm) * 100) / 100;
+        const lineFactoryCostRmb = Math.round((fabricCostRmb + motorCostRmb + remoteCostRmb + hubCostRmb) * 100) / 100;
+        return {
+          ...l,
+          liveWholesaleTotal,
+          areaSqM: Math.round(areaSqM * 100) / 100,
+          lineFactoryCostRmb,
+          lineFactoryCostUsd: Math.round((lineFactoryCostRmb / Math.max(1, fxRateRmbPerUsd)) * 100) / 100,
+        };
+      }),
+    [lines, lineDiscountFactor, factoryCostRmbPerSqm, fxRateRmbPerUsd],
+  );
+
+  const retailSubtotal = computedLines.reduce((s, l) => s + l.retailTotal, 0);
+  const wholesaleSubtotal = Math.round(computedLines.reduce((s, l) => s + l.liveWholesaleTotal, 0) * 100) / 100;
+  const taxAmount = Math.round(((wholesaleSubtotal * Math.max(0, taxPercent)) / 100) * 100) / 100;
   const preCcTotal = wholesaleSubtotal + Math.max(0, installationFee) + Math.max(0, shippingFee) + extraSurchargeUsd + taxAmount;
   const ccSurcharge = paymentMethod === "credit_card" ? Math.round(Math.max(0, preCcTotal) * 0.035 * 100) / 100 : 0;
   const total = Math.round((preCcTotal + ccSurcharge) * 100) / 100;
 
+  // Owner-only factory cost & profit summary
+  const totalFactoryCostRmb = Math.round(computedLines.reduce((s, l) => s + l.lineFactoryCostRmb, 0) * 100) / 100;
+  const totalFactoryCostUsd = Math.round((totalFactoryCostRmb / Math.max(1, fxRateRmbPerUsd)) * 100) / 100;
+  const estFreightCostUsd = packagePlan.estimatedAirFreightUsd;
+  const ownerNetProfitUsd = Math.round((wholesaleSubtotal + Math.max(0, shippingFee) + extraSurchargeUsd - totalFactoryCostUsd - estFreightCostUsd) * 100) / 100;
+  const ownerMarginPct = wholesaleSubtotal > 0 ? Math.round((ownerNetProfitUsd / wholesaleSubtotal) * 1000) / 10 : 0;
+
   const copyWechatQuoteReply = async () => {
-    if (lines.length === 0) return;
+    if (computedLines.length === 0) return;
     const header = isZh
       ? `【BRAUN 布艺/Z系列定制报价单】\n预计工期：${leadTime}\n------------------------`
       : `[BRAUN Custom Z-Series Quote]\nLead Time: ${leadTime}\n------------------------`;
-    const body = lines
+    const body = computedLines
       .map(
         (l, i) =>
-          `${i + 1}. ${l.room} (${l.window}) · ${l.fabricCode} · ${format16(l.width)}×${format16(l.height)} · ${l.liningLabel} / ${l.controlLabel} ×${l.quantity} → $${l.wholesaleTotal.toFixed(2)}`,
+          `${i + 1}. ${l.room} (${l.window}) · ${l.fabricCode} · ${format16(l.width)}×${format16(l.height)} · ${l.liningLabel} / ${l.controlLabel} ×${l.quantity} → $${l.liveWholesaleTotal.toFixed(2)}`,
       )
       .join("\n");
     const footer = isZh
@@ -810,12 +861,15 @@ export default function ZSeriesQuotePage() {
                     <th className="py-2 pr-3">{t("尺寸", "Size")}</th>
                     <th className="py-2 pr-3">{t("数量", "Qty")}</th>
                     <th className="py-2 pr-3 text-right">{t("零售价", "Retail")}</th>
-                    <th className="py-2 pr-3 text-right">{t("批发价", "Wholesale")}</th>
+                    <th className="py-2 pr-3 text-right">{t(`折后客户价 (${discountPercent}% Off)`, `Customer (${discountPercent}% Off)`)}</th>
+                    {isOwner && showOwnerCost && (
+                      <th className="py-2 pr-3 text-right text-[#9b5516]">{t("🔐 工厂成本", "🔐 Factory Cost")}</th>
+                    )}
                     <th className="py-2" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#edf1ee]">
-                  {lines.map((l) => (
+                  {computedLines.map((l) => (
                     <tr key={l.id}>
                       <td className="py-2.5 pr-3 font-bold text-[#143e34]">
                         {l.room} · <span className="font-mono text-[#9b7630]">{l.window}</span>
@@ -849,7 +903,15 @@ export default function ZSeriesQuotePage() {
                       </td>
                       <td className="py-2.5 pr-3">{l.quantity}</td>
                       <td className="py-2.5 pr-3 text-right font-semibold">${l.retailTotal.toFixed(2)}</td>
-                      <td className="py-2.5 pr-3 text-right font-bold text-[#143e34]">${l.wholesaleTotal.toFixed(2)}</td>
+                      <td className="py-2.5 pr-3 text-right font-bold text-[#143e34]">${l.liveWholesaleTotal.toFixed(2)}</td>
+                      {isOwner && showOwnerCost && (
+                        <td className="py-2.5 pr-3 text-right font-mono text-[11px] font-bold text-[#9b5516]">
+                          ¥{l.lineFactoryCostRmb.toFixed(0)}
+                          <div className="text-[10px] font-normal text-[#7a4615]">
+                            (${l.lineFactoryCostUsd.toFixed(2)} · {l.areaSqM}㎡)
+                          </div>
+                        </td>
+                      )}
                       <td className="py-2.5 text-right">
                         <button
                           type="button"
@@ -1106,8 +1168,53 @@ export default function ZSeriesQuotePage() {
           )}
         </section>
 
-        {/* Totals */}
-        <section className="rounded-2xl border border-[#ded9ce] bg-white p-5 shadow-xs">
+        {/* Totals + Adjustable Customer Discount */}
+        <section className="rounded-2xl border border-[#ded9ce] bg-white p-5 shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dfe6e1] bg-[#f8faf8] p-3.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-[#143e34]">
+                🏷️ {t("给客户的折扣比例 (% Off)", "Customer Discount (% Off)")}:
+              </span>
+              <input
+                type="number"
+                min={0}
+                max={80}
+                step={1}
+                value={discountPercent}
+                onChange={(e) => setDiscountPercent(Math.max(0, Math.min(80, Number(e.target.value) || 0)))}
+                className="w-20 rounded-lg border border-[#143e34] bg-white px-2.5 py-1.5 font-mono text-sm font-extrabold text-[#143e34]"
+              />
+              <span className="text-[#5a6c65]">%</span>
+              <div className="flex flex-wrap gap-1.5">
+                {[0, 10, 15, 20, 25, 30].map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => setDiscountPercent(pct)}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                      discountPercent === pct
+                        ? "bg-[#143e34] text-white"
+                        : "border border-[#cfd7d2] bg-white text-[#18352c] hover:border-[#143e34]"
+                    }`}
+                  >
+                    {pct === 0 ? t("0% 原价", "0% List") : `${pct}% Off`}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => setShowOwnerCost((v) => !v)}
+                className="rounded-lg border border-[#d6aa58] bg-[#fff9eb] px-3 py-1.5 text-[11px] font-bold text-[#8c6419]"
+              >
+                {showOwnerCost
+                  ? t("👁️ 隐藏工厂成本（客户在旁）", "Hide Cost (Client Nearby)")
+                  : t("🔐 显示老板工厂成本与毛利", "Show Owner Cost & Profit")}
+              </button>
+            )}
+          </div>
+
           <div className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-6">
             <label className="font-bold">
               {t("安装费 / Installation ($)", "Installation ($)")}
@@ -1211,6 +1318,81 @@ export default function ZSeriesQuotePage() {
               <span>USD ${total.toFixed(2)}</span>
             </div>
           </div>
+
+          {/* Owner-Only Factory Cost & Margin Panel */}
+          {isOwner && showOwnerCost && (
+            <div className="mt-5 rounded-2xl border border-[#d6aa58] bg-[#143e34] p-5 text-white shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#ecd091]">
+                    🔐 OWNER ONLY · STRICTLY HIDDEN FROM CUSTOMERS &amp; STAFF
+                  </div>
+                  <h3 className="mt-0.5 font-serif text-lg text-white">
+                    {t("老板专属：工厂成本与净毛利实时核算", "Owner Factory Cost & Net Profit Analysis")}
+                  </h3>
+                </div>
+                <div className="flex flex-wrap gap-3 text-xs">
+                  <label className="flex items-center gap-1.5 text-[#cde0d8]">
+                    <span>{t("工厂基准(¥/㎡):", "Cost (¥/㎡):")}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      step={5}
+                      value={factoryCostRmbPerSqm}
+                      onChange={(e) => setFactoryCostRmbPerSqm(Math.max(1, Number(e.target.value) || 165))}
+                      className="w-20 rounded-lg border border-white/25 bg-white/10 px-2 py-1 font-mono font-bold text-white"
+                    />
+                  </label>
+                  <label className="flex items-center gap-1.5 text-[#cde0d8]">
+                    <span>{t("汇率:", "FX:")}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      step={0.1}
+                      value={fxRateRmbPerUsd}
+                      onChange={(e) => setFxRateRmbPerUsd(Math.max(1, Number(e.target.value) || 7.2))}
+                      className="w-16 rounded-lg border border-white/25 bg-white/10 px-2 py-1 font-mono font-bold text-white"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="mt-4 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-xl bg-white/10 p-3">
+                  <div className="text-[10px] text-[#cde0d8]">{t("工厂总成本 (含电机/遥控/网关)", "Total Factory Cost")}</div>
+                  <div className="mt-1 font-mono text-lg font-extrabold text-white">
+                    ¥{totalFactoryCostRmb.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                  </div>
+                  <div className="text-[11px] text-[#ecd091]">≈ ${totalFactoryCostUsd.toFixed(2)} USD</div>
+                </div>
+                <div className="rounded-xl bg-white/10 p-3">
+                  <div className="text-[10px] text-[#cde0d8]">{t("预估空运+超长运费成本", "Est. Air + Oversize Freight")}</div>
+                  <div className="mt-1 font-mono text-lg font-extrabold text-white">
+                    ${estFreightCostUsd.toFixed(2)}
+                  </div>
+                  <div className="text-[11px] text-[#cde0d8]">
+                    {packagePlan.totalPackages} {t("箱", "pkg")} · {packagePlan.totalEstimatedChargeableKg} kg
+                  </div>
+                </div>
+                <div className="rounded-xl bg-white/10 p-3">
+                  <div className="text-[10px] text-[#cde0d8]">{t(`客户折后应收 (${discountPercent}% Off)`, `Customer Revenue (${discountPercent}% Off)`)}</div>
+                  <div className="mt-1 font-mono text-lg font-extrabold text-white">
+                    ${(wholesaleSubtotal + Math.max(0, shippingFee) + extraSurchargeUsd).toFixed(2)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#ecd091]/40 bg-[#0e2d26] p-3">
+                  <div className="text-[10px] text-[#ecd091]">{t("预估净利润 & 毛利率", "Est. Net Profit & Margin")}</div>
+                  <div
+                    className={`mt-1 font-mono text-xl font-extrabold ${
+                      ownerNetProfitUsd >= 0 ? "text-[#ecd091]" : "text-[#ff9c8a]"
+                    }`}
+                  >
+                    ${ownerNetProfitUsd.toFixed(2)} ({ownerMarginPct}%)
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </section>
       </div>
     </main>
