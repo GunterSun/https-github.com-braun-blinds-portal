@@ -44,6 +44,8 @@ interface LineItemDraft {
   height_in: string;
   control_type: string;
   assigned_factory_id: number;
+  motor_qty: number;
+  remote_qty: number;
   include_rod?: boolean;
   header_style?: "standard" | "crossover_snake";
 }
@@ -125,6 +127,8 @@ export default function NewErpOrderPage() {
       height_in: "84",
       control_type: "Motorized Battery (AOK)",
       assigned_factory_id: 101,
+      motor_qty: 1,
+      remote_qty: 1,
     },
     {
       uid: "row-2",
@@ -135,6 +139,8 @@ export default function NewErpOrderPage() {
       height_in: "108",
       control_type: "Motorized Hardwired",
       assigned_factory_id: 102,
+      motor_qty: 1,
+      remote_qty: 0,
     },
   ]);
 
@@ -205,6 +211,8 @@ export default function NewErpOrderPage() {
           height_in: Number(row.height_in) || 0,
           control_type: row.control_type,
           assigned_factory_id: row.assigned_factory_id,
+          motor_qty: Number(row.motor_qty) || 0,
+          remote_qty: Number(row.remote_qty) || 0,
         })),
       };
       const res = await fetch("/api/pricing/calculate", {
@@ -288,6 +296,8 @@ export default function NewErpOrderPage() {
         height_in: "72",
         control_type: "Manual Chain",
         assigned_factory_id: factories[0]?.id || 101,
+        motor_qty: 0,
+        remote_qty: 0,
         include_rod: true,
         header_style: "standard",
       },
@@ -296,6 +306,7 @@ export default function NewErpOrderPage() {
 
   const addStandaloneRodRow = (rodCode: "ROD-STD-SINGLE" | "ROD-STD-DOUBLE" | "ROD-MOTOR-TRACK" = "ROD-STD-SINGLE") => {
     const trackFactory = factories[factories.length - 1]?.id || 103;
+    const isMotor = rodCode === "ROD-MOTOR-TRACK";
     setItems((prev) => [
       ...prev,
       {
@@ -306,12 +317,14 @@ export default function NewErpOrderPage() {
         width_in: "96",
         height_in: "1",
         control_type:
-          rodCode === "ROD-MOTOR-TRACK"
+          isMotor
             ? "Motorized Battery (AOK)"
             : rodCode === "ROD-STD-DOUBLE"
               ? "Double Track Pair Draw (双轨双开)"
               : "Manual Pair Draw (双开手拉)",
         assigned_factory_id: trackFactory,
+        motor_qty: isMotor ? 1 : 0,
+        remote_qty: isMotor ? 1 : 0,
         include_rod: true,
         header_style: "standard",
       },
@@ -342,6 +355,8 @@ export default function NewErpOrderPage() {
             height_in: Number(row.height_in) || 0,
             control_type: row.control_type,
             assigned_factory_id: row.assigned_factory_id,
+            motor_qty: Number(row.motor_qty) || 0,
+            remote_qty: Number(row.remote_qty) || 0,
           })),
         }),
       });
@@ -622,6 +637,34 @@ export default function NewErpOrderPage() {
                                 </option>
                               ))}
                             </select>
+                            <div className="mt-1 flex items-center gap-2 text-[10px] text-[#5a6c65]">
+                              <label className="inline-flex items-center gap-1">
+                                <span>电机($70):</span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={20}
+                                  value={row.motor_qty}
+                                  onChange={(e) =>
+                                    updateRow(row.uid, { motor_qty: Math.max(0, Number(e.target.value) || 0) })
+                                  }
+                                  className="w-10 rounded border border-[#cfd7d2] px-1 py-0.5 font-mono text-[10px]"
+                                />
+                              </label>
+                              <label className="inline-flex items-center gap-1">
+                                <span>遥控($10):</span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={20}
+                                  value={row.remote_qty}
+                                  onChange={(e) =>
+                                    updateRow(row.uid, { remote_qty: Math.max(0, Number(e.target.value) || 0) })
+                                  }
+                                  className="w-10 rounded border border-[#cfd7d2] px-1 py-0.5 font-mono text-[10px]"
+                                />
+                              </label>
+                            </div>
                           </td>
                           <td className="py-2.5 px-2">
                             <select
@@ -706,14 +749,14 @@ export default function NewErpOrderPage() {
                     onClick={() => addStandaloneRodRow("ROD-STD-DOUBLE")}
                     className="rounded-lg border border-[#cfd7d2] bg-[#f8faf8] px-2.5 py-1.5 font-bold text-[#143e34] hover:border-[#143e34]"
                   >
-                    + 双轨杆 ($11.5/in)
+                    + 双轨杆 ($14/in)
                   </button>
                   <button
                     type="button"
                     onClick={() => addStandaloneRodRow("ROD-MOTOR-TRACK")}
                     className="rounded-lg border border-[#cfd7d2] bg-[#f8faf8] px-2.5 py-1.5 font-bold text-[#143e34] hover:border-[#143e34]"
                   >
-                    + 电动轨 ($14/in)
+                    + 电动轨 ($20/in)
                   </button>
                   <button
                     type="button"

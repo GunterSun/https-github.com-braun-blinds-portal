@@ -298,15 +298,28 @@ test("Automatic rod accessories generator & standalone rod pricing match SSD for
   assert.equal(doubleBom.doubleBrackets, 7);
   assert.equal(doubleBom.splices, 4);
 
-  // Standalone rod linear pricing ($7.00/in * 96" = $672.00)
+  // Standalone rod linear pricing ($7/in single, $14/in double, $20/in motorized + $70/motor + $10/remote)
   const priced = calculateLockedPricing(
     {
-      items: [{ category: "Track", fabric_code: "ROD-STD-SINGLE", width_in: 96, height_in: 1 }],
+      items: [
+        { category: "Track", fabric_code: "ROD-STD-SINGLE", width_in: 96, height_in: 1 },
+        { category: "Track", fabric_code: "ROD-STD-DOUBLE", width_in: 100, height_in: 1 },
+        {
+          category: "Track",
+          fabric_code: "ROD-MOTOR-TRACK",
+          width_in: 100,
+          height_in: 1,
+          motor_qty: 1,
+          remote_qty: 2,
+        },
+      ],
       payment_method: "zelle",
     },
     DEFAULT_PRICING_RULES,
     0,
   );
-  assert.equal(priced.items[0].item_price_usd, 672);
-  assert.equal(priced.grand_total_usd, 672);
+  assert.equal(priced.items[0].item_price_usd, 672); // 96 * $7
+  assert.equal(priced.items[1].item_price_usd, 1400); // 100 * $14
+  assert.equal(priced.items[2].item_price_usd, 2090); // 100 * $20 + 1*$70 + 2*$10
+  assert.equal(priced.grand_total_usd, 4162);
 });

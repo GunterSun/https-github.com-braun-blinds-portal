@@ -1,6 +1,8 @@
 import type { PaymentMethod, PricingCategory } from "../db/erp-core-schema.ts";
 
 export const LOCKED_CC_SURCHARGE_RATE = 0.035;
+export const LOCKED_MOTOR_PRICE_USD = 70;
+export const LOCKED_REMOTE_PRICE_USD = 10;
 
 export const ALLOWED_PAYMENT_METHODS = new Set<PaymentMethod>([
   "zelle",
@@ -27,6 +29,8 @@ export interface PricingItemInput {
   height_in: number;
   control_type?: string;
   assigned_factory_id?: number | null;
+  motor_qty?: number;
+  remote_qty?: number;
   // Client may attempt to spoof these; they are strictly ignored by the engine.
   item_price_usd?: unknown;
   item_cost_rmb?: unknown;
@@ -55,6 +59,10 @@ export interface CalculatedOrderItem {
   billable_sqft: number;
   control_type: string;
   assigned_factory_id: number | null;
+  motor_qty: number;
+  remote_qty: number;
+  motor_addon_usd: number;
+  remote_addon_usd: number;
   unit_price_usd: number;
   item_price_usd: number;
   item_cost_rmb: number; // Stripped for non-admin by RBAC serializer
@@ -81,10 +89,10 @@ export const DEFAULT_PRICING_RULES: readonly PricingRuleRecord[] = [
   { category: "Roman", fabric_code: "ROM-301", unit_price_usd: 26.0, cost_price_rmb: 58, min_sqft: 10 },
   { category: "Drapery", fabric_code: "DRP-401", unit_price_usd: 32.0, cost_price_rmb: 72, min_sqft: 15 },
   { category: "Track", fabric_code: "TRK-501", unit_price_usd: 16.0, cost_price_rmb: 35, min_sqft: 8 },
-  // Standalone Curtain Rod / Traverse Track rules (unit_price_usd per linear inch, matching SSD $7.00/in)
+  // Standalone Curtain Rod / Traverse Track rules (unit_price_usd per linear inch)
   { category: "Track", fabric_code: "ROD-STD-SINGLE", unit_price_usd: 7.0, cost_price_rmb: 14, min_sqft: 36 },
-  { category: "Track", fabric_code: "ROD-STD-DOUBLE", unit_price_usd: 11.5, cost_price_rmb: 24, min_sqft: 36 },
-  { category: "Track", fabric_code: "ROD-MOTOR-TRACK", unit_price_usd: 14.0, cost_price_rmb: 32, min_sqft: 36 },
+  { category: "Track", fabric_code: "ROD-STD-DOUBLE", unit_price_usd: 14.0, cost_price_rmb: 28, min_sqft: 36 },
+  { category: "Track", fabric_code: "ROD-MOTOR-TRACK", unit_price_usd: 20.0, cost_price_rmb: 40, min_sqft: 36 },
 ];
 
 export function roundMoney(value: number): number {
@@ -175,7 +183,11 @@ export function calculateLockedPricing(
 
     const rawUnits = isLinearRod ? width_in : (width_in * height_in) / 144;
     const billable_sqft = Math.round(Math.max(Number(rule.min_sqft) || 0, rawUnits) * 1000) / 1000;
-    const item_price_usd = roundMoney(billable_sqft * rule.unit_price_usd);
+    const motor_qty = Math.max(0, Math.min(100, Math.floor(Number(item.motor_qty) || 0)));
+    const remote_qty = Math.max(0, Math.min(100, Math.floor(Number(item.remote_qty) || 0)));
+    const motor_addon_usd = roundMoney(motor_qty * LOCKED_MOTOR_PRICE_USD);
+    const remote_addon_usd = roundMoney(remote_qty * LOCKED_REMOTE_PRICE_USD);
+    const item_price_usd = roundMoney(billable_sqft * rule.unit_price_usd + motor_addon_usd + remote_addon_usd);
     const item_cost_rmb = roundMoney(billable_sqft * rule.cost_price_rmb);
 
     return {
@@ -190,6 +202,10 @@ export function calculateLockedPricing(
         item.assigned_factory_id !== undefined && item.assigned_factory_id !== null
           ? Number(item.assigned_factory_id)
           : null,
+      motor_qty,
+      remote_qty,
+      motor_addon_usd,
+      remote_addon_usd,
       unit_price_usd: rule.unit_price_usd,
       item_price_usd,
       item_cost_rmb,
