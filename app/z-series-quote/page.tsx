@@ -14,6 +14,7 @@ import {
   REMOTE_OPTIONS,
   SMART_HUB_OPTIONS,
 } from "@/lib/us-storefront-catalog";
+import { parseSmartWindowText } from "@/lib/smart-paste-parser";
 import {
   planZSeriesPackages,
   Z_SERIES_AOK_HARDWARE,
@@ -120,6 +121,8 @@ export default function ZSeriesQuotePage() {
   const [extraSurchargeUsd, setExtraSurchargeUsd] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState<"zelle" | "check" | "wire" | "rmb" | "credit_card">("zelle");
   const [showRulesRef, setShowRulesRef] = useState(false);
+  const [aiPasteOpen, setAiPasteOpen] = useState(true);
+  const [aiPasteText, setAiPasteText] = useState("");
 
   const isZh = lang === "zh";
   const t = (zh: string, en: string) => (isZh ? zh : en);
@@ -230,6 +233,99 @@ export default function ZSeriesQuotePage() {
     setMessage(t("已加入 Z 系列报价清单", "Added to quotation"));
   };
 
+  const handleAiParseSmsWechat = () => {
+    const raw = aiPasteText.trim();
+    if (!raw) {
+      setMessage(t("请先粘贴客户的短信或微信内容", "Please paste customer SMS or WeChat text first"));
+      return;
+    }
+    const parsed = parseSmartWindowText(raw, "z-series");
+    if (parsed.length === 0) {
+      setMessage(
+        t(
+          "未能识别到有效窗位尺寸，请包含宽×高（如：客厅 48x64 遮光 电动，主卧 36 1/2 x 72 2个）",
+          "No valid window dimensions detected (e.g. Living 48x64 blackout motorized, Master 36 1/2 x 72 qty 2)",
+        ),
+      );
+      return;
+    }
+
+    const fallbackItem = selected || products[0] || items[0] || null;
+    if (!fallbackItem) {
+      setMessage(t("Z 系列目录仍在加载中，请稍后再试", "Z-Series catalog is still loading"));
+      return;
+    }
+
+    const gradeMultiplier = findFabricGradeMultiplier(priceGrade);
+    const createdLines: Line[] = parsed.map((p, idx) => {
+      // Match fabric code if mentioned in text/parsed swatch, else current fabric or fallback
+      const candidateCode = (p.swatchCode || fabricCode || fallbackItem.fabricCode).trim().toUpperCase();
+      const matchedItem =
+        items.find((x) => x.fabricCode.toUpperCase() === candidateCode && (!productCode || x.productCode === productCode)) ||
+        items.find((x) => x.fabricCode.toUpperCase() === candidateCode) ||
+        fallbackItem;
+
+      const liningOpt =
+        zCategory.linings.find((l) => l.id === p.liningId) ||
+        (/blackout|全遮光|遮光/i.test(p.notes || raw)
+          ? zCategory.linings.find((l) => l.id.includes("blackout")) || activeLining
+          : activeLining);
+
+      const isMotorized =
+        p.controlId.startsWith("motor") ||
+        /motor|电动|遥控/i.test(`${p.notes} ${raw}`);
+      const controlOpt = isMotorized
+        ? zCategory.controls.find((c) => c.isMotorized) || activeControl
+        : zCategory.controls.find((c) => !c.isMotorized) || activeControl;
+
+      const qty = Math.max(1, Math.floor(p.quantity || 1));
+      const motorAdd = controlOpt.addPerUnit;
+      const remoteOpt = isMotorized && p.remoteId !== "none" ? findRemoteOption(p.remoteId) : findRemoteOption("none");
+      const remoteCost = isMotorized ? remoteOpt.addPerOrderLine : 0;
+
+      const unitRetail = matchedItem.retail * liningOpt.multiplier * gradeMultiplier + motorAdd;
+      const unitWholesale = matchedItem.wholesale * liningOpt.multiplier * gradeMultiplier + motorAdd;
+      const retailTotal = Math.round((unitRetail * qty + remoteCost) * 100) / 100;
+      const wholesaleTotal = Math.round((unitWholesale * qty + remoteCost) * 100) / 100;
+
+      return {
+        id: crypto.randomUUID(),
+        room: p.room || t(`窗位 ${lines.length + idx + 1}`, `Room ${lines.length + idx + 1}`),
+        window: `W${lines.length + idx + 1}`,
+        fabricCode: matchedItem.fabricCode,
+        priceGrade: priceGrade.trim().toUpperCase(),
+        manualPriceApplied: false,
+        item: matchedItem,
+        liningId: liningOpt.id,
+        liningLabel: isZh ? liningOpt.labelZh : liningOpt.labelEn,
+        liningMultiplier: liningOpt.multiplier,
+        controlId: controlOpt.id,
+        controlLabel: isZh ? controlOpt.labelZh : controlOpt.labelEn,
+        motorAddPerUnit: motorAdd,
+        remoteLabel: isMotorized && remoteOpt.id !== "none" ? (isZh ? remoteOpt.labelZh : remoteOpt.labelEn) : "—",
+        remoteChannel: isMotorized && remoteOpt.id !== "none" ? `CH-${idx + 1}` : "—",
+        remoteCost,
+        hubLabel: "—",
+        hubCost: 0,
+        width: p.width,
+        height: p.height,
+        depth: p.depth || 3,
+        quantity: qty,
+        retailTotal,
+        wholesaleTotal,
+      };
+    });
+
+    setLines((prev) => [...prev, ...createdLines]);
+    setAiPasteText("");
+    setMessage(
+      t(
+        `⚡ AI 已解析 ${createdLines.length} 个窗位并加入 Z 系列报价与拼箱测算！`,
+        `⚡ AI parsed ${createdLines.length} window(s) into your Z-Series quote & package plan!`,
+      ),
+    );
+  };
+
   const packagePlan = useMemo(
     () =>
       planZSeriesPackages(
@@ -253,6 +349,28 @@ export default function ZSeriesQuotePage() {
   const preCcTotal = wholesaleSubtotal + Math.max(0, installationFee) + Math.max(0, shippingFee) + extraSurchargeUsd + taxAmount;
   const ccSurcharge = paymentMethod === "credit_card" ? Math.round(Math.max(0, preCcTotal) * 0.035 * 100) / 100 : 0;
   const total = Math.round((preCcTotal + ccSurcharge) * 100) / 100;
+
+  const copyWechatQuoteReply = async () => {
+    if (lines.length === 0) return;
+    const header = isZh
+      ? `【BRAUN 布艺/Z系列定制报价单】\n预计工期：${leadTime}\n------------------------`
+      : `[BRAUN Custom Z-Series Quote]\nLead Time: ${leadTime}\n------------------------`;
+    const body = lines
+      .map(
+        (l, i) =>
+          `${i + 1}. ${l.room} (${l.window}) · ${l.fabricCode} · ${format16(l.width)}×${format16(l.height)} · ${l.liningLabel} / ${l.controlLabel} ×${l.quantity} → $${l.wholesaleTotal.toFixed(2)}`,
+      )
+      .join("\n");
+    const footer = isZh
+      ? `------------------------\n产品小计：$${wholesaleSubtotal.toFixed(2)} USD\n预估包裹：${packagePlan.totalPackages} 箱 / ${packagePlan.totalEstimatedChargeableKg} kg（超长附加费 $${packagePlan.totalOversizeSurchargeUsd.toFixed(2)}）\n安装+运费+税+附加费：$${(Math.max(0, installationFee) + Math.max(0, shippingFee) + extraSurchargeUsd + taxAmount + ccSurcharge).toFixed(2)} USD\n报价总计：$${total.toFixed(2)} USD\n* Zelle/支票/电汇 0% 手续费，信用卡 +3.5%`
+      : `------------------------\nSubtotal: $${wholesaleSubtotal.toFixed(2)} USD\nEst. Packaging: ${packagePlan.totalPackages} carton(s) / ${packagePlan.totalEstimatedChargeableKg} kg (Oversize: $${packagePlan.totalOversizeSurchargeUsd.toFixed(2)})\nInstall/Ship/Tax/Adj: $${(Math.max(0, installationFee) + Math.max(0, shippingFee) + extraSurchargeUsd + taxAmount + ccSurcharge).toFixed(2)} USD\nEstimated Total: $${total.toFixed(2)} USD\n* 0% fee via Zelle/Check/Wire; +3.5% Credit Card`;
+    try {
+      await navigator.clipboard.writeText(`${header}\n${body}\n${footer}`);
+      setMessage(t("已复制微信/短信报价回复文案，可直接粘贴发给客户！", "Copied WeChat/SMS quote reply to clipboard!"));
+    } catch {
+      setMessage(t("复制失败，请手动复制", "Clipboard copy failed"));
+    }
+  };
 
   return (
     <main className="min-h-screen bg-[#f4f1ea] px-4 py-6 text-[#18352c] sm:px-6 lg:px-8">
@@ -289,10 +407,93 @@ export default function ZSeriesQuotePage() {
 
         <div className="rounded-xl border-l-4 border-[#c99d46] bg-[#fff8e6] px-4 py-3 text-xs text-[#6d4f13]">
           {t(
-            "本页只进行价格试算，不保存、不签发、也不会更改正式报价或订单。正式价格与费用须由授权人员审核后签发。",
-            "Estimate only. Formal prices and charges must be reviewed and issued by authorized staff.",
+            "本页只进行价格试算，不保存、不签发、也不会更改正式报价或订单。支持一键粘贴客户微信/短信 AI 解析批量报价，自动完成拼箱重量测算与 >50\" 超长运费分摊。",
+            "Estimate only. Supports AI SMS/WeChat paste-to-quote, automatic package weight consolidation, and >50\" oversize freight calculation.",
           )}
         </div>
+
+        {/* AI SMS / WeChat Paste-to-Quote Panel */}
+        <section className="rounded-2xl border border-[#c99d46] bg-[#fdfaf2] p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-[#143e34]">
+                ⚡ {t("客户短信 / 微信内容 AI 一键批量报价", "AI SMS / WeChat Message Paste-to-Quote")}
+              </h2>
+              <p className="text-[11px] text-[#6d4f13]">
+                {t(
+                  "直接粘贴客户发来的微信、短信或邮件尺寸（支持中英文、英寸分数、米/英尺、遮光/电动/数量自动识别），一键生成 Z 系列报价与拼箱测算。",
+                  "Paste customer SMS, WeChat, or email window dimensions (supports inches, fractions, ft/m, blackout/motorized/qty) to batch-generate Z-Series quote lines.",
+                )}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs">
+              {lines.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void copyWechatQuoteReply()}
+                  className="rounded-xl border border-[#143e34] bg-white px-3 py-1.5 font-bold text-[#143e34] hover:bg-[#eef5f1]"
+                >
+                  📋 {t("复制微信/短信报价回复", "Copy SMS/WeChat Reply")}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setAiPasteOpen((v) => !v)}
+                className="rounded-xl border border-[#c99d46] bg-white px-3 py-1.5 font-bold text-[#8c6419] hover:bg-[#fff8e6]"
+              >
+                {aiPasteOpen ? t("收起粘贴框", "Hide Parser") : t("展开粘贴框", "Open Parser")}
+              </button>
+            </div>
+          </div>
+
+          {aiPasteOpen && (
+            <div className="mt-3 space-y-2.5">
+              <textarea
+                rows={3}
+                value={aiPasteText}
+                onChange={(e) => setAiPasteText(e.target.value)}
+                placeholder={t(
+                  "示例：客厅 48x64 全遮光 电动 2个，主卧 72 1/2 x 84 遮光，次卧 36x58 无衬\n或英文：Liv 48x64 blackout motorized qty 2, Master 72 1/2 x 84 privacy",
+                  "Example: Liv 48x64 blackout motorized qty 2, Master 72 1/2 x 84 privacy, Office 36x58 unlined",
+                )}
+                className="w-full rounded-xl border border-[#d6caa8] bg-white p-3 text-xs text-[#18352c] focus:border-[#143e34] focus:outline-none"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAiPasteText(
+                      isZh
+                        ? "客厅 46 3/4 x 72 全遮光 电动 3个\n次卧 29 3/4 x 60 遮光 2个\n主卧 71 x 72 全遮光 5个"
+                        : "Living 46 3/4 x 72 blackout motorized qty 3\nGuest 29 3/4 x 60 blackout qty 2\nMaster 71 x 72 blackout qty 5",
+                    )
+                  }
+                  className="text-[11px] font-semibold text-[#8c6419] underline hover:text-[#143e34]"
+                >
+                  {t("填入官方测试示例（3电动 + 7手动）", "Load Sample Message (3 Motorized + 7 Manual)")}
+                </button>
+                <div className="flex gap-2">
+                  {aiPasteText && (
+                    <button
+                      type="button"
+                      onClick={() => setAiPasteText("")}
+                      className="rounded-xl border border-[#d6ddd9] bg-white px-3 py-2 font-semibold text-[#5a6c65]"
+                    >
+                      {t("清空", "Clear")}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleAiParseSmsWechat}
+                    className="rounded-xl bg-[#143e34] px-4 py-2 font-bold text-white hover:bg-[#1e5749]"
+                  >
+                    ⚡ {t("AI 解析并批量加入报价", "AI Parse & Add to Quote")}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
 
         {message && (
           <div className="rounded-xl border border-[#b9d6c8] bg-[#e6f3ec] px-4 py-2.5 text-xs font-semibold text-[#16593f]">
