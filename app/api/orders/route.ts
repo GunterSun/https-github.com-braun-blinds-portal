@@ -1,7 +1,15 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { getCustomerSession } from "../../customer-auth";
 import { getDb } from "../../../db";
+import { erpOrderItems, erpOrders, factoryPos } from "../../../db/erp-core-schema";
 import { customerOrders, invoiceSequences } from "../../../db/schema";
+import { canCreateOrders, createSecureJsonResponse } from "../../../lib/erp-rbac";
+import {
+  loadServerPricingRules,
+  resolveErpAuthUser,
+  resolveLockedCustomerDiscountRate,
+} from "../../../lib/erp-server-pricing";
+import { calculateLockedPricing, type PricingCalculationInput } from "../../../lib/pricing-engine";
 import { Z_SERIES_CATALOG } from "../../z-series-data";
 
 type OrderLine={room?:string;itemId?:string;width?:number;height?:number;quantity?:number;mount?:string;motorized?:boolean;remoteQuantity?:number};
@@ -78,10 +86,177 @@ export async function GET(){
 }
 
 export async function POST(request:Request){
+  let body: Record<string, unknown>;
+  try{
+    body = (await request.json()) as Record<string, unknown>;
+  }catch{
+    return Response.json({error:"Invalid JSON body"},{status:400});
+  }
+
+  const rawItems = Array.isArray(body.items) ? body.items : [];
+  const isErpPricingOrder =
+    body.payment_method !== undefined ||
+    rawItems.some((item) => item && typeof item === "object" && "fabric_code" in item);
+
+  if (isErpPricingOrder) {
+    const erpUser = await resolveErpAuthUser();
+    if (!erpUser) {
+      return createSecureJsonResponse({ error: "Authentication required" }, null, { status: 401 });
+    }
+    if (!canCreateOrders(erpUser)) {
+      return createSecureJsonResponse({ error: "Forbidden: role cannot create orders" }, erpUser, {
+        status: 403,
+      });
+    }
+
+    const customerId =
+      erpUser.role === "customer"
+        ? (erpUser.linked_entity_id ?? erpUser.id)
+        : Number(body.customer_id);
+    if (!Number.isInteger(customerId) || customerId <= 0) {
+      return createSecureJsonResponse({ error: "Valid customer_id is required" }, erpUser, {
+        status: 400,
+      });
+    }
+
+    const [rules, lockedDiscountRate] = await Promise.all([
+      loadServerPricingRules(),
+      resolveLockedCustomerDiscountRate(customerId),
+    ]);
+
+    let calculated;
+    try {
+      // Strictly ignore any client-sent discount_rate, cc_surcharge_amount, or grand_total_usd
+      calculated = calculateLockedPricing(
+        {
+          items: rawItems as PricingCalculationInput["items"],
+          payment_method: String(body.payment_method ?? "zelle"),
+          tax_usd: body.tax_usd !== undefined ? Number(body.tax_usd) : 0,
+          shipping_usd: body.shipping_usd !== undefined ? Number(body.shipping_usd) : 0,
+        },
+        rules,
+        lockedDiscountRate,
+      );
+    } catch (error) {
+      return createSecureJsonResponse(
+        { error: error instanceof Error ? error.message : "Invalid order payload" },
+        erpUser,
+        { status: 400 },
+      );
+    }
+
+    const orderNo = `BRN-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+    const db = getDb();
+    const [createdOrder] = await db
+      .insert(erpOrders)
+      .values({
+        orderNo,
+        customerId,
+        discountRate: calculated.discount_rate,
+        subtotalUsd: calculated.subtotal_usd,
+        taxUsd: calculated.tax_usd,
+        shippingUsd: calculated.shipping_usd,
+        paymentMethod: calculated.payment_method,
+        ccSurchargeRate: calculated.cc_surcharge_rate,
+        ccSurchargeAmount: calculated.cc_surcharge_amount,
+        grandTotalUsd: calculated.grand_total_usd,
+        overallStatus: "quoted",
+        createdBy: erpUser.id,
+      })
+      .returning();
+
+    const insertedItems = await db
+      .insert(erpOrderItems)
+      .values(
+        calculated.items.map((item) => ({
+          orderId: createdOrder.id,
+          roomLabel: item.room_label,
+          fabricCode: item.fabric_code,
+          widthIn: item.width_in,
+          heightIn: item.height_in,
+          controlType: item.control_type,
+          assignedFactoryId: item.assigned_factory_id,
+          itemPriceUsd: item.item_price_usd,
+          itemCostRmb: item.item_cost_rmb,
+        })),
+      )
+      .returning();
+
+    // Auto-split items by assigned_factory_id into separate factory_pos
+    const payableByFactory = new Map<number, number>();
+    for (const item of insertedItems) {
+      if (item.assignedFactoryId !== null && item.assignedFactoryId > 0) {
+        const prev = payableByFactory.get(item.assignedFactoryId) || 0;
+        payableByFactory.set(
+          item.assignedFactoryId,
+          Math.round((prev + Number(item.itemCostRmb || 0)) * 100) / 100,
+        );
+      }
+    }
+
+    const createdPos =
+      payableByFactory.size > 0
+        ? await db
+            .insert(factoryPos)
+            .values(
+              Array.from(payableByFactory.entries()).map(([factoryId, payableRmb]) => ({
+                poNo: `PO-${orderNo}-F${factoryId}`,
+                orderId: createdOrder.id,
+                factoryId,
+                factoryPayableRmb: payableRmb,
+                status: "Accepted" as const,
+              })),
+            )
+            .returning()
+        : [];
+
+    return createSecureJsonResponse(
+      {
+        order: {
+          id: createdOrder.id,
+          order_no: createdOrder.orderNo,
+          customer_id: createdOrder.customerId,
+          discount_rate: createdOrder.discountRate,
+          subtotal_usd: createdOrder.subtotalUsd,
+          tax_usd: createdOrder.taxUsd,
+          shipping_usd: createdOrder.shippingUsd,
+          payment_method: createdOrder.paymentMethod,
+          cc_surcharge_rate: createdOrder.ccSurchargeRate,
+          cc_surcharge_amount: createdOrder.ccSurchargeAmount,
+          grand_total_usd: createdOrder.grandTotalUsd,
+          overall_status: createdOrder.overallStatus,
+          total_cost_rmb: calculated.total_cost_rmb,
+        },
+        items: insertedItems.map((it) => ({
+          id: it.id,
+          order_id: it.orderId,
+          room_label: it.roomLabel,
+          fabric_code: it.fabricCode,
+          width_in: it.widthIn,
+          height_in: it.heightIn,
+          control_type: it.controlType,
+          assigned_factory_id: it.assignedFactoryId,
+          item_price_usd: it.itemPriceUsd,
+          item_cost_rmb: it.itemCostRmb,
+        })),
+        factory_pos: createdPos.map((po) => ({
+          id: po.id,
+          po_no: po.poNo,
+          order_id: po.orderId,
+          factory_id: po.factoryId,
+          factory_payable_rmb: po.factoryPayableRmb,
+          status: po.status,
+          updated_at: po.updatedAt,
+        })),
+      },
+      erpUser,
+      { status: 201 },
+    );
+  }
+
   const customer=await getCustomerSession();
   if(!customer||customer.status!=="active") return Response.json({error:"Unauthorized"},{status:401});
-  const body=await request.json() as {projectName?:string;items?:OrderLine[]};
-  const incoming=Array.isArray(body.items)?body.items:[];
+  const incoming=rawItems as OrderLine[];
   let priced;
   try{priced=calculateOrder(incoming,customer.discountPercent);}
   catch(error){return Response.json({error:error instanceof Error?error.message:"Invalid order"},{status:400});}

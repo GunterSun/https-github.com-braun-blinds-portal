@@ -121,3 +121,42 @@ export const logisticsCompanies = sqliteTable(
   }),
 );
 
+export const orderInspectionMedia = sqliteTable(
+  "order_inspection_media",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    orderId: integer("order_id").notNull(),
+    orderNumber: text("order_number").notNull(),
+    dispatchId: integer("dispatch_id"),
+    factoryName: text("factory_name").notNull().default(""),
+    mediaType: text("media_type").notNull(), // "photo" | "video"
+    title: text("title").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    fileName: text("file_name").notNull().default(""),
+    contentType: text("content_type").notNull().default(""),
+    sizeBytes: integer("size_bytes").notNull().default(0),
+    chunkCount: integer("chunk_count").notNull().default(0),
+    externalUrl: text("external_url").notNull().default(""),
+    createdBy: integer("created_by"),
+    createdByName: text("created_by_name").notNull().default(""),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => ({
+    orderIdx: index("order_inspection_media_order_idx").on(table.orderId, table.createdAt),
+    dispatchIdx: index("order_inspection_media_dispatch_idx").on(table.dispatchId),
+  }),
+);
+
+export const orderInspectionMediaChunks = sqliteTable(
+  "order_inspection_media_chunks",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    mediaId: integer("media_id").notNull(),
+    chunkIndex: integer("chunk_index").notNull(),
+    dataBase64: text("data_base64").notNull(),
+  },
+  (table) => ({
+    mediaChunkIdx: index("order_inspection_media_chunks_idx").on(table.mediaId, table.chunkIndex),
+  }),
+);
+
